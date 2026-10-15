@@ -103,6 +103,7 @@ for case in ["v", "m"]:
     hepmc_files = os.listdir(hepmc_dir_case)
 
     weighted_counts_batch = []
+    weighted_sums_batch = []
     event_count = 0
     weight_sum = 0.0
     n_failed = 0
@@ -117,7 +118,7 @@ for case in ["v", "m"]:
                 event = f.read()
 
             try:
-                N_counts, _ = observables.hepmc_N(
+                N_counts, _, bin_sums = observables.hepmc_N(
                     hepmc_event=event,
                     rap_min=rapmin_RAA, rap_max=rapmax_RAA,
                     pTmin=pTmin_RAA, pTmax=pTmax_RAA, pT_bins=pT_bins,
@@ -129,6 +130,8 @@ for case in ["v", "m"]:
             weight = event.weight("pythia")
 
             weighted_counts_batch.append((N_counts * weight).astype(np.float32))
+            weighted_sums_batch.append((bin_sums*weight).astype(np.float32))
+
             event_count += 1
             weight_sum += weight
 
@@ -147,11 +150,14 @@ for case in ["v", "m"]:
 
     # Handle remaining events
     # if weighted_counts_batch:
-    weighted_counts_batch = np.array(weighted_counts_batch, dtype=np.float32)
+    weighted_counts_batch = np.array(weighted_counts_batch, dtype=np.float32)  # (n_events, n_bins)
+    weighted_sums_batch = np.array(weighted_sums_batch, dtype=np.float32)  # (n_events, n_bins)
     if case == "v":
-        bootstrap_samples_pp.append(np.array(weighted_counts_batch/weight_sum, dtype=np.float32))
+        bootstrap_samples_pp = np.array(weighted_counts_batch/weight_sum, dtype=np.float32)
+        bin_means_pp = np.sum(weighted_sums_batch, axis=0) / np.sum(weighted_counts_batch, axis=0)
     else:
-        bootstrap_samples_aa.append(np.array(weighted_counts_batch/weight_sum, dtype=np.float32))
+        bootstrap_samples_aa = np.array(weighted_counts_batch/weight_sum, dtype=np.float32)
+        bin_means_aa = np.sum(weighted_sums_batch, axis=0) / np.sum(weighted_counts_batch, axis=0)
 
     print(f"{n_failed} failed {case} events")
 
@@ -160,8 +166,8 @@ for case in ["v", "m"]:
 #################
 
 # Flatten batches for bootstrap
-pp_data = np.concatenate(bootstrap_samples_pp, axis=0)
-aa_data = np.concatenate(bootstrap_samples_aa, axis=0)
+pp_data = bootstrap_samples_pp
+aa_data = bootstrap_samples_aa
 del bootstrap_samples_pp, bootstrap_samples_aa
 gc.collect()
 
@@ -217,6 +223,7 @@ Scipy version
 
 RAA_avg = aa_avg / pp_avg
 RAA_err = RAA_avg * np.sqrt((aa_err / aa_avg) ** 2 + (pp_err / pp_avg) ** 2)
+pT_bin_avg = (bin_means_pp * pp_avg + bin_means_aa * aa_avg) / (pp_avg + aa_avg)
 
 ############
 # Plotting #
@@ -283,8 +290,9 @@ y_mean  = np.repeat(RAA_avg, 2)
 y_upper = np.repeat(RAA_avg + RAA_err, 2)
 y_lower = np.repeat(RAA_avg - RAA_err, 2)
 axis.fill_between(x, y_lower, y_upper, color='red', alpha=0.3,
-                linewidth=0)
-axis.plot(x, y_mean, color='red', lw=1.8, label=label)
+                linewidth=0)  # Plot error band
+axis.plot(x, y_mean, color='red', lw=1.8, label=label)  # Plot step line
+axis.plot(pT_bin_avg, RAA_avg, markersize=6, marker="o", color="red", ls="none", zorder=10)  # Plot avg pT of bins
 axis.set_xlabel(r"$p_T$ (GeV/$c$)", fontsize=14)
 axis.set_ylabel(r"$R_{AA}$", fontsize=14)
 axis.set_ylim(0.0, 1.5)

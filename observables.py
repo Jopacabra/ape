@@ -767,8 +767,9 @@ def hepmc_N(hepmc_event: pyhepmc.GenEvent,
     if pT_bins is None:
         pT_bins = np.linspace(pTmin, pTmax, 10)
     pT_counts, _ = np.histogram(pT, bins=pT_bins)
+    sums, _ = np.histogram(pT, bins=pT_bins, weights=pT)
 
-    return pT_counts, pT_bins
+    return pT_counts, pT_bins, sums
 
 
 # Multiplicity calculation from hepmc file, sorted per pid
@@ -829,7 +830,8 @@ def hepmc_N_PID(hepmc_event: pyhepmc.GenEvent,
     for pid in np.unique(pid_masked):
         pid_sel = pid_masked == pid
         counts, _ = np.histogram(pT_masked[pid_sel], bins=pT_bins)
-        results[int(pid)] = (counts, bin_centers, pT_bins)
+        sums, _ = np.histogram(pT_masked[pid_sel], bins=pT_bins, weights=pT[pid_sel])
+        results[int(pid)] = (counts, bin_centers, pT_bins, sums)
 
     return results
 

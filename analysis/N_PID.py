@@ -76,7 +76,7 @@ for fname in hepmc_files:
 
     # Accumulate: PIDs missing from this event simply contribute zero counts,
     # which is handled automatically by only adding where the PID appears.
-    for pid, (counts, _bin_centers, _pT_bins) in pid_hists.items():
+    for pid, (counts, _bin_centers, _pT_bins, _bin_sums) in pid_hists.items():
         if pid in flag:
             flag_this = True
         if pid not in combined_counts:
