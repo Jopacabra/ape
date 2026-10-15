@@ -451,7 +451,7 @@ def aniso_rad_delta(particle: hard_particles.Particle, medium: plasma.plasma, k:
 # Radiation distribution summoner
 def aniso_rad_dist(E: float, tau: float, temp: float, uperp: float, uz: float,
                    x_values: np.ndarray, k_perp_values: np.ndarray, phi_values: np.ndarray,
-                   dtau: float, nn=None, CR=3):
+                   dtau: float, nn=None, CR=3.0):
     """
     Function that generates a 3D numpy array of the number distribution of emitted gluons over the current step in the
     medium.
@@ -459,6 +459,7 @@ def aniso_rad_dist(E: float, tau: float, temp: float, uperp: float, uz: float,
     Returns in the parton frame organized (kperp, phi, x)
     """
     hbarc = 0.1973269804  # GeV * fm
+    mu = mu_DeBye(T=temp)
 
     # Perform longitudinal boost to longitudinal rest frame of the fluid
     """
@@ -491,18 +492,18 @@ def aniso_rad_dist(E: float, tau: float, temp: float, uperp: float, uz: float,
 
     # Warn if we're outside our training domain
     if (tau + dtau) / hbarc > 50.0:
-        logging.warning("Particle pathlength is outside of training domain! Good luck!")
-    if temp > 0.70 or temp < 0.150:
-        logging.warning("Temperature is outside of training domain! Good luck!")
+        logging.warning(f"Particle pathlength ({tau+dtau} fm) is outside of training domain! Good luck!")
+    if mu > 1.40 or mu < 0.30:
+        logging.warning(f"Mu ({mu} GeV) is outside of training domain! Good luck!")
     if uperp > 0.999 or uperp < 0.0:
-        logging.warning("Perp. velocity is outside of training domain! Good luck!")
+        logging.warning(f"Perp. velocity ({uperp}) is outside of training domain! Good luck!")
 
     # Compute NN distribution of radiation generated in this step -- still unnormalized at this point
     dtau_rad_dist, _, _, _ = nn.compute_dNdxd2k_grid(
         E=E_prime,
         z0=tau / hbarc,  # tau is in fm, need to give to NN in GeV^{-1}
         u_perp=uperp,
-        mu=mu_DeBye(T=temp),
+        mu=mu,
         k_perp_values=k_perp_values,
         phi_values=phi_values,
         x_values=x_values,
@@ -706,7 +707,7 @@ def sample_rad_dist(rad_dist, k_perp_values, phi_values, x_values, N_samples=1, 
 
 
 # Function to return the current emission rate and a sampled emission
-def aniso_nn_rate_and_k(particle: hard_particles.Particle, medium: plasma.plasma, tau: float, dtau: float, nn=None):
+def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, tau: float, dtau: float, nn=None):
     """
     Compute the radiation number distribution and using a neural network model, then
 
@@ -873,7 +874,7 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
         # Compute radiation distribution from this macrostep, integrated number of expected gluons, and a sampled k
         # distribution returned in (k_perp, phi, x) in parton frame,
         tau_since_em = tau - particle.tau_em
-        Ng, k = aniso_nn_rate_and_k(particle=particle, medium=plasma_object, tau=tau_since_em, dtau=dtau, nn=nn)
+        Ng, k = aniso_nn_Ng_and_k(particle=particle, medium=plasma_object, tau=tau_since_em, dtau=dtau, nn=nn)
 
         # If Ng invalid or zero, break
         if Ng == 0:  # No valid kinematics or rare case caused by net cancellation of positive and negative intensities
