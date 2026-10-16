@@ -324,8 +324,10 @@ class Particle:
         delta_etas = betaetas * dtau
 
         if cart:  # Return cartesian coordinate steps
-            delta_t = self.tau * np.cosh(delta_etas)  # Assumes small change in tau
-            delta_z = self.tau * np.sinh(delta_etas)  # Assumes small change in tau
+            new_tau = self.tau + delta_tau
+            new_etas = self.etas + delta_etas
+            delta_t = new_tau * np.cosh(new_etas) - self.tau * np.cosh(self.etas)
+            delta_z = new_tau * np.sinh(new_etas) - self.tau * np.sinh(self.etas)
             return delta_t, delta_x, delta_y, delta_z
         else:  # Return Milne coordinate steps
             return delta_tau, delta_x, delta_y, delta_etas
