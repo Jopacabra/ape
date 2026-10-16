@@ -1043,8 +1043,13 @@ def functional_plasma_2_1D(temp_func=None, x_vel_func=None, y_vel_func=None, nam
     x_vel_values = _eval_on_grid(x_vel_func, t_coords, x_coords, y_coords)
     y_vel_values = _eval_on_grid(y_vel_func, t_coords, x_coords, y_coords)
 
-    return tabulated_plasma(t_space, x_space, temp_values, x_vel_values, y_vel_values,
-                            name=name, return_grids=return_grids)
+    return tabulated_plasma(
+                            t_space=t_space, x_space=x_space,
+                            temp_values=temp_values,
+                            x_vel_values=x_vel_values, y_vel_values=y_vel_values,
+                            name=name, return_grids=return_grids,
+                            boost_invariant=True
+    )
 
 def functional_plasma_3_1D(temp_func=None, x_vel_func=None, y_vel_func=None, z_vel_func=None,
                             name=None, resolution=10, xmax=15, etasmax=5.0, time=None,

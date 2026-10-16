@@ -156,9 +156,9 @@ elif event_type == "Duke_avg":
 
 # Create a brick of static plasma
 elif event_type == "brick":
-    logging.info("Generating x-direction slab...")
+    logging.info("Generating brick...")
     T = 0.5
-    rmax = 10
+    rmax = 5
 
     def temp_func(t, x, y, etas):
         return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, T, 0.0)
@@ -175,12 +175,31 @@ elif event_type == "brick":
                                                   z_vel_func=z_vel_func,
                                                   name=None, resolution=10, xmax=1.5*rmax, time=1.5*rmax, tau0=0.5)
 
+
+# Create a brick of static plasma
+elif event_type == "BI-brick":
+    logging.info("Generating Boost-invariant brick...")
+    T = 0.4
+    rmax = 5
+
+    def temp_func(t, x, y):
+        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, T, 0.0)
+    def x_vel_func(t, x, y):
+        return 0.0
+    def y_vel_func(t, x, y):
+        return 0.0
+
+    plasma_object = plasma.functional_plasma_2_1D(temp_func=temp_func,
+                                                  x_vel_func=x_vel_func,
+                                                  y_vel_func=y_vel_func,
+                                                  name=None, resolution=10, xmax=1.5*rmax, time=1.5*rmax, tau0=0.5)
+
 # Create a slab of flowing plasma with flow pointing in the positive x direction
 elif event_type == "slab":
     logging.info("Generating x-direction slab...")
     T = 0.350
     u = 0.25
-    rmax = 7.5
+    rmax = 5
 
     def temp_func(t, x, y, etas):
         return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, T, 0.0)
@@ -203,7 +222,7 @@ elif event_type == "flowgradslab":
     T = 0.4
     u = 0.7
     gradu = 0.05
-    rmax = 7.5
+    rmax = 5
 
     def temp_func(t, x, y, etas):
         return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, T, 0.0)
@@ -226,7 +245,7 @@ elif event_type == "tempgradslab":
     T = 0.4
     gradT = 0.05
     u = 0.7
-    rmax = 7.5
+    rmax = 5
 
     def temp_func(t, x, y, etas):
         return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, T + gradT*x, 0.0)
@@ -250,7 +269,7 @@ elif event_type == "fullgradslab":
     gradT = 0.05
     u = 0.9
     gradu = -0.05
-    rmax = 7.5
+    rmax = 5
 
     def temp_func(t, x, y, etas):
         return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, T + gradT*x, 0.0)
