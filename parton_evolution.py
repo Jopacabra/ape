@@ -137,7 +137,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                         # logging.warning("FLOW!")
                         coll_delta = pi.collisional_delta(particle, plasma_object, dtau)
                     elif config.jet.COL_MODEL == "flowgrad":
-                        # logging.warning("FLOWGRAD!")
+                        logging.warning("FLOWGRAD is incomplete!")
                         # Use linear gradients for collisional interaction
                         coll_delta = pi.collisional_delta_linear_gradients(particle, plasma_object, dtau)
                     else:
