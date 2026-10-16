@@ -429,25 +429,6 @@ def rad_delta(particle: hard_particles.Particle, medium: plasma.plasma, dtau: fl
     return hard_particles.ParticleDelta(dpx=dpx, dpy=dpy, dpz=dpz)
 
 
-# Radiative interaction momentum transfer public using anisotropic model NN API
-def aniso_rad_delta(particle: hard_particles.Particle, medium: plasma.plasma, k: np.ndarray) -> hard_particles.ParticleDelta:
-    # Start counters
-    dpx = 0
-    dpy = 0
-    dpz = 0
-
-    # Align momentum transfer to coordinate system
-    lf_momentum = lf_emission_momentum(k=k, particle=particle, medium=medium)
-    dp = (-1) * lf_momentum
-
-    dpx += float(dp[0])
-    dpy += float(dp[1])
-    dpz += float(dp[2])
-
-    # Return particle delta
-    return hard_particles.ParticleDelta(dpx=dpx, dpy=dpy, dpz=dpz)
-
-
 # Radiation distribution summoner
 def aniso_rad_dist(E: float, tau: float, temp: float, uperp: float, uz: float,
                    x_values: np.ndarray, k_perp_values: np.ndarray, phi_values: np.ndarray,
@@ -781,10 +762,6 @@ def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, 
     # Create the 3D meshgrid coordinates based on t
     k_perp_grid, _, x_grid = np.meshgrid(k_perp_values, phi_values, x_values, indexing='ij')
 
-    # Get pathlength traveled in this step
-    delta_t, delta_x, delta_y, delta_z = particle.next_pathlength(dtau, cart=True)
-    delta_pathlength = np.sqrt(delta_x ** 2 + delta_y ** 2 + delta_z ** 2)
-
     ####################################################################################
     # Compute the radiation distribution on our desired grid using the neural network. #
     ####################################################################################
@@ -827,7 +804,7 @@ def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, 
         logging.warning("Nans in emission momentum!")
         logging.warning(k)
     elif k[2] < 0:
-        logging.warning("Backward gluon emission!!!")
+        logging.warning("!\n!\n!\nEmitted gluon is backward facing!!! Not good!\n!\n!\n!")
     return Ng, k
 
 
@@ -912,13 +889,6 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
         # If we rescale energies, do it!
         # Compute expected energy of emitted gluons
         logging.debug(f"k = {k} GeV")
-
-        # Check if gluon is backward facing -- This shouldn't happen from a single step's radiation,
-        # but summing the distribution over multiple steps "turns" the coordinate system such that
-        # it has a nonzero total probability
-        if k[2] < 0.0:
-            logging.warning(
-                "!\n!\n!\nEmitted gluon is backward facing. Not good!\n!\n!\n!")
 
         # Transform emission momentum to lab frame
         k = lf_emission_momentum(k=k, particle=particle, medium=plasma_object)
