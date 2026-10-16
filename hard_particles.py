@@ -277,12 +277,18 @@ class Particle:
             upper_threshold = np.abs(numer) * finfo.max  # denom >> numer
             underflow_case = np.abs(denom) >= np.minimum(upper_threshold, finfo.max)
 
+        """
+        It is critically important that the rapidity always return a meaningful number, because it is used to determine
+        relativistic velocities in `prop`. However, Numpy gracefully handles np.inf for all hyperbolic trig functions.
+        So, by happy accident, whenever rapidity is infinite we get 1/cosh(y) = 0 and tanh(y) = 1, giving meaningful
+        velocities for a beam-axis particle.
+        """
         if numer == 0.0:
-            return np.nan  # This case covers the "event as a whole" particle.
+            return math.copysign(np.inf, pz)  # This case covers "event as a whole" particle or exactly forward particle
         if overflow_case:
             return math.copysign(np.inf, pz)  # Beam particles
         elif underflow_case:
-            return np.nan  # This case is not physically meaningful
+            return math.copysign(np.inf, pz)  # Beam particles
         else:
             return 0.5 * np.log(numer / denom)
 
@@ -314,9 +320,9 @@ class Particle:
         mT = self.mT
         rap_diff = self.etas - self.rap
         betatau = float(1.0)  # Unitless
-        betax = float(self.px / (np.cosh(rap_diff) * mT))  # Unitless
-        betay = float(self.py / (np.cosh(rap_diff) * mT))  # Unitless
-        betaetas = float(-np.tanh(rap_diff) / self.tau)  # Units: fm^-1
+        betax = float(self.px / (np.cosh(rap_diff) * mT))  # Unitless -- 1/cosh(y) goes to zero for y = +/- inf
+        betay = float(self.py / (np.cosh(rap_diff) * mT))  # Unitless -- 1/cosh(y) goes to zero for y = +/- inf
+        betaetas = float(-np.tanh(rap_diff) / self.tau)  # Units: fm^-1  -- tanh(y) goes to 1 for y = +/- inf
 
         delta_tau = betatau * dtau
         delta_x = betax * dtau
