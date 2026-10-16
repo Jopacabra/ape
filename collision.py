@@ -164,7 +164,7 @@ def runTrento_Avg(directory, randomSeed=None, quiet=False, bmin=None, bmax=None,
 
     # Run many events at the chosen impact parameter
     logging.info(f'Generating {num_events} Trento events for averaging...')
-    event_dataframe = runTrento(output=directory, randomSeed=None,
+    event_dataframe = runTrento(output=directory, randomSeed=randomSeed,
                                 numEvents=num_events, quiet=quiet,
                                 bmin=chosen_b, bmax=chosen_b)
 
