@@ -112,7 +112,10 @@ class jet:
     K_F_DRIFT = float(cfg['jet']['K_F_DRIFT'])
     K_BBMG = 1  #float(cfg['jet']['K_BBMG'])
     RAP_MAX_EVOLVE = float(cfg['jet']['RAP_MAX_EVOLVE'])
-    EMIN = float(cfg['jet']['EMIN'])
+    class thermalization:
+        EMIN = float(cfg['jet']['thermalization']['EMIN'])
+        MED = bool(cfg['jet']['thermalization']['MED'])
+    EMIN = 0
     RAD_MODEL = str(cfg['jet']['RAD_MODEL'])
     COL_MODEL = str(cfg['jet']['COL_MODEL'])
     RAD_GENS = int(cfg['jet']['RAD_GENS'])
