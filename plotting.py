@@ -27,25 +27,25 @@ def plot_trajectories(hard_event : hard_particles.EventRecord, *, z_axis: str = 
     2D or 3D line plot of all Particle trajectories in this EventRecord.
 
     Assumes each particle has:
-      - history: list of (tau, x, y, etas, px, py, pz)
+      - history: list of (t, x, y, etas, px, py, pz)
       - id: PDG id (optional, for coloring/legend)
 
     Parameters
     ----------
     hard_event : hard_particles.EventRecord to plot trajectories from.
-    z_axis : {"etas", "tau", "z", None}
+    z_axis : {"etas", "t", "z", None}
         Which quantity to use as the Z axis.
-        NOTE: if z_axis == "z", we plot z = tau * sinh(etas) in fm
+        NOTE: if z_axis == "z", we plot z = t * sinh(etas) in fm
               if z_axis == "etas", we plot z = etas.
-              if z_axis == "tau", we plot z = tau.
+              if z_axis == "t", we plot z = t.
         NOTE: If z_axis ==
     color_by : {"id", None}
         If "id", color trajectories by particle id (categorical colormap).
     """
 
-    col_index = {"tau": 0, "x": 1, "y": 2, "etas": 3}
-    if z_axis not in ("etas", "tau", "z", None):
-        raise ValueError("z_axis must be 'etas', 'tau', 'z', or None for 2D")
+    col_index = {"t": 0, "x": 1, "y": 2, "z": 3}
+    if z_axis not in ("etas", "t", "z", None):
+        raise ValueError("z_axis must be 'etas', 't', 'z', or None for 2D")
 
     fig = plt.figure(figsize=(7, 7))
     if z_axis is None:
@@ -89,18 +89,20 @@ def plot_trajectories(hard_event : hard_particles.EventRecord, *, z_axis: str = 
         if traj.ndim != 2 or traj.shape[1] < 4:
             raise ValueError(f"Particle {idx} has unexpected history shape: {traj.shape}")
 
-        tau = traj[:, col_index["tau"]]
+        t = traj[:, col_index["t"]]
         x = traj[:, col_index["x"]]
         y = traj[:, col_index["y"]]
         if z_axis == "z":
-            z = tau * np.sinh(traj[:, col_index["etas"]])  # z [fm] proxy
-            z_label = "z = tau*sinh(etas) [fm]"
+            z = traj[:, col_index["z"]]  # z [fm] proxy
+            z_label = "z [fm]"
         elif z_axis == "etas":
-            z = traj[:, col_index["etas"]]
+            numer = traj[:, col_index["t"]] + traj[:, col_index["z"]]
+            denom = traj[:, col_index["t"]] - traj[:, col_index["z"]]
+            z = hard_particles._safe_rapidity(numer, denom, traj[:, col_index["z"]])
             z_label = "etas"
-        elif z_axis == "tau":
-            z = tau
-            z_label = "tau [fm]"
+        elif z_axis == "t":
+            z = t
+            z_label = "t [fm]"
         else:
             z = None
             z_label = None
@@ -247,7 +249,7 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
             Xg, Yg = np.meshgrid(xs_t, ys_t)  # shape (Ny, Nx)
 
             tau_g = np.sqrt((Xg + cx) ** 2 + (Yg + cy) ** 2)
-            tau_g = np.clip(tau_g, plasma_object.t0, plasma_object.tf)
+            tau_g = np.clip(tau_g, plasma_object.tau0, plasma_object.tauf)
 
             pts_t = np.stack([tau_g,
                               Xg + cx,
@@ -290,7 +292,7 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
                 Xv, Yv = np.meshgrid(xs_v, ys_v)
 
                 tau_v = np.sqrt((Xv + cx) ** 2 + (Yv + cy) ** 2)
-                tau_v = np.clip(tau_v, plasma_object.t0, plasma_object.tf)
+                tau_v = np.clip(tau_v, plasma_object.tau0, plasma_object.tauf)
 
                 pts_v = np.stack([tau_v,
                                   Xv + cx,

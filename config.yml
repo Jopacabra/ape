@@ -11,7 +11,7 @@ mode:  # Operation mode flags
 soft_transport:  # Parameters for the hybrid transport medium model - freestreaming, hydro, frzout, & UrQMD
     all:  # Global settings that control all or multiple transport models and / or their interfaces
         GRID_MAX: 10  # [fm] Maximum hydro / Trento grid size -- width & height of grid is 2*GRID_MAX
-        GRID_STEP: 0.1  # [fm] Hydro / Trento grid step in fm. Default 0.15*NUCLEON_WIDTH from DukeQCD BA
+        GRID_STEP: 0.1  # [fm] Hydro & Trento grid step in fm. Default 0.15*NUCLEON_WIDTH from DukeQCD BA
         TIME_STEP: 0.05  # [fm] Hydro / Trento time step in fm. Default 0.25*GRID_STEP fm from DukeQCD BA
         TAU_FS: 0.37  # [fm] freestreaming time, also thermalization time. Default 0.37 fm.
     trento: # Parameters used if Trento is run for initial conditions
@@ -43,22 +43,24 @@ jet:  # Parameters for the jet production processes to be run
     pythia:
         TYPE: "dijet"  # Type of hard processes to run -- "dijet" or "gamma-jet"
         PTHATMIN: 1  # [GeV] Minimum pTHat for jet production hard scatterings ~ min initial pT of jets
-        PTHATMAX: 100  # [GeV] Maximum pTHat for jet production hard scatterings ~ max initial pT of jets
+        PTHATMAX: 200  # [GeV] Maximum pTHat for jet production hard scatterings ~ max initial pT of jets
         RAP_MIN: 0.0  # Minimum absolute value of rapidity for hard scattering plane.
-        RAP_MAX: 0.5  # Maximum absolute value of rapidity for hard scattering plane.
+        RAP_MAX: 0.1  # Maximum absolute value of rapidity for hard scattering plane.
         BOOST_MIN: 0.0  # Minimum absolute value of rapidity for hard process boost.
-        BOOST_MAX: 0.5  # Maximum absolute value of rapidity for hard process boost.
-        BIAS_POWER:  4  # Power of the bias function for hard scattering pThat
+        BOOST_MAX: 0.1  # Maximum absolute value of rapidity for hard process boost.
+        BIAS_POWER: 4  # Power of the bias function for hard scattering pThat
         SHOWER: True  # If True, take Pythia vacuum jets. If False, take only hard scattering process particles.
-    TAU_PROD: 0.01  # [fm] > 0, Choose when hard process occurs -- hard partons freestream until hydro initialization
-    DTAU: 0.1  # [fm] Timestep used for parton propagation -- plasma properties assumed constant over dtau
-    T_HRG: 0.155  # [GeV] Temperature in GeV at which to consider the medium hadronized - cuts off medium interactions
+    TAU_PROD: 0.01  # When the hard process occurs -- hard partons freestream until "TAU_FS". >= 0.01 fm.
+    DT: 0.1  # [fm] Timestep in lab frame used for parton propagation -- plasma properties assumed constant over dtau
+    T_HRG: 0.151  # [GeV] Temperature in GeV at which to consider the medium hadronized - cuts off medium interactions
     K_F_DRIFT: 1.0  # Scale factor for flow drift effect - 1 is perturbative prediction in GW
-    RAP_MAX_EVOLVE: 2.5  # Maximum absolute value of initial rapidity for which particles are evolved in the medium.
-    EMIN: 3.0  # Minimum energy for particle to be evolved in the medium. Particle gets random thermal final momentum.
-    RAD_MODEL: "aniso_NN"  # Choice of radiation module. "iso_analytic" or "aniso_NN"
+    RAP_MAX_EVOLVE: 5.0  # Maximum absolute value of initial rapidity or spacetime rapidity for which particles are evolved in the medium.
+    thermalization:
+        EMIN: 3.0  # Minimum energy for the particle to be evolved in the medium -- else gets a random thermal final momentum.
+        MED: True  # Whether the thermal momentum sampled should have a direction correlated to the medium.
+    RAD_MODEL: "aniso_NN"  # Choice of radiation module. "iso_analytic" or "aniso_NN" or "None".
     COL_MODEL: "flow"  # Choice of elastic scattering module. "flow" or "flowgrad"
-    RAD_GENS:  1  # Number of radiation generations to evolve -- Subsequent emissions are considered thermalized
+    RAD_GENS:  10  # Number of radiation generations to allow -- Subsequent emissions are considered thermalized
     SPAWN_THERMAL:  True  # Whether to spawn subsequent radiation as thermalized particles (no evolution)
     hadronization:
         FRAG: True  # Whether to run fragmentation hadronization
@@ -66,5 +68,5 @@ jet:  # Parameters for the jet production processes to be run
         COLOR_FLOW:  False  # Whether to retain Pythia shower & color connections of radiation for string hadronization
 global_constants:  # Physical constants to be set by the user.
     # Coupling is set by case selection in ebe scripts. Uses G_RAD by default.
-    G: 2.1  # Coupling constant for IN-MEDIUM strong interaction
+    G: 2.0  # Coupling constant for IN-MEDIUM strong interaction
     ROOT_S: 5020  # [GeV] sqrt(s) in GeV of collision system - also change Trento cross-section!

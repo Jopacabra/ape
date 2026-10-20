@@ -126,12 +126,12 @@ def drift_integrand(T, u_perp, u_par, E, hard_pid=21):
     inv_lambda_val = inv_lambda(T, hard_pid=hard_pid, soft_pid=None)
     mu = mu_DeBye(T)
 
-    # Source link? -- Converts factor of fermi from integral to factor of GeV^{-1}
+    # Converts factor of fermi from integral to factor of GeV^{-1}
     return ((FmGeV) * (1 / E) * config.jet.K_F_DRIFT
             * (3 * np.log(E/mu)
                * (u_perp / (1 - u_par))
                * (mu**2)
-               * inv_lambda_val))
+               * inv_lambda_val))  # Units of (GeV / fm)
 
 
 # Integrand for mean drift including linear gradients of transverse flow
@@ -269,7 +269,7 @@ def coll_energy_loss_integrand(T, tau, E, hard_pid=21):
 
 
 # Collisional interaction momentum transfer public API
-def collisional_delta(particle: hard_particles.Particle, medium: plasma.plasma, dtau: float) -> hard_particles.ParticleDelta:
+def collisional_delta(particle: hard_particles.Particle, medium: plasma.plasma, dt: float) -> hard_particles.ParticleDelta:
     # Start counters
     dpx = 0
     dpy = 0
@@ -277,7 +277,7 @@ def collisional_delta(particle: hard_particles.Particle, medium: plasma.plasma, 
 
     # Gather particle and medium properties.
     p = particle.p3
-    point = particle.coords
+    point = particle.coords_milne
     temp = medium.temp(point).item()
     if temp == np.nan:  # Cancel evolution if we exit the plasma space
         raise NoMedium()
@@ -291,7 +291,7 @@ def collisional_delta(particle: hard_particles.Particle, medium: plasma.plasma, 
     upar_scalar = np.sign(np.dot(upar, p)) * np.linalg.norm(upar)
 
     # Get pathlength traveled
-    delta_t, delta_x, delta_y, delta_z = particle.next_pathlength(dtau, cart=True)
+    delta_t, delta_x, delta_y, delta_z = particle.next_pathlength(dt, cart=True)
     pathlength = np.sqrt(delta_x**2 + delta_y**2 + delta_z**2)
 
     # Compute flow-induced broadening, add to momentum transfer.
@@ -326,7 +326,7 @@ def collisional_delta_linear_gradients(particle: hard_particles.Particle, medium
 
     # Gather particle and medium properties.
     p = particle.p3
-    point = particle.coords
+    point = particle.coords_milne
     temp = medium.temp(point).item()
     if temp == np.nan:  # Cancel evolution if we exit the plasma space
         raise NoMedium()
@@ -400,7 +400,7 @@ def rad_delta(particle: hard_particles.Particle, medium: plasma.plasma, dtau: fl
 
     # Gather particle and medium properties.
     p = particle.p3
-    point = particle.coords
+    point = particle.coords_milne
     temp = medium.temp(point).item()
     if temp == np.nan:  # Cancel evolution if we exit the plasma space
         raise NoMedium()
@@ -408,7 +408,7 @@ def rad_delta(particle: hard_particles.Particle, medium: plasma.plasma, dtau: fl
         raise HadronGas()
 
     # Get total pathlength traveled in the plasma
-    pathlength = particle.pathlength_since(medium.t0)
+    pathlength = particle.pathlength_since(medium.tau0)
 
     # Get pathlength traveled in this step
     delta_t, delta_x, delta_y, delta_z = particle.next_pathlength(dtau, cart=True)
@@ -430,9 +430,9 @@ def rad_delta(particle: hard_particles.Particle, medium: plasma.plasma, dtau: fl
 
 
 # Radiation distribution summoner
-def aniso_rad_dist(E: float, tau: float, temp: float, uperp: float, uz: float,
+def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
                    x_values: np.ndarray, k_perp_values: np.ndarray, phi_values: np.ndarray,
-                   dtau: float, nn=None, CR=3.0):
+                   dt: float, nn=None, CR=3.0):
     """
     Function that generates a 3D numpy array of the number distribution of emitted gluons over the current step in the
     medium.
@@ -455,7 +455,7 @@ def aniso_rad_dist(E: float, tau: float, temp: float, uperp: float, uz: float,
     For now, we account for longitudinal flow in two ways:
     
     1. We boost the longitudinal component of the hard particle's momentum (the energy: massless particles, p_perp=0) 
-    2. We boost the overall pathlength traveled in this step and apply the ratio (tau' / tau) as a normalization factor.
+    2. We boost the overall pathlength traveled in this step and apply the ratio (t' / t) as a normalization factor.
        This accounts for the effective difference in the "amount of stuff" that we see, but it does not account for the
        shift in the LPM phase pathlength. This neglects the structural difference in k_perp, but captures the overall 
        effect on the emission rate. We are transforming the integrated number of scattering centers -- in the lab frame
@@ -468,35 +468,36 @@ def aniso_rad_dist(E: float, tau: float, temp: float, uperp: float, uz: float,
     """
     gamma = 1 / np.sqrt(1 - uz**2)
     E_prime = gamma * (1 - uz) * E
-    dtau_prime = gamma * (1 - uz) * dtau
-    dtau_ratio = dtau_prime / dtau
+    dt_prime = gamma * (1 - uz) * dt
+    dt_ratio = dt_prime / dt
 
     # Warn if we're outside our training domain
-    if (tau + dtau) / hbarc > 50.0:
-        logging.warning(f"Particle pathlength ({tau+dtau} fm) is outside of training domain! Good luck!")
+    if (t + dt) / hbarc > 50.0:
+        logging.warning(f"Particle pathlength ({t + dt} fm) is outside of training domain! Good luck!")
     if mu > 1.40 or mu < 0.30:
         logging.warning(f"Mu ({mu} GeV) is outside of training domain! Good luck!")
     if uperp > 0.999 or uperp < 0.0:
         logging.warning(f"Perp. velocity ({uperp}) is outside of training domain! Good luck!")
 
     # Compute NN distribution of radiation generated in this step -- still unnormalized at this point
-    dtau_rad_dist, _, _, _ = nn.compute_dNdxd2k_grid(
+    dt_rad_dist, _, _, _ = nn.compute_dNdxd2k_grid(
         E=E_prime,
-        z0=tau / hbarc,  # tau is in fm, need to give to NN in GeV^{-1}
+        z0=t / hbarc,  # tau is in fm, need to give to NN in GeV^{-1}
         u_perp=uperp,
         mu=mu,
         k_perp_values=k_perp_values,
         phi_values=phi_values,
         x_values=x_values,
         mask=True,  # Sets all values outside baked-in kinematic bounds to zero
-        t234=True)  # Includes numerical integration for terms 2 - 4
+        t234=True,  # Includes numerical integration for terms 2 - 4
+        delta_z=dt / hbarc)  # GeV^{-1} -- Coincident for massless particles
 
-    # Multiply by constants, density, and energy to get dN/dxd2k properly normalized, UP TO Casimir factor
-    norm = E_prime * dtau_ratio * rho(temp, soft_pid=0) * CR * (config.constants.G ** 6) / (2 * ((2 * np.pi) ** 3))
-    dtau_rad_dist = norm * dtau_rad_dist
+    # Multiply by constants, density, and energy to get dN/dxd2k properly normalized, including Casimir factor
+    norm = dt_ratio * rho(temp, soft_pid=0) * CR * (config.constants.G ** 6) / (2 * ((2 * np.pi) ** 3))
+    dt_rad_dist = norm * dt_rad_dist
 
     # Correlated to the original x_values, this is the distribution in the frame with nonzero longitudinal velocity
-    return dtau_rad_dist
+    return dt_rad_dist
 
 
 def lf_emission_momentum(k: np.ndarray, particle, medium: plasma.plasma):
@@ -506,7 +507,7 @@ def lf_emission_momentum(k: np.ndarray, particle, medium: plasma.plasma):
 
     # Gather particle and medium properties.
     p = particle.p3
-    point = particle.coords
+    point = particle.coords_milne
     u = np.array([float(medium.x_vel(point).item()), float(medium.y_vel(point).item()), float(medium.z_vel(point).item())])
     uperp = perp_vec(a=u, b=p)
     uperp_mag = np.linalg.norm(uperp)
@@ -541,7 +542,7 @@ def E_gluons(particle: hard_particles.Particle, medium: plasma.plasma, dtau: flo
         # Default to quark CF
         CR = 4 / 3
     E = particle.E
-    point = particle.coords
+    point = particle.coords_milne
     temp = medium.temp(point).item()
     if temp == np.nan:  # Cancel evolution if we exit the plasma space
         raise NoMedium()
@@ -555,7 +556,7 @@ def E_gluons(particle: hard_particles.Particle, medium: plasma.plasma, dtau: flo
     # The (z-z0) factor should be identified with the current pathlength in the plasma, particle.tau. This retains the
     # overall L^2 behavior of the function. The $\int dz$ factor gives us the pathlength in this step.
     intdz = delta_L / HBARC
-    L0 = (max(particle.tau - medium.t0, 0) / HBARC)  # Pathlength already traversed in the plasma at beginning of step
+    L0 = (max(particle.tau - medium.tau0, 0) / HBARC)  # Pathlength already traversed in the plasma at beginning of step
     L = (L0 + L0 + intdz) / 2  # Average pathlength in plasma of step, preventing 0.
     mu = mu_DeBye(T=temp)
 
@@ -563,7 +564,7 @@ def E_gluons(particle: hard_particles.Particle, medium: plasma.plasma, dtau: flo
             * L * np.log(E / mu))
 
 
-def N_gluons(particle: hard_particles.Particle, medium: plasma.plasma, dtau: float):
+def N_gluons(particle: hard_particles.Particle, medium: plasma.plasma, tau: float, dtau: float):
     """
     This function returns the analytically computed number of emitted gluons at first order in opacity with infinite
     kinematic bounds, as in https://arxiv.org/pdf/nucl-th/0012092 Eq. 7
@@ -584,7 +585,7 @@ def N_gluons(particle: hard_particles.Particle, medium: plasma.plasma, dtau: flo
         # Default to quark CF
         CR = 4 / 3
     E = particle.E
-    point = particle.coords
+    point = particle.coords_milne
     temp = medium.temp(point).item()
     if temp == np.nan:  # Cancel evolution if we exit the plasma space
         raise NoMedium()
@@ -598,7 +599,7 @@ def N_gluons(particle: hard_particles.Particle, medium: plasma.plasma, dtau: flo
     # The (z-z0) factor should be identified with the current pathlength in the plasma, particle.tau. This retains the
     # overall L^2 behavior of the function. The $\int dz$ factor gives us the pathlength in this step.
     intdz = delta_L / HBARC
-    L0 = (max(particle.tau - medium.t0, 0) / HBARC)
+    L0 = (max(tau, 0) / HBARC)
     L = (L0 + L0 + intdz) / 2  # Average pathlength in plasma of step, preventing 0.
     mu = mu_DeBye(T=temp)
     xmin = mu / E
@@ -611,7 +612,8 @@ def N_gluons(particle: hard_particles.Particle, medium: plasma.plasma, dtau: flo
             * log_factor**2)
 
 
-def sample_rad_dist(rad_dist, k_perp_values, phi_values, x_values, N_samples=1, kin_cut=True, mu=0.3, E=10.0):
+def sample_rad_dist(rad_dist, k_perp_values, phi_values,
+                    x_values, N_samples=1, mu=0.3, E=10.0, rng=np.random.default_rng()):
     """
     Function to sample radiation distribution for kx, ky, kz.
     Treat dI/(dx d^2 k) as an (unnormalized) 3D probability density and draw N_samples points (k_perp, phi, x).
@@ -687,29 +689,34 @@ def sample_rad_dist(rad_dist, k_perp_values, phi_values, x_values, N_samples=1, 
         return emission_momentum
 
 
+def sample_from_pdf(pdf_func, xmin, xmax, n_samples=1, n_grid=1_000, rng=None):
+    """Rejection-sample from a PDF proportional to pdf_func on [xmin, xmax]."""
+    rng = rng or np.random.default_rng()
+
+    # Estimate the max of the PDF over the domain (for the envelope)
+    x_grid = np.linspace(xmin, xmax, n_grid)
+    y_grid = pdf_func(x_grid)
+    pdf_max = np.nanmax(y_grid[np.isfinite(y_grid)])
+
+    samples = np.empty(n_samples)
+    count = 0
+    while count < n_samples:
+        # draw a batch at a time for speed
+        batch = n_samples - count
+        x_candidates = rng.uniform(xmin, xmax, size=batch * 2)
+        y_candidates = rng.uniform(0, pdf_max, size=batch * 2)
+        accepted = x_candidates[y_candidates < pdf_func(x_candidates)]
+        n_take = min(len(accepted), batch)
+        samples[count:count + n_take] = accepted[:n_take]
+        count += n_take
+
+    return samples[0:n_samples]
+
+
 # Function to return the current emission rate and a sampled emission
-def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, tau: float, dtau: float, nn=None):
-    """
-    Compute the radiation number distribution and using a neural network model, then
-
-    Params:
-        particle: hard_particles.Particle
-            The particle to compute the radiation for.
-        medium: plasma.plasma
-            The surrounding plasma environment.
-        dtau: float
-            Step size for the evolution in proper time.
-        nn: Optional
-            The neural network model used to calculate the radiation distribution.
-
-    Returns:
-        tuple: Ng (float), k (list)
-        - Ng is the total integrated number of gluons expected in the macrostep.
-        - k is the sampled kinematics (k_perp, phi, x) of gluon emissions.
-    """
-    #########################################
-    # Gather particle and medium properties #
-    #########################################
+def iso_an_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, tau: float, dtau: float,
+                    rng=np.random.default_rng()):
+    # Particle and medium props
     if particle.isq:
         CR = 4 / 3
     elif particle.isg:
@@ -719,14 +726,60 @@ def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, 
         raise Exception
     p = particle.p3
     E = np.linalg.norm(p) # Feed massless energy, since using massless derivation
-    point = particle.coords
+    point = particle.coords_milne
     temp = medium.temp(point).item()
     mu = mu_DeBye(temp)
-    u = np.array(
-        [float(medium.x_vel(point).item()), float(medium.y_vel(point).item()), float(medium.z_vel(point).item())])
-    uperp = np.linalg.norm(utilities.perp_vec(a=u, b=p))
-    uz = np.linalg.norm(utilities.par_vec(a=u, b=p))
 
+    # kinematic bounds
+    # gamma = 1 / np.sqrt(1 - uz ** 2)
+    # E_prime = gamma * (1 - uz) * E
+    x_min, x_max, k_perp_min, k_perp_max_sq, valid = kinematic_domain(0.5, E, mu)  # x=0.5 maximizes k_perp_max
+    k_perp_max = np.sqrt(k_perp_max_sq)
+
+    if not valid:
+        return 0, None
+
+    # https://arxiv.org/pdf/nucl-th/0006010 -- ballpark shape
+    kperpfunc = lambda x: 1 / (x ** 2)
+    xfunc = lambda x: (1 / x - 1 + x / 2)
+
+    kperp = sample_from_pdf(pdf_func=kperpfunc, xmin=k_perp_min, xmax=k_perp_max, rng=rng).item()
+    x = sample_from_pdf(pdf_func=xfunc, xmin=x_min, xmax=x_max, rng=rng).item()
+    phi = rng.uniform(0, 2*np.pi, 1).item()
+
+    k = np.array([kperp * np.cos(phi), kperp * np.sin(phi),
+                  np.sqrt((x ** 2) * (E ** 2) - (kperp ** 2))])
+    if k is None:
+        return 0, None
+    else:
+        if np.isnan(np.amax(k)):
+            print(x)
+            print(k)
+            return 0, None
+        return N_gluons(particle=particle, medium=medium, tau=tau, dtau=dtau), k
+
+
+def _direct_aniso_nn_Ng_and_k(E: float, temp: float, uperp: float, uz: float, t: float, dt: float,
+                              nn: RadiationEmulatorInference, CR: float=3.0):
+    """
+        Direct entry to compute the radiation number distribution and using a neural network model
+
+        Params:
+            particle: hard_particles.Particle
+                The particle to compute the radiation for.
+            medium: plasma.plasma
+                The surrounding plasma environment.
+            dt: float
+                Step size for the evolution in lab frame cartesian time.
+            nn: Optional
+                The neural network model used to calculate the radiation distribution.
+
+        Returns:
+            tuple: Ng (float), k (list)
+            - Ng is the total integrated number of gluons expected in the macrostep.
+            - k is the sampled kinematics (k_perp, phi, x) of gluon emissions.
+        """
+    mu = mu_DeBye(temp)
     #############################################################################################################
     # Compute the extrema of kinematic boundaries on gluon emission and create arrays of the coordinate values. #
     #############################################################################################################
@@ -765,9 +818,9 @@ def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, 
     ####################################################################################
     # Compute the radiation distribution on our desired grid using the neural network. #
     ####################################################################################
-    dtau_rad_dist = aniso_rad_dist(E=E, tau=tau, temp=temp, uperp=uperp, uz=uz,
-                                    x_values=x_values, k_perp_values=k_perp_values, phi_values=phi_values,
-                                    dtau=dtau, nn=nn, CR=CR)
+    dt_rad_dist = aniso_rad_dist(E=E, t=t, temp=temp, uperp=uperp, uz=uz,
+                                   x_values=x_values, k_perp_values=k_perp_values, phi_values=phi_values,
+                                   dt=dt, nn=nn, CR=CR)
 
     #################################################################################
     # Integrate the distribution to find the expected number of gluons in this step #
@@ -775,7 +828,7 @@ def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, 
     # (np.trapezoid handles integration of arbitrary spacing via coordinates)
     # Note the Jacobian applied to integrate over k_perp and phi as opposed to kx and ky.
     # Integrate over x with trapezoidal method
-    integrand_x = np.trapezoid(k_perp_grid * dtau_rad_dist, x_values, axis=2)  # shape: (n_k_perp, n_phi)
+    integrand_x = np.trapezoid(k_perp_grid * dt_rad_dist, x_values, axis=2)  # shape: (n_k_perp, n_phi)
 
     # Integrate over phi via exact uniform Riemann sum (periodic domain,
     # NOT closed at 2*pi -- trapezoid drops the wrap-around segment).
@@ -791,7 +844,7 @@ def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, 
     # Sample the distribution for a gluon emission coordinate based on this step's distribution. #
     ##############################################################################################
     if Ng > 0.0:
-        k = sample_rad_dist(dtau_rad_dist, N_samples=1,
+        k = sample_rad_dist(dt_rad_dist, N_samples=1,
                             k_perp_values=k_perp_values, phi_values=phi_values,
                             x_values=x_values, mu=mu, E=E)
     else:
@@ -808,7 +861,50 @@ def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, 
     return Ng, k
 
 
-def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dtau: float, nn):
+# Function to return the current emission rate and a sampled emission
+def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, t: float, dt: float, nn=None):
+    """
+    Compute the radiation number distribution and using a neural network model, then
+
+    Params:
+        particle: hard_particles.Particle
+            The particle to compute the radiation for.
+        medium: plasma.plasma
+            The surrounding plasma environment.
+        dt: float
+            Step size for the evolution in lab frame coordinates
+        nn: Optional
+            The neural network model used to calculate the radiation distribution.
+
+    Returns:
+        tuple: Ng (float), k (list)
+        - Ng is the total integrated number of gluons expected in the macrostep.
+        - k is the sampled kinematics (k_perp, phi, x) of gluon emissions.
+    """
+    #########################################
+    # Gather particle and medium properties #
+    #########################################
+    if particle.isq:
+        CR = 4 / 3
+    elif particle.isg:
+        CR = 3
+    else:
+        logging.error("Invalid particle ID for aniso_nn radiation module!")
+        raise Exception
+    p = particle.p3
+    E = np.linalg.norm(p) # Feed massless energy, since using massless derivation
+    point = particle.coords_milne
+    temp = medium.temp(point).item()
+    # mu = mu_DeBye(temp)
+    u = np.array(
+        [float(medium.x_vel(point).item()), float(medium.y_vel(point).item()), float(medium.z_vel(point).item())])
+    uperp = np.linalg.norm(utilities.perp_vec(a=u, b=p))
+    uz = np.linalg.norm(utilities.par_vec(a=u, b=p))
+
+    return _direct_aniso_nn_Ng_and_k(E=E, temp=temp, uperp=uperp, uz=uz, t=t, dt=dt, nn=nn, CR=CR)
+
+
+def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt: float, nn):
     """
     Use a Neural Network emulator to compute the radiation spectrum for this particle in this macrostep.
 
@@ -821,8 +917,8 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
             The particle to compute emissions for.
         plasma_object: plasma.plasma
             The surrounding plasma environment.
-        dtau: float
-            Macrostep size for evolution in proper time.
+        dt: float
+            Macrostep size for evolution in lab frame coordinates
         nn: Any
             The neural network model for radiation spectrum computation.
 
@@ -830,7 +926,7 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
         list: Emitted particle momenta for the macrostep.
     """
     # Check if we should compute the radiation at all
-    point = particle.coords
+    point = particle.coords_milne
     temp = plasma_object.temp(point).item()
     if temp == np.nan:  # Cancel evolution if we exit the plasma space
         raise NoMedium()
@@ -842,16 +938,17 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
 
     # Create a subdivision counter to march through this step, sampling the position of the next emission based on the
     # radiation rate. Exit when we either finish the step or the particle reaches our desired medium scale.
-    tau_0 = particle.tau
-    tau_f = tau_0 + dtau
-    tau = tau_0
+    t_0 = particle.t
+    t_f = t_0 + dt
+    t = t_0
     total_kz = 0
     particle_p_norm = np.linalg.norm(particle.p3)
-    while total_kz < particle_p_norm - config.jet.EMIN:
+    while total_kz < particle_p_norm - config.jet.thermalization.EMIN:
         # Compute radiation distribution from this macrostep, integrated number of expected gluons, and a sampled k
         # distribution returned in (k_perp, phi, x) in parton frame,
-        tau_since_em = tau - particle.tau_em
-        Ng, k = aniso_nn_Ng_and_k(particle=particle, medium=plasma_object, tau=tau_since_em, dtau=dtau, nn=nn)
+        t_since_em = t - particle.t_em
+        Ng, k = aniso_nn_Ng_and_k(particle=particle, medium=plasma_object, t=t_since_em, dt=dt, nn=nn)
+        # Ng, k = iso_an_Ng_and_k(particle=particle, medium=plasma_object, t=t_since_em, dtau=dtau)
 
         # If Ng invalid or zero, break
         if Ng == 0:  # No valid kinematics or rare case caused by net cancellation of positive and negative intensities
@@ -871,19 +968,19 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
             break
 
         # Approximate radiation rate
-        rate = Ng / dtau
-        # logging.debug(f"Ratio over analytic: {rate / (N_gluons(particle=particle, medium=plasma_object, dtau=dtau) / dtau)}")
+        rate = Ng / dt
+        # logging.debug(f"Ratio over analytic: {rate / (N_gluons(particle=particle, medium=plasma_object, dt=dt) / dt)}")
 
         # Survival probability style sample for next emission position -- no thinning for constant known rate
-        tau_to_emit = rng.exponential(1.0 / rate)
-        next_tau = tau + tau_to_emit
+        t_to_emit = rng.exponential(1.0 / rate)
+        next_t = t + t_to_emit
 
         # If the next emission lies outside this macro timestep, break and stop emitting in this step
-        if next_tau > tau_f:
+        if next_t > t_f:
             break
 
         # Otherwise, accept the emission
-        particle.tau_em = next_tau  # Set time of last emission to this emission time!
+        particle.t_em = next_t  # Set time of last emission to this emission time!
         logging.debug(f"Emitting gluon! Radiation frame momentum:")
 
         # If we rescale energies, do it!
@@ -901,7 +998,7 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
         total_kz += np.linalg.norm(k)
 
         # Step forward in time and reiterate
-        tau = next_tau
+        t = next_t
 
     # Return all of the emissions for this macrostep
     return emission_momenta

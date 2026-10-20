@@ -45,6 +45,7 @@ from typing import Any, Optional
 import numpy as np
 import pandas as pd
 from scipy.interpolate import RegularGridInterpolator
+from torch._C import NoneType
 
 import config
 
@@ -349,8 +350,8 @@ class plasma:
 
     # domain metadata (set in __post_init__)
     timestep: float = field(init=False)
-    t0:       float = field(init=False)
-    tf:       float = field(init=False)
+    tau0:       float = field(init=False)
+    tauf:       float = field(init=False)
     xmin:     float = field(init=False)
     xmax:     float = field(init=False)
     ymin:     float = field(init=False)
@@ -420,8 +421,8 @@ class plasma:
             if self._duz_deta is None: self._duz_deta = np.gradient(self._uz, es, axis=3)
 
         # 3. Domain metadata
-        self.t0       = float(np.amin(self._tspace))
-        self.tf       = float(np.amax(self._tspace))
+        self.tau0       = float(np.amin(self._tspace))
+        self.tauf       = float(np.amax(self._tspace))
         self.timestep = float(self._tspace[-1] - self._tspace[-2])
         self.xmin     = float(np.amin(self._xspace))
         self.xmax     = float(np.amax(self._xspace))
@@ -590,7 +591,7 @@ class plasma:
 
     def tspace(self, resolution: int = 100) -> np.ndarray:
         """Uniform array over [t0, tf] with *resolution* points."""
-        return np.arange(self.t0, self.tf, (self.tf - self.t0) / resolution)
+        return np.arange(self.tau0, self.tauf, (self.tauf - self.tau0) / resolution)
 
     ##########################
     # Temperature statistics #
@@ -613,23 +614,23 @@ class plasma:
 
     def max_temp(self, resolution: int = 100, time='i') -> float:
         if time == 'i':
-            time = self.t0
+            time = self.tau0
         elif time == 'f':
-            time = self.tf
+            time = self.tauf
         return float(np.amax(self.temp(self._grid_points(time, resolution))))
 
     def min_temp(self, resolution: int = 100, time='i') -> float:
         if time == 'i':
-            time = self.t0
+            time = self.tau0
         elif time == 'f':
-            time = self.tf
+            time = self.tauf
         return float(np.amin(self.temp(self._grid_points(time, resolution))))
 
     def temp_stats(self, resolution: int = 100, time='i'):
         if time == 'i':
-            time = self.t0
+            time = self.tau0
         elif time == 'f':
-            time = self.tf
+            time = self.tauf
         pts = self._grid_points(time, resolution)
         vals = self.temp(pts).astype(float)
         threshold = 0.01  # GeV
@@ -651,7 +652,7 @@ class plasma:
              gradtype='stream', plot_temp=True, plot_vel=True, plot_grad=False,
              numContours=15, zoom=1, eta_s=0):
         if time is None:
-            time = self.t0
+            time = self.tau0
 
         tempMax = self.max_temp()
         transposeAxes = (2, 1, 0)
@@ -874,7 +875,7 @@ class plasma:
                               pid: int = 21,
                               n_samples: int = 1,
                               y_range: Optional[tuple] = None,
-                              rng: Optional[np.random.Generator] = None) -> np.ndarray:
+                              rng: Optional[np.random.Generator] = None) -> np.ndarray | NoneType:
         """
         Sample the 3-momentum (px, py, pz) [GeV] of one or more "thermal partons"
         emitted from the freeze-out hypersurface at T_switch.
@@ -934,9 +935,8 @@ class plasma:
 
         total_w = w_all[valid_all].sum() if valid_all.any() else 0.0
         if not valid_all.any() or total_w <= 0:
-            raise RuntimeError(
-                f"No valid freeze-out surface found for T_switch={T_switch}."
-            )
+            logging.warning(f"No valid freeze-out surface found for T_switch={T_switch}.")
+            return None
 
         probs = np.where(valid_all, w_all, 0.0)
         probs = probs / probs.sum()

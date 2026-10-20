@@ -10,7 +10,7 @@ import hard_particles
 
 # Function to generate a pp hard scattering
 def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.PTHATMAX, do_shower=config.jet.pythia.SHOWER,
-               type=config.jet.pythia.TYPE, tau=config.soft_transport.all.TAU_FS, x=0, y=0, etas=0,
+               type=config.jet.pythia.TYPE, t=config.soft_transport.all.TAU_FS, x=0, y=0, z=0,
                selection_power=config.jet.pythia.BIAS_POWER,
                y_min=config.jet.pythia.RAP_MIN, y_max=config.jet.pythia.RAP_MAX,
                boost_min=config.jet.pythia.BOOST_MIN, boost_max=config.jet.pythia.BOOST_MAX,
@@ -241,14 +241,14 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
     # Create a list of ape hard_particles.Particle objects
     # num_particles = len(record.particles())
     for i, particle in zip(index_list, particle_list):
-        ape_particle = hard_particles.Particle.from_pythia(particle, tau=tau, x=x, y=y, etas=etas, tag=i)
+        ape_particle = hard_particles.Particle.from_pythia(particle, t=t, x=x, y=y, z=z, tag=i)
         output_particles.append(ape_particle)
 
     # Make an ape hard_particles.EventRecord object
     info = pythia_process.infoPython()
     metadata = {"pTHat": info.pTHat()}
     ape_event = hard_particles.EventRecord(particles=output_particles, weight=weight, meta=metadata,
-                                           event_tau0=tau, event_x0=x, event_y0=y, event_etas0=etas)
+                                           event_tau0=t, event_x0=x, event_y0=y, event_etas0=z)
 
     if pythia_event:
         return ape_event, weight, record

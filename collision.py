@@ -695,9 +695,9 @@ def temp_6th_sample(event, maxAttempts=5, time='i', batch=1000, seed=None):
 
     # Set time
     if time == 'i':
-        time = np.amin(event.t0)
+        time = np.amin(event.tau0)
     elif time == 'f':
-        time = np.amax(event.tf)
+        time = np.amax(event.tauf)
     else:
         pass
 

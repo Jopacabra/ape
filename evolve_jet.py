@@ -462,7 +462,7 @@ try:
                 etas_0 = 0.0
 
             logging.info(f"Embedding hard scattering at ({tau_0}, {x_0}, {y_0}, {etas_0})")
-            hard_event, event_weight = pythia.scattering(tau=tau_0, x=x_0, y=y_0, etas=etas_0, pythia_event=False, seed=seed + i, quiet=True)
+            hard_event, event_weight = pythia.scattering(t=tau_0, x=x_0, y=y_0, z=etas_0, pythia_event=False, seed=seed + i, quiet=True)
             num_hard_particles = len(hard_event.particles)
             logging.info('Hard scattering done.')
 

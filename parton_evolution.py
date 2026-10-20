@@ -17,14 +17,11 @@ import math
 This module takes a single hard_particles.Particle object and evolves it throughout the plasma phase of a 
 plasma.Plasma object.
 
-If a tau value is provided, the particle will be evolved by that amount of time. Otherwise, it will be evolved to the end of the 
-plasma.
-
 Returns a list of emmitted particle momenta, plus
-True if the particle was evolved the full tau window requested or false if it was not.
+True if the particle was evolved the full t_evolve window requested or false if it was not.
 """
 def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.plasma, nn=None,
-                    rng=np.random.default_rng(), tau=None):
+                    rng=np.random.default_rng()):
     # Create list of emitted particles to be tracked later
     emission_momenta_total = []
     emission_coords_total = []
@@ -35,15 +32,11 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
 
     try:
         # Read settings and object properties
-        dtau = config.jet.DTAU
-        tau_0 = particle.tau
-        if tau is None:
-            tau_f = plasma_object.tf
-        else:
-            tau_f = tau_0 + tau
+        dt = config.jet.DT
 
         # Freestream until thermalization of medium using very small steps
-        while particle.tau < plasma_object.t0:
+        # Note that the condition here is placed on the particle's MILNE time, not lab frame time.
+        while particle.tau < plasma_object.tau0:
             """
             It is extremely important that our step size is very small in the early time, elsewise you get very
             upsetting zig-zagging numerical artifacts in the trajectory due to 1/tau being very large. Particles will
@@ -52,12 +45,11 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
             It is reasonable to make this value of order the hard scattering time config.jet.TAU_PROD, so that is what
             we lock it to. This avoids user error in setting the production time even smaller than this value.
             """
-            particle.prop(dtau=config.jet.TAU_PROD)
+            particle.prop(dt=config.jet.TAU_PROD)
 
-        # Compute remaining number of steps to evolve
-        num_steps = int((tau_f - particle.tau)/dtau)
-        if num_steps < 1:
-            logging.warning("Particle already evolved beyond tau_f. No evolution to perform.")
+        # Check if evolution to be done
+        if particle.tau >= plasma_object.tauf:
+            logging.warning("Particle already evolved to or beyond event tau_f. No evolution to perform.")
             return emission_momenta_total, emission_coords_total, False
 
         # Quarks and gluons have medium interaction
@@ -65,7 +57,30 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
 
             steps_complete = 0
             total_energy = 0  # Counter for storing expected energy of emissions
-            for step_i in range(num_steps):
+            while particle.tau < plasma_object.tauf:
+                ############################
+                # Spacetime Rapidity Check #
+                ############################
+                if np.abs(particle.etas) > config.jet.RAP_MAX_EVOLVE:
+                    logging.debug("Particle went to large rapidity.")
+                    break
+
+                ################
+                # Medium Check #
+                ################
+                # Compute medium info for memory
+                point = particle.coords_milne
+                p = particle.p3
+                temp = plasma_object.temp(point).item()
+                mu = plasma_interaction.mu_DeBye(T=temp)
+                u = np.array([float(plasma_object.x_vel(point).item()), float(plasma_object.y_vel(point).item()),
+                              float(plasma_object.z_vel(point).item())])
+                uperp_mag = np.linalg.norm(utilities.perp_vec(a=u, b=p))
+                upar_mag = np.linalg.norm(utilities.par_vec(a=u, b=p))
+
+                if temp < config.jet.T_HRG:
+                    logging.debug("Particle escaped plasma.")
+                    break
 
                 ########################
                 # Thermalization Check #
@@ -92,7 +107,6 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                     else:
                         particle.thermal_sample()  # Samples and sets in-place an isotropic mom. from a thermal dist.
 
-                    # particle.prop(dtau=config.jet.TAU_PROD) # Move a step for visualizations and for logging
                     return emission_momenta_total, emission_coords_total, False  # Don't bother to freestream -- save time
 
                 #############
@@ -104,7 +118,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                     rad_t0 = time.time()
                     if config.jet.RAD_MODEL == "aniso_NN":
                         # Compute emissions from NN method
-                        emission_momenta = pi.aniso_nn(particle=particle, plasma_object=plasma_object, dtau=dtau, nn=nn)
+                        emission_momenta = pi.aniso_nn(particle=particle, plasma_object=plasma_object, dt=dt, nn=nn)
 
                         # Find the total momentum of the emitted particles
                         n = len(emission_momenta)
@@ -124,12 +138,12 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
 
 
                     elif config.jet.RAD_MODEL == "iso_analytic":
-                        rad_delta = pi.rad_delta(particle, plasma_object, dtau)
+                        rad_delta = pi.rad_delta(particle, plasma_object, dt)
                     elif config.jet.RAD_MODEL == "None":
                         rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
                     else:
                         logging.error("Unknown RAD_MODEL, defaulting to iso_analytic")
-                        rad_delta = pi.rad_delta(particle, plasma_object, dtau)
+                        rad_delta = pi.rad_delta(particle, plasma_object, dt)
                 except pi.HadronGas:
                     logging.debug("Particle escaped plasma.")
                     break
@@ -137,7 +151,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                     logging.debug("Particle escaped plasma grid.")
                     break
                 except Exception as e:
-                    logging.debug("Exception occurred at step {}".format(step_i))
+                    logging.debug("Exception occurred at time {}".format(particle.t))
                     logging.exception(e)
                     rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
                     break
@@ -152,11 +166,11 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 try:
                     if config.jet.COL_MODEL == "flow":
                         # logging.warning("FLOW!")
-                        coll_delta = pi.collisional_delta(particle, plasma_object, dtau)
+                        coll_delta = pi.collisional_delta(particle, plasma_object, dt)
                     elif config.jet.COL_MODEL == "flowgrad":
                         logging.warning("FLOWGRAD is incomplete!")
                         # Use linear gradients for collisional interaction
-                        coll_delta = pi.collisional_delta_linear_gradients(particle, plasma_object, dtau)
+                        coll_delta = pi.collisional_delta_linear_gradients(particle, plasma_object, dt)
                     elif config.jet.COL_MODEL == "None":
                         coll_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
                     else:
@@ -170,7 +184,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                     logging.debug("Particle escaped plasma grid.")
                     break
                 except Exception as e:
-                    logging.debug("Exception occurred at step {}".format(step_i))
+                    logging.debug("Exception occurred at time {}".format(particle.t))
                     logging.exception(e)
                     coll_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
                     break
@@ -181,18 +195,8 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 # Propagate particle  #
                 #######################
 
-                # Compute medium info for memory
-                point = particle.coords
-                p = particle.p3
-                temp = plasma_object.temp(point).item()
-                mu = plasma_interaction.mu_DeBye(T=temp)
-                u = np.array([float(plasma_object.x_vel(point).item()), float(plasma_object.y_vel(point).item()),
-                              float(plasma_object.z_vel(point).item())])
-                uperp_mag = np.linalg.norm(utilities.perp_vec(a=u, b=p))
-                upar_mag = np.linalg.norm(utilities.par_vec(a=u, b=p))
-
                 # Step forward with original momentum
-                particle.prop(dtau=dtau, mu=mu, uperp=uperp_mag, upar=upar_mag)
+                particle.prop(dt=dt, mu=mu, uperp=uperp_mag, upar=upar_mag)
                 steps_complete += 1  # Mark step as complete -- particle has moved forward
 
                 # Add interaction momentum
@@ -202,15 +206,15 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 # Set emission coordinates for this step to the position AFTER propagation, right where momentum changes
                 try:
                     for i in np.arange(len(emission_momenta)):
-                        emission_coords_total.append(particle.coords)
+                        emission_coords_total.append(particle.coords_cart)
                 except:
                     pass
 
             # Freestream any remaining evolution time
-            if steps_complete < num_steps:
-                logging.debug("Freestreaming {} steps...".format(num_steps - steps_complete))
-                for step_j in range(steps_complete, num_steps):
-                    particle.prop(dtau=dtau)
+            if particle.tau < plasma_object.tauf:
+                logging.debug("Freestreaming remaining time...")
+                # while particle.tau < plasma_object.tauf:
+                #     particle.prop(dt=dt)
 
             # Notify of remaining radiation potential
             try:
@@ -223,10 +227,9 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
 
         # EW Bosons have no medium interaction, so they should freestream through the medium
         elif particle.isEWB:
-            logging.debug("Electroweak boson. Freestreaming {} steps...".format(num_steps))
-            for step_i in range(num_steps):
-                # Propagate particle
-                particle.prop(dtau=dtau)
+            logging.debug("Electroweak boson. Freestreaming...")
+            # while particle.tau < plasma_object.tauf:
+            #     particle.prop(dt=dt)
 
             return emission_momenta_total, emission_coords_total, True
 

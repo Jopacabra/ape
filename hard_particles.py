@@ -70,21 +70,60 @@ class ParticleDelta:
     dpy: float = 0.0
     dpz: float = 0.0
 
+
+def _safe_rapidity(numer: float, denom: float, sign_source: float) -> float:
+    """
+    Robust computation of 0.5*ln(numer/denom) (a generic rapidity-like / hyperbolic-angle
+    quantity), guarding against overflow/underflow in the division. In degenerate
+    (lightlike) cases the result saturates to +/-inf with sign matching `sign_source`.
+
+    This is shared by momentum rapidity (`rap`), spacetime rapidity (`etas`), and the
+    initial-snapshot spacetime rapidity (`etas_0`), since all three have exactly the
+    same numerically delicate 0.5*ln((a+b)/(a-b)) structure.
+    """
+    finfo = np.finfo(float)
+
+    with np.errstate(over='ignore'):  # Intentionally getting overflow values
+        # --- lower bound: division would overflow (result -> +inf) ---
+        lower_threshold = np.abs(numer) / finfo.max
+        overflow_case = np.abs(denom) <= np.maximum(lower_threshold, finfo.tiny)
+
+        # --- upper bound: division would underflow to 0 (result -> -inf) ---
+        upper_threshold = np.abs(numer) * finfo.max  # denom >> numer
+        underflow_case = np.abs(denom) >= np.minimum(upper_threshold, finfo.max)
+
+    if numer == 0.0:
+        return math.copysign(np.inf, sign_source)
+    if overflow_case:
+        return math.copysign(np.inf, sign_source)
+    elif underflow_case:
+        return math.copysign(np.inf, sign_source)
+    else:
+        return 0.5 * np.log(numer / denom)
+
+
 # Flexible dataclass defining a parton's properties.
 @dataclass(slots=True)
 class Particle:
     """
-    Parton state in Milne coordinates (tau, x, y, eta_s) with 4-momentum (E, p_x, p_y, p_z).
+    Parton state in lab-frame Cartesian coordinates: position (t, x, y, z) and
+    4-momentum (E, p_x, p_y, p_z).
 
     Conventions:
       - Natural units (c = 1)
       - Energies/momenta in GeV
-      - Coordinates: tau (time-like), x/y (transverse), eta_s (space-time rapidity)
+      - Position: t (lab time), x/y (transverse), z (longitudinal), all in fm
 
     Design:
       - Identity: `id` (PDG species id), `m` (mass)
-      - Evolving state: tau, x, y, etas, p_x, p_y, p_z
+      - Evolving state: t, x, y, z, p_x, p_y, p_z
       - Derived kinematics: pT, mT, E, rapidity
+      - Derived Milne coordinates: tau, etas (computed on-demand from t, z; never stored)
+
+    Milne (tau, x, y, eta_s) coordinates are purely derived properties
+    (`tau`, `etas`, `tau_0`, `etas_0`, `coords`) for interoperability with code
+    (e.g. plasma/hydro interfaces) that is natively Milne-based. All evolution happens in
+    the lab frame, stepping in lab time `t`.
     """
     logging.debug("Creating new parton...")
 
@@ -93,10 +132,10 @@ class Particle:
     px: float
     py: float
     pz: float
-    tau: float = None
+    t: float = None
     x: float = 0.0
     y: float = 0.0
-    etas: float = 0.0
+    z: float = 0.0
     scalein: float = None
     col: int = None
     acol: int = None
@@ -107,10 +146,10 @@ class Particle:
     m0: float = field(init=False)  # Pythia m0 mass, e.g. constituent quark mass
     name: str = field(init=False)
 
-    # Emission info
-    tau_em: float = field(init=False)
+    # Emission info (lab-frame time of last emission)
+    t_em: float = field(init=False)
 
-    # per-step state history (each entry is (tau, x, y, etas, px, py, pz, tau_em))
+    # per-step state history (each entry is (t, x, y, z, px, py, pz, t_em))
     history: list[tuple[float, float, float, float, float, float, float,
     float]] = field(
         default_factory=list,
@@ -118,18 +157,18 @@ class Particle:
         repr=False,
     )
 
-    # Medium exposure memory (each entry is (tau, mu, uperp, upar))
+    # Medium exposure memory (each entry is (t, mu, uperp, upar))
     memory: list[tuple[float, float, float, float]] = field(
         default_factory=list,
         init=False,
         repr=False,
     )
 
-    # initial snapshot
-    tau_0: float = field(init=False)
+    # initial snapshot (lab-frame Cartesian)
+    t_0: float = field(init=False)
     x_0: float = field(init=False)
     y_0: float = field(init=False)
-    etas_0: float = field(init=False)
+    z_0: float = field(init=False)
     px_0: float = field(init=False)
     py_0: float = field(init=False)
     pz_0: float = field(init=False)
@@ -163,30 +202,30 @@ class Particle:
             logging.debug(f"Missing m for id={self.id}, using m0.")
             # logging.debug(e)
             self.m = None
-        
-        # set default tau to tau_fs, if none provided
-        if self.tau is None:
-            self.tau = config.soft_transport.all.TAU_FS
+
+        # set default lab time to TAU_FS (at z=0, t=tau), if none provided
+        if self.t is None:
+            self.t = config.soft_transport.all.TAU_FS
 
         # set initial snapshot
-        self.tau_0 = float(self.tau)
+        self.t_0 = float(self.t)
         self.x_0 = float(self.x)
         self.y_0 = float(self.y)
-        self.etas_0 = float(self.etas)
+        self.z_0 = float(self.z)
         self.px_0 = float(self.px)
         self.py_0 = float(self.py)
         self.pz_0 = float(self.pz)
 
-        # Set "time of last emission" to tau0
-        self.tau_em = float(self.tau_0)
+        # Set "time of last emission" to t0
+        self.t_em = float(self.t_0)
 
         # initialize history with the initial state
         self._log_state()
 
         # Log particle creation
         logging.debug(
-            "Initialized Particle (status=%s) (id=%s, name=%s) x,y=(%.6g, %.6g) p=(%.6g, %.6g, %.6g) tau=%.6g etas=%.6g",
-            self.status, self.id, self.name, self.x, self.y, self.px, self.py, self.pz, self.tau, self.etas,
+            "Initialized Particle (status=%s) (id=%s, name=%s) x,y,z=(%.6g, %.6g, %.6g) p=(%.6g, %.6g, %.6g) t=%.6g",
+            self.status, self.id, self.name, self.x, self.y, self.z, self.px, self.py, self.pz, self.t,
         )
 
     ################
@@ -196,14 +235,14 @@ class Particle:
         """Append current evolving state to `history`."""
         self.history.append(
             (
-                float(self.tau),
+                float(self.t),
                 float(self.x),
                 float(self.y),
-                float(self.etas),
+                float(self.z),
                 float(self.px),
                 float(self.py),
                 float(self.pz),
-                float(self.tau_em),
+                float(self.t_em),
             )
         )
 
@@ -211,7 +250,7 @@ class Particle:
         """Append current medium exposure to `memory`."""
         self.memory.append(
             (
-                float(self.tau),
+                float(self.t),
                 float(mu),
                 float(uperp),
                 float(upar),
@@ -266,43 +305,56 @@ class Particle:
         numer = E + pz
         denom = E - pz
 
-        finfo = np.finfo(float)
-
-        with np.errstate(over='ignore'):  # Intentionally getting overflow values
-            # --- lower bound: division would overflow (y -> +inf) ---
-            lower_threshold = np.abs(numer) / finfo.max
-            overflow_case = np.abs(denom) <= np.maximum(lower_threshold, finfo.tiny)
-
-            # --- upper bound: division would underflow to 0 (y -> -inf) ---
-            upper_threshold = np.abs(numer) * finfo.max  # denom >> numer
-            underflow_case = np.abs(denom) >= np.minimum(upper_threshold, finfo.max)
-
         """
         It is critically important that the rapidity always return a meaningful number, because it is used to determine
-        relativistic velocities in `prop`. However, Numpy gracefully handles np.inf for all hyperbolic trig functions.
+        relativistic velocities elsewhere. However, Numpy gracefully handles np.inf for all hyperbolic trig functions.
         So, by happy accident, whenever rapidity is infinite we get 1/cosh(y) = 0 and tanh(y) = 1, giving meaningful
         velocities for a beam-axis particle.
         """
-        if numer == 0.0:
-            return math.copysign(np.inf, pz)  # This case covers "event as a whole" particle or exactly forward particle
-        if overflow_case:
-            return math.copysign(np.inf, pz)  # Beam particles
-        elif underflow_case:
-            return math.copysign(np.inf, pz)  # Beam particles
-        else:
-            return 0.5 * np.log(numer / denom)
+        return _safe_rapidity(numer, denom, pz)
 
-    def pathlength_since(self, tau_0) -> float:
+    #####################
+    # Derived Milne 4-position #
+    #####################
+    """
+    tau and etas are derived read-only quantities, computed on-demand from the
+    stored lab-frame Cartesian position (t, x, y, z). They are never stored directly,
+    so they can never fall out of sync with the Cartesian state.
+    """
+
+    @property
+    def tau(self) -> float:
+        # longitudinal proper time tau = sqrt(t^2 - z^2)
+        return float(np.sqrt(max(self.t * self.t - self.z * self.z, 0.0)))
+
+    @property
+    def etas(self) -> float:
+        # spacetime rapidity eta_s = 1/2 ln((t+z)/(t-z))
+        numer = self.t + self.z
+        denom = self.t - self.z
+        return _safe_rapidity(numer, denom, self.z)
+
+    @property
+    def tau_0(self) -> float:
+        return float(np.sqrt(max(self.t_0 * self.t_0 - self.z_0 * self.z_0, 0.0)))
+
+    @property
+    def etas_0(self) -> float:
+        numer = self.t_0 + self.z_0
+        denom = self.t_0 - self.z_0
+        return _safe_rapidity(numer, denom, self.z_0)
+
+    def pathlength_since(self, t_0) -> float:
         """
-        Get the 3D pathlength traveled since the given longitudinal proper time in fm
+        Get the 3D pathlength traveled since the given lab-frame time in fm
         """
 
         # Get trajectory history
         traj = np.asarray(self.history, dtype=float)
-        tau = traj[:, 0]
-        x = traj[:, 1][tau >= tau_0]  # Indexed for all steps since tau_0.
-        y = traj[:, 2][tau >= tau_0]
-        z = (tau * np.sinh(traj[:, 3]))[tau >= tau_0]
+        t = traj[:, 0]
+        x = traj[:, 1][t >= t_0]  # Indexed for all steps since t_0.
+        y = traj[:, 2][t >= t_0]
+        z = traj[:, 3][t >= t_0]
 
         # Get pathlength length in each coordinate
         x_length = np.sum(np.abs(x[1:] - x[:-1]))  # Sum over all step lengths (absolute value!!!)
@@ -312,30 +364,40 @@ class Particle:
         # Return total pathlength
         return np.sqrt(x_length**2 + y_length**2 + z_length**2)  # [fm], same units as history
 
-    def next_pathlength(self, dtau, cart=False):
+    def next_pathlength(self, dt, cart=True):
         """
-        Get the pathlength traveled in the next timestep
-        """
-        # Compute relativistic velocities
-        mT = self.mT
-        rap_diff = self.etas - self.rap
-        betatau = float(1.0)  # Unitless
-        betax = float(self.px / (np.cosh(rap_diff) * mT))  # Unitless -- 1/cosh(y) goes to zero for y = +/- inf
-        betay = float(self.py / (np.cosh(rap_diff) * mT))  # Unitless -- 1/cosh(y) goes to zero for y = +/- inf
-        betaetas = float(-np.tanh(rap_diff) / self.tau)  # Units: fm^-1  -- tanh(y) goes to 1 for y = +/- inf
+        Get the position step traveled in the next lab-time step `dt`.
 
-        delta_tau = betatau * dtau
-        delta_x = betax * dtau
-        delta_y = betay * dtau
-        delta_etas = betaetas * dtau
+        Since evolution is natively Cartesian/lab-frame, `cart=True` (the default)
+        returns the trivial constant-velocity Cartesian steps (delta_t, delta_x,
+        delta_y, delta_z). `cart=False` additionally converts to the equivalent
+        Milne-coordinate steps (delta_tau, delta_x, delta_y, delta_etas), computed
+        as the difference between the Milne coordinates before and after the step.
+        """
+        # Compute relativistic velocities (natural units, c=1)
+        E = self.E
+        betax = float(self.px / E)
+        betay = float(self.py / E)
+        betaz = float(self.pz / E)
+
+        delta_t = dt
+        delta_x = betax * dt
+        delta_y = betay * dt
+        delta_z = betaz * dt
 
         if cart:  # Return cartesian coordinate steps
-            new_tau = self.tau + delta_tau
-            new_etas = self.etas + delta_etas
-            delta_t = new_tau * np.cosh(new_etas) - self.tau * np.cosh(self.etas)
-            delta_z = new_tau * np.sinh(new_etas) - self.tau * np.sinh(self.etas)
             return delta_t, delta_x, delta_y, delta_z
         else:  # Return Milne coordinate steps
+            old_tau = self.tau
+            old_etas = self.etas
+
+            new_t = self.t + delta_t
+            new_z = self.z + delta_z
+            new_tau = float(np.sqrt(max(new_t * new_t - new_z * new_z, 0.0)))
+            new_etas = _safe_rapidity(new_t + new_z, new_t - new_z, new_z)
+
+            delta_tau = new_tau - old_tau
+            delta_etas = new_etas - old_etas
             return delta_tau, delta_x, delta_y, delta_etas
 
 
@@ -343,28 +405,27 @@ class Particle:
     # Freestreaming evolution #
     ###########################
 
-    def prop(self, dtau: float = 0.0, mu: float = np.nan, uperp: float = np.nan, upar: float = np.nan) -> None:
+    def prop(self, dt: float = 0.0, mu: float = np.nan, uperp: float = np.nan, upar: float = np.nan) -> None:
         """
-        Free-streaming update in Milne coordinates.
+        Free-streaming update in lab-frame Cartesian coordinates, stepping by lab time `dt`.
         """
-        dtau = float(dtau)
-        if dtau == 0.0:
+        dt = float(dt)
+        if dt == 0.0:
             return
 
-        if self.tau <= 0.0:
-            raise ValueError(f"prop() requires tau > 0, got tau={self.tau}")
+        if self.t <= 0.0:
+            raise ValueError(f"prop() requires t > 0, got t={self.t}")
 
-        # Compute relativistic steps
-        delta_tau, delta_x, delta_y, delta_etas = self.next_pathlength(dtau, cart=False)
+        # Compute constant-velocity Cartesian steps
+        delta_t, delta_x, delta_y, delta_z = self.next_pathlength(dt, cart=True)
 
         # Update spacetime state variables
-        self.tau = float(self.tau + delta_tau)  # Units: [fm]
+        self.t = float(self.t + delta_t)  # Units: [fm]
         self.x = float(self.x + delta_x)  # Units: [fm]
         self.y = float(self.y + delta_y)  # Units: [fm]
-        self.etas = float(self.etas + delta_etas)  # Unitless: [fm^-1] * [fm] // unitless hyperbolic angle thing
+        self.z = float(self.z + delta_z)  # Units: [fm]
 
         # if np.abs(self.etas) > config.jet.RAP_MAX_EVOLVE:
-        #     # self.etas = np.sign(self.etas) * config.jet.RAP_MAX_EVOLVE
         #     # self._log_state()
         #     raise StopEvolve(f"|etas|={np.abs(self.etas)} > RAP_MAX_EVOLVE={config.jet.RAP_MAX_EVOLVE}")
         # elif np.abs(self.rap) > config.jet.RAP_MAX_EVOLVE:
@@ -405,9 +466,11 @@ class Particle:
             "px": self.px,
             "py": self.py,
             "pz": self.pz,
-            "tau": self.tau,
+            "t": self.t,
             "x": self.x,
             "y": self.y,
+            "z": self.z,
+            "tau": self.tau,
             "etas": self.etas,
             "tag": self.tag,
         }
@@ -419,9 +482,11 @@ class Particle:
         Note that any field included here will be automatically included in the output dataframes, if written.
         """
         return {
-            "tau": self.tau,
+            "t": self.t,
             "x": self.x,
             "y": self.y,
+            "z": self.z,
+            "tau": self.tau,
             "etas": self.etas,
             "px": self.px,
             "py": self.py,
@@ -429,9 +494,11 @@ class Particle:
             "id": self.id,
             "m": self.m,
             "tag": self.tag,
-            "tau_0": self.tau_0,
+            "t_0": self.t_0,
             "x_0": self.x_0,
             "y_0": self.y_0,
+            "z_0": self.z_0,
+            "tau_0": self.tau_0,
             "etas_0": self.etas_0,
             "px_0": self.px_0,
             "py_0": self.py_0,
@@ -456,9 +523,17 @@ class Particle:
         return np.array([self.px_0, self.py_0, self.pz_0])
 
     @property
-    def coords(self):
-        """Conveniently returns the current coordinates for calling a plasma.plasma_event object's properties"""
+    def coords_milne(self):
+        """
+        Explicitly returns the current 4-position in Milne coordinates
+        (tau, x, y, etas), for calling a plasma.plasma_event object's properties.
+        """
         return np.array([self.tau, self.x, self.y, self.etas])
+
+    @property
+    def coords_cart(self):
+        """Returns the current 4-position in lab-frame Cartesian coordinates (t, x, y, z)."""
+        return np.array([self.t, self.x, self.y, self.z])
 
     @property
     def isq(self):
@@ -564,14 +639,52 @@ class Particle:
     # Convenient constructors #
     ###########################
     @classmethod
-    def from_pythia(
+    def from_milne(
             cls,
-            p,
+            id: int,
+            px: float,
+            py: float,
+            pz: float,
             *,
             tau: Optional[float] = None,
             x: float = 0.0,
             y: float = 0.0,
             etas: float = 0.0,
+            **kwargs: Any,
+    ) -> "Particle":
+        """
+        Build a `Particle` from Milne coordinates (tau, x, y, etas), converting to the
+        canonical lab-frame Cartesian position (t, x, y, z) used for storage/evolution.
+        """
+        if tau is None:
+            tau = config.soft_transport.all.TAU_FS
+        tau = float(tau)
+        etas = float(etas)
+
+        t = tau * np.cosh(etas)
+        z = tau * np.sinh(etas)
+
+        return cls(
+            id=id,
+            px=px,
+            py=py,
+            pz=pz,
+            t=float(t),
+            x=float(x),
+            y=float(y),
+            z=float(z),
+            **kwargs,
+        )
+
+    @classmethod
+    def from_pythia(
+            cls,
+            p,
+            *,
+            t: float = 0.0,
+            x: float = 0.0,
+            y: float = 0.0,
+            z: float = 0.0,
             tag: Optional[int] = None
     ) -> "Particle":
         """
@@ -585,10 +698,10 @@ class Particle:
             px=float(p.px()),
             py=float(p.py()),
             pz=float(p.pz()),
-            tau=tau,  # if None, Particle will choose its default in __post_init__
+            t=float(t),  # if None, Particle will choose its default in __post_init__
             x=float(x),
             y=float(y),
-            etas=float(etas),
+            z=float(z),
             scalein=float(p.scale()),
             col=int(p.col()),
             acol=int(p.acol()),
@@ -723,10 +836,10 @@ class EventRecord(Generic[ParticleT]):
             px=k[0],  # Has k momentum
             py=k[1],
             pz=k[2],
-            tau=coords[0],  # Current spacetime position
+            t=coords[0],  # Current spacetime position (Milne)
             x=coords[1],
             y=coords[2],
-            etas=coords[3],
+            z=coords[3],
             scalein=np.sqrt(np.dot(k,k)),  # Scale of emission ??? Need to check this.
             col=emission_col,  # Splits color from parent
             acol=emission_acol,
@@ -825,7 +938,7 @@ class EventRecord(Generic[ParticleT]):
             logging.warning("!" * 100)
             logging.warning("BEAM REMNANT REQUIRED!!!")
             logging.warning("!" * 100)
-            new_particle = Particle(
+            new_particle = Particle.from_milne(
                 id=remnant_id,
                 px=remnant_pt,
                 py=remnant_pt,
@@ -1019,15 +1132,26 @@ class EventRecord(Generic[ParticleT]):
         """
         Shift position of the hard scattering in the transverse plane -- only for before evolution...
         No history modification implemented.
+
+        Since `tau_0`/`etas_0` are now derived properties (computed from the stored
+        Cartesian `t_0`/`z_0`), the additive shift is performed on the derived
+        tau_0/etas_0 values (reproducing the original behavior exactly), and then
+        converted back into the canonical stored (t_0, z_0) representation.
         """
 
         # Iterate over particles
         for i in range(len(self.particles)):
-            # Shift initial positions
-            self.particles[i].tau_0 = self.particles[i].tau_0 - self.event_tau0 + tau
-            self.particles[i].x_0 = self.particles[i].x_0 - self.event_x0 + x
-            self.particles[i].y_0 = self.particles[i].y_0 - self.event_y0 + y
-            self.particles[i].etas_0 = self.particles[i].etas_0 - self.event_etas0 + etas
+            p = self.particles[i]
+
+            # Shift initial positions (derived tau_0/etas_0, additive as before)
+            new_tau_0 = p.tau_0 - self.event_tau0 + tau
+            new_etas_0 = p.etas_0 - self.event_etas0 + etas
+
+            # Convert back to stored Cartesian snapshot
+            p.t_0 = float(new_tau_0 * np.cosh(new_etas_0))
+            p.z_0 = float(new_tau_0 * np.sinh(new_etas_0))
+            p.x_0 = p.x_0 - self.event_x0 + x
+            p.y_0 = p.y_0 - self.event_y0 + y
 
             # Shift histories
             # ...
@@ -1037,7 +1161,6 @@ class EventRecord(Generic[ParticleT]):
         self.event_x0 = x
         self.event_y0 = y
         self.event_etas0 = etas
-
 
     @classmethod
     def from_particles(

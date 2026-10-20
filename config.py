@@ -111,7 +111,7 @@ class jet:
         RAP_MAX = float(cfg['jet']['pythia']['RAP_MAX'])
         BOOST_MIN = float(cfg['jet']['pythia']['BOOST_MIN'])
         BOOST_MAX = float(cfg['jet']['pythia']['BOOST_MAX'])
-    DTAU = float(cfg['jet']['DTAU'])
+    DT = float(cfg['jet']['DT'])
     T_HRG = float(cfg['jet']['T_HRG'])
     K_F_DRIFT = float(cfg['jet']['K_F_DRIFT'])
     K_BBMG = 1  #float(cfg['jet']['K_BBMG'])
