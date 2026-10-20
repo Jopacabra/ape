@@ -48,7 +48,11 @@ class mode:
     NUM_HARD = int(cfg['mode']['NUM_HARD'])
     MAX_WORKERS = int(cfg['mode']['MAX_WORKERS'])
     WRITE_HEPMC = bool(cfg['mode']['WRITE_HEPMC'])
-
+    LOG_LEVEL = str(cfg['mode']['LOG_LEVEL'])
+    if LOG_LEVEL == "INFO":
+        LOG_LEVEL = logging.INFO
+    elif LOG_LEVEL == "DEBUG":
+        LOG_LEVEL = logging.DEBUG
 
 # Soft sector transport model configuration
 class soft_transport:

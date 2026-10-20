@@ -63,7 +63,7 @@ for handler in logging.root.handlers[:]:
 
 # Create log file & configure logging to be handled into the file AND stderr
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=config.mode.LOG_LEVEL,
     handlers=[
         logging.StreamHandler(sys.stderr),
         logging.FileHandler(os.path.join(project_path, "results/log.log"))
@@ -329,7 +329,7 @@ def _worker_init(child_seeds, worker_counter, worker_counter_lock, log_queue, me
     root = logging.getLogger()
     root.handlers.clear()
     root.addHandler(logging.handlers.QueueHandler(log_queue))
-    root.setLevel(logging.DEBUG)
+    root.setLevel(config.mode.LOG_LEVEL)
 
     # Assign a guaranteed-unique worker index using a shared atomic counter
     with worker_counter_lock:
@@ -498,7 +498,9 @@ try:
             max_rad_gens = config.jet.RAD_GENS  # Maximum number of emissions from a single hard particle lineage
 
             if config.jet.RAD_MODEL == "None":
-                logging.warning("No radiation enabled!")
+                logging.warning("No radiation model enabled!")
+            if config.jet.COL_MODEL == "None":
+                logging.warning("No collisional model enabled!")
 
             while True:  # Keep going until all particles are evolved
                 """
