@@ -296,12 +296,10 @@ def collisional_delta(particle: hard_particles.Particle, medium: plasma.plasma, 
     # Compute longitudinal momentum transfer, add to momentum transfer
     cet = cet_integrand(T=temp, u_perp=np.linalg.norm(uperp), u_par=upar_scalar,
                                                E=particle.E, hard_pid=particle.id) * pathlength
-    upar_mag = np.linalg.norm(upar)
-    if upar_mag > 0.0:
-        upar_hat = upar / upar_mag  # Unit vector in direction of u_perp
-    else:
-        upar_hat = np.array([0, 0, 0])
-    cet_vec = cet * upar_hat
+    p_mag = np.linalg.norm(p)
+    p_hat = p / p_mag  # Unit vector in direction of p
+    cet_vec = cet * p_hat
+
     dpx += float(cet_vec[0])
     dpy += float(cet_vec[1])
     dpz += float(cet_vec[2])
