@@ -388,9 +388,9 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
     dt_ratio = dt_prime / dt
 
     # Warn if we're outside our training domain
-    if (t + dt) / hbarc > 50.0:
+    if (t + dt) / hbarc > 155.0:
         logging.warning(f"Particle pathlength ({t + dt} fm) is outside of training domain! Good luck!")
-    if mu > 1.40 or mu < 0.30:
+    if mu > 1.60 or mu < 0.15:
         logging.warning(f"Mu ({mu} GeV) is outside of training domain! Good luck!")
     if uperp > 0.999 or uperp < 0.0:
         logging.warning(f"Perp. velocity ({uperp}) is outside of training domain! Good luck!")
