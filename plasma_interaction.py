@@ -1018,6 +1018,18 @@ class ShellAccumulator:
         self.k = np.sqrt(self.k_edges[:-1] * self.k_edges[1:])
         self.kdk = 0.5 * np.diff(self.k_edges ** 2)  # integral of k dk over each k_perp bin
 
+        # k_perp sub-slices: each shell's density is evaluated at the k^2-midpoint of N_KSUB equal slices in k^2, and
+        # each slice carries its own exactly allowed volume. This resolves the hard edges k > mu and k < kmax(x),
+        # where the spectrum is largest, without changing the shell grid.
+        self.n_ksub = int(getattr(s, 'N_KSUB', 3))
+        k2e = self.k_edges ** 2
+        self.ks_edges = (k2e[:-1, None] + np.diff(k2e)[:, None] * np.linspace(0.0, 1.0, self.n_ksub + 1)[None, :])
+        self.ks_edges = np.sqrt(self.ks_edges)  # (n_kperp, n_ksub + 1) slice edges in k_perp
+        self.ks = np.sqrt(0.5 * (self.ks_edges[:, :-1] ** 2 + self.ks_edges[:, 1:] ** 2))  # (n_kperp, n_ksub)
+
+        # omega sub-slices over the allowed part of each shell (density and allowed k_perp fraction per sub-slice)
+        self.n_wsub = int(getattr(s, 'N_WSUB', 2))
+
         self.phi_edges = np.linspace(0.0, 2.0 * np.pi, self.n_phi + 1)
         self.phi = 0.5 * (self.phi_edges[:-1] + self.phi_edges[1:])
         self.dphi = 2.0 * np.pi / self.n_phi
@@ -1037,6 +1049,54 @@ class ShellAccumulator:
         self.neg_exit = 0.0     # |negative part| left at exit: coherent suppression of vacuum radiation
         self.n_kin_lost = 0     # sampled gluons rejected by kinematics / energy budget at release
         self.turn_angle = 0.0   # max angle between current parent direction and birth axis (rad)
+
+    def cell_rule(self, E, E_prime, mu):
+        """
+        Quadrature rule that maps emulator densities to expected counts per shell for one step.
+
+        Each shell is split into N_KSUB slices in k_perp^2 and N_WSUB slices in log(omega), the latter spanning
+        only the allowed omega range of the shell (x_min < x < x_max, in the frame the emulator is evaluated in).
+        The density is evaluated at each slice midpoint and multiplied by the slice volume and by the exactly
+        allowed k_perp^2 fraction mu^2 < k^2 < min(kmax^2(omega), omega^2), averaged over 4 nodes in the omega
+        slice. This resolves the hard kinematic edges, where the spectrum is largest.
+
+        Returns (cols, x_eval, weight):
+            cols    omega shells with a non-empty allowed range, (n_cols,)
+            x_eval  x values for the emulator, (n_cols * n_wsub,), ordered (col, wslice)
+            weight  (n_k, n_ksub, n_cols * n_wsub) -- multiply the emulator's dN/(dx d^2k) by this, sum over the
+                    k_perp slices and the omega slices of each column, and by dphi per phi bin
+        """
+        x_min, x_max, _, _, valid = kinematic_domain(0.5, E_prime, mu)
+        if not bool(valid):
+            return np.array([], dtype=int), np.array([]), np.zeros((self.n_kperp, self.n_ksub, 0))
+        lo = np.maximum(self.w_edges[:-1], float(x_min) * E)
+        hi = np.minimum(self.w_edges[1:], float(x_max) * E)
+        cols = np.nonzero(hi > lo)[0]
+        if cols.size == 0:
+            return cols, np.array([]), np.zeros((self.n_kperp, self.n_ksub, 0))
+
+        # omega slices (log-uniform) over the allowed range of each column
+        nw = self.n_wsub
+        llo, lhi = np.log(lo[cols]), np.log(hi[cols])
+        edges = np.exp(llo[:, None] + (lhi - llo)[:, None] * np.linspace(0.0, 1.0, nw + 1)[None, :])  # (n_cols, nw+1)
+        w_mid = np.sqrt(edges[:, :-1] * edges[:, 1:])  # (n_cols, nw)
+        dw = np.diff(edges, axis=1)  # (n_cols, nw)
+
+        # allowed k^2 fraction of each k slice, averaged over 4 log-nodes inside each omega slice
+        f4 = (np.arange(4) + 0.5) / 4
+        le = np.log(edges)
+        w_nodes = np.exp(le[:, :-1, None] + np.diff(le, axis=1)[:, :, None] * f4[None, None, :])  # (n_cols, nw, 4)
+        _, _, _, kmax2, ok = kinematic_domain(w_nodes / E, E, mu)
+        k2_hi_allowed = np.where(ok, np.minimum(kmax2, w_nodes ** 2), -np.inf)  # (n_cols, nw, 4)
+        ks_lo2 = self.ks_edges[:, :-1] ** 2  # (n_k, n_ksub)
+        ks_hi2 = self.ks_edges[:, 1:] ** 2
+        lo2 = np.maximum(ks_lo2, mu ** 2)[:, :, None, None, None]
+        hi2 = np.minimum(ks_hi2[:, :, None, None, None], k2_hi_allowed[None, None, :, :, :])
+        frac = (np.clip(hi2 - lo2, 0.0, None) / (ks_hi2 - ks_lo2)[:, :, None, None, None]).mean(axis=4)
+        # (n_k, n_ksub, n_cols, nw)
+
+        weight = frac * (self.kdk / self.n_ksub)[:, None, None, None] * (dw / E)[None, None, :, :]
+        return cols, (w_mid / E).ravel(), weight.reshape(self.n_kperp, self.n_ksub, cols.size * nw)
 
     ##############
     # Accumulate #
@@ -1068,21 +1128,18 @@ class ShellAccumulator:
 
         # Kinematic window in the frame the emulator is evaluated in (longitudinal fluid rest frame)
         E_prime = E * (1.0 - uz) / np.sqrt(1.0 - uz ** 2)
-        x = self.w / E
-        x_min, x_max, _, _, valid = kinematic_domain(0.5, E_prime, mu)
-        if not valid:
-            return
-        cols = np.nonzero((x > x_min) & (x < x_max))[0]
+        cols, x_eval, weight = self.cell_rule(E, E_prime, mu)
         if cols.size == 0:
             return
 
         dist = aniso_rad_dist(E=E, temp=temp, t=particle.t - self.t_birth, uperp=uperp, uz=uz,
-                              x_values=x[cols], k_perp_values=self.k, phi_values=self.phi - psi,
+                              x_values=x_eval, k_perp_values=self.ks.ravel(), phi_values=self.phi - psi,
                               dt=dt, nn=nn, CR=_casimir(particle))  # dN/(dx d^2k) over this step, (k, phi, x)
 
-        # Expected number per cell: d^2k -> k dk dphi, dx = domega / E
-        vol = self.kdk[:, None, None] * self.dphi * (self.dw[cols] / E)[None, None, :]
-        self.counts[:, :, cols] += dist * vol
+        # Expected number per shell: sum over k_perp and omega sub-slices of density x slice weight, times dphi
+        dist = dist.reshape(self.n_kperp, self.n_ksub, self.n_phi, cols.size, self.n_wsub)
+        w = weight.reshape(self.n_kperp, self.n_ksub, 1, cols.size, self.n_wsub)
+        self.counts[:, :, cols] += (dist * w).sum(axis=(1, 4)) * self.dphi
 
     ###########
     # Release #
@@ -1138,20 +1195,28 @@ class ShellAccumulator:
         emissions = []
         spent = 0.0
         for a, b, c in zip(ik, iphi, iw):
-            # Sample within the cell: log-uniform in omega, uniform in k_perp^2 (d^2k measure), uniform in phi
-            omega = float(np.exp(self.rng.uniform(np.log(self.w_edges[c]), np.log(self.w_edges[c + 1]))))
-            kperp = float(np.sqrt(self.rng.uniform(self.k_edges[a] ** 2, self.k_edges[a + 1] ** 2)))
+            # Sample within the cell: log-uniform in omega, then uniform in k_perp^2 (d^2k measure) over the part of
+            # the cell's k_perp range that is kinematically allowed at this omega, uniform in phi
+            E_now = E_parent - spent  # kinematics against the parent's energy after earlier recoils in this batch
+            x_lo, x_hi, _, _, ok_E = kinematic_domain(0.5, E_now, mu)
+            w_lo = max(self.w_edges[c], float(x_lo) * E_now)
+            w_hi = min(self.w_edges[c + 1], float(x_hi) * E_now)
+            if (not bool(ok_E)) or w_hi <= w_lo:
+                self.n_kin_lost += 1
+                continue
+            omega = float(np.exp(self.rng.uniform(np.log(w_lo), np.log(w_hi))))
             phi = float(self.rng.uniform(self.phi_edges[b], self.phi_edges[b + 1]))
 
-            # Kinematics against the parent's energy after earlier recoils in this batch
-            E_now = E_parent - spent
             if spent + omega > budget:
                 self.n_kin_lost += 1
                 continue
             _, _, kperp_min, kperp_max_sq, ok = kinematic_domain(omega / E_now, E_now, mu)
-            if (not ok) or kperp <= kperp_min or kperp ** 2 >= kperp_max_sq or kperp >= omega:
+            k2_lo = max(self.k_edges[a] ** 2, float(kperp_min) ** 2)
+            k2_hi = min(self.k_edges[a + 1] ** 2, float(kperp_max_sq), omega ** 2)
+            if (not ok) or k2_hi <= k2_lo:
                 self.n_kin_lost += 1
                 continue
+            kperp = float(np.sqrt(self.rng.uniform(k2_lo, k2_hi)))
 
             kz = np.sqrt(omega ** 2 - kperp ** 2)
             k = kperp * np.cos(phi) * self.e_x + kperp * np.sin(phi) * self.e_y + kz * self.e_z
