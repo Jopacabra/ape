@@ -918,3 +918,257 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
 
     # Return all of the emissions for this macrostep
     return emission_momenta
+
+#####################################################
+# Formation-time ordered radiation: "tauf_aniso_nn" #
+#####################################################
+r"""
+Shell accumulator for formation-time ordered sampling of the first-order-in-opacity spectrum.
+
+Each parton carries the cumulative medium-induced spectrum since its birth (its production point, or the point where
+it was itself emitted), binned in fixed shells of (k_perp, phi, omega). The binning lives in the parton's *birth frame*:
+e_z is the parent's direction at birth, and (e_x, e_y) is a fixed transverse basis.
+
+Every step, the emulator spectrum for this step [z, z + dz] (z = lab-frame distance since birth) is added to every
+shell. At first order in opacity the cumulative spectrum is a sum over scattering centres along the path, so a
+running sum is exact. The emulator's phi is measured from the local u_perp. Its harmonics are evaluated directly at
+phi_step = phi_fixed - psi, where psi is the angle of u_perp in the fixed basis, so no regridding is needed.
+
+A shell (k_perp, omega) is released whenever the path since birth crosses a multiple of
+    RELEASE_PHASE  * tau_f,      tau_f = 2 omega / k_perp^2.
+At release, the probability the shell has accumulated since its last release is sampled, Poisson in the number of
+gluons, and the shell is zeroed. It keeps accumulating afterwards. At leading log in q/k, the per-shell cumulative
+bracket F(a) = a (1 + cos a) - 2 sin a gains exactly +4 pi between consecutive multiples of 2 pi. With
+RELEASE_PHASE = 2 pi (the default), every released window is therefore non-negative at leading log. Windows of
+length pi are not: they alternate in sign.
+
+Emissions do NOT reset the clock. This is independent (Poisson) emission. The parent only recoils.
+
+At medium exit (T < T_HRG, leaving the grid, or |eta_s| too large), every shell is flushed: its positive part is
+released and its negative part is recorded. That negative residual is the coherent suppression of vacuum radiation
+(the probability readjustment), which cannot be sampled. It is stored on the particle as `rad_neg_exit` for later
+use, for example to reweight the vacuum shower.
+
+Negative probability in any in-medium window is clipped and stored as `rad_neg_clipped`. It should stay small
+compared with `rad_N_released`.
+"""
+
+_HBARC = 0.1973269804  # GeV fm
+
+
+def _casimir(particle):
+    if particle.isq:
+        return 4 / 3
+    elif particle.isg:
+        return 3.0
+    raise ValueError(f"No Casimir factor for pid {particle.id}")
+
+
+def _rotation_between(a, b):
+    """Minimal rotation matrix taking unit vector a onto unit vector b (Rodrigues)."""
+    v = np.cross(a, b)
+    c = float(np.dot(a, b))
+    if c < -1.0 + 1e-12:  # Antiparallel: rotate by pi about any axis perpendicular to a
+        e1, _ = utilities.transverse_basis(a)
+        return 2.0 * np.outer(e1, e1) - np.eye(3)
+    vx = np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]])
+    return np.eye(3) + vx + vx @ vx / (1.0 + c)
+
+
+class ShellAccumulator:
+    """
+    Cumulative first-order-in-opacity radiation spectrum of a single parton, binned in fixed
+    (k_perp, phi, omega) shells in the parton's birth frame. See the block comment above.
+
+    Arrays are ordered (k_perp, phi, omega), matching the emulator's (k_perp, phi, x) layout.
+    `counts` holds the expected (signed) number of gluons per cell accumulated since that shell's last release.
+    """
+
+    def __init__(self, particle, rng=None, n_kperp=None, n_phi=None, n_omega=None,
+                 release_phase=None, mu_floor=None, frame=None):
+        s = config.jet.tauf
+        self.n_kperp = int(n_kperp if n_kperp is not None else s.N_KPERP)
+        self.n_phi = int(n_phi if n_phi is not None else s.N_PHI)
+        self.n_omega = int(n_omega if n_omega is not None else s.N_OMEGA)
+        self.release_phase = float(release_phase if release_phase is not None else s.RELEASE_PHASE)
+        mu_floor = float(mu_floor if mu_floor is not None else s.MU_FLOOR)
+        self.frame = str(frame if frame is not None else s.FRAME)
+        if self.frame not in ("birth", "current"):
+            raise ValueError(f"Unknown tauf FRAME '{self.frame}'. Use 'birth' or 'current'.")
+        self.rng = rng if rng is not None else utilities.rng
+
+        # Birth frame
+        p = np.asarray(particle.p3, dtype=float)
+        E = float(np.linalg.norm(p))
+        self.t_birth = float(particle.t_em)  # equals t_0 unless something reset it before evolution
+        self.E_birth = E
+        self.e_z = p / E
+        self.e_x, self.e_y = utilities.transverse_basis(self.e_z)
+
+        # Fixed shell grid. omega is the lab-frame gluon energy, so parent recoil never moves a shell.
+        w_lo = np.sqrt(2.0) * mu_floor
+        w_hi = max(E, 1.001 * w_lo)
+        self.w_edges = np.geomspace(w_lo, w_hi, self.n_omega + 1)
+        self.w = np.sqrt(self.w_edges[:-1] * self.w_edges[1:])
+        self.dw = np.diff(self.w_edges)
+
+        k_lo = mu_floor
+        k_hi = max(E / 2.0, 1.001 * k_lo)
+        self.k_edges = np.geomspace(k_lo, k_hi, self.n_kperp + 1)
+        self.k = np.sqrt(self.k_edges[:-1] * self.k_edges[1:])
+        self.kdk = 0.5 * np.diff(self.k_edges ** 2)  # integral of k dk over each k_perp bin
+
+        self.phi_edges = np.linspace(0.0, 2.0 * np.pi, self.n_phi + 1)
+        self.phi = 0.5 * (self.phi_edges[:-1] + self.phi_edges[1:])
+        self.dphi = 2.0 * np.pi / self.n_phi
+
+        # Formation time (fm) and release window of every (k_perp, omega) shell
+        self.tauf = 2.0 * self.w[None, :] / (self.k[:, None] ** 2) * _HBARC
+        self.window = self.release_phase * self.tauf
+        self.next_release = self.window.copy()
+
+        self.counts = np.zeros((self.n_kperp, self.n_phi, self.n_omega))
+        self.last_mu = np.nan
+
+        # Diagnostics
+        self.N_released = 0.0   # expected number released (positive part) in medium
+        self.N_exit = 0.0       # expected number released (positive part) at medium exit
+        self.neg_clipped = 0.0  # |negative part| of in-medium released windows (should be small)
+        self.neg_exit = 0.0     # |negative part| left at exit: coherent suppression of vacuum radiation
+        self.n_kin_lost = 0     # sampled gluons rejected by kinematics / energy budget at release
+        self.turn_angle = 0.0   # max angle between current parent direction and birth axis (rad)
+
+    ##############
+    # Accumulate #
+    ##############
+    def accumulate(self, particle, medium, dt, nn):
+        """Add this step's spectrum [z, z + dt] to every shell. Call BEFORE propagating the particle."""
+        point = particle.coords_milne
+        temp = medium.temp(point).item()
+        if np.isnan(temp):
+            raise NoMedium()
+        if temp < config.jet.T_HRG:
+            raise HadronGas()
+        mu = mu_DeBye(T=temp)
+        self.last_mu = mu
+
+        p = np.asarray(particle.p3, dtype=float)
+        E = float(np.linalg.norm(p))
+        p_hat = p / E
+        self.turn_angle = max(self.turn_angle, float(np.arccos(np.clip(np.dot(p_hat, self.e_z), -1.0, 1.0))))
+
+        u = np.array([float(medium.x_vel(point).item()), float(medium.y_vel(point).item()),
+                      float(medium.z_vel(point).item())])
+        u_perp_vec = perp_vec(a=u, b=p)
+        uperp = float(np.linalg.norm(u_perp_vec))
+        uz = float(np.dot(u, p_hat))  # signed: flow along (+) or against (-) the parton
+
+        # Angle of u_perp in the fixed birth-frame basis. The emulator's phi = 0 points along u_perp.
+        psi = float(np.arctan2(np.dot(u_perp_vec, self.e_y), np.dot(u_perp_vec, self.e_x))) if uperp > 0.0 else 0.0
+
+        # Kinematic window in the frame the emulator is evaluated in (longitudinal fluid rest frame)
+        E_prime = E * (1.0 - uz) / np.sqrt(1.0 - uz ** 2)
+        x = self.w / E
+        x_min, x_max, _, _, valid = kinematic_domain(0.5, E_prime, mu)
+        if not valid:
+            return
+        cols = np.nonzero((x > x_min) & (x < x_max))[0]
+        if cols.size == 0:
+            return
+
+        dist = aniso_rad_dist(E=E, temp=temp, t=particle.t - self.t_birth, uperp=uperp, uz=uz,
+                              x_values=x[cols], k_perp_values=self.k, phi_values=self.phi - psi,
+                              dt=dt, nn=nn, CR=_casimir(particle))  # dN/(dx d^2k) over this step, (k, phi, x)
+
+        # Expected number per cell: d^2k -> k dk dphi, dx = domega / E
+        vol = self.kdk[:, None, None] * self.dphi * (self.dw[cols] / E)[None, None, :]
+        self.counts[:, :, cols] += dist * vol
+
+    ###########
+    # Release #
+    ###########
+    def release_due(self, particle):
+        """Release every shell whose window closed by the particle's current time. Call AFTER propagating."""
+        L = particle.t - self.t_birth
+        due = L >= self.next_release
+        if not due.any():
+            return []
+        n_closed = np.floor(L / self.window[due])
+        self.next_release[due] = (n_closed + 1.0) * self.window[due]
+        return self._release(due, particle, at_exit=False)
+
+    def release_all(self, particle):
+        """Flush every shell at medium exit."""
+        return self._release(np.ones((self.n_kperp, self.n_omega), dtype=bool), particle, at_exit=True)
+
+    def _release(self, mask2d, particle, at_exit):
+        mask3d = np.broadcast_to(mask2d[:, None, :], self.counts.shape)
+        block = np.where(mask3d, self.counts, 0.0)
+        self.counts = np.where(mask3d, 0.0, self.counts)
+
+        pos = np.clip(block, 0.0, None)
+        N = float(pos.sum())
+        neg = float(-np.clip(block, None, 0.0).sum())
+        if at_exit:
+            self.N_exit += N
+            self.neg_exit += neg
+        else:
+            self.N_released += N
+            self.neg_clipped += neg
+
+        if N <= 0.0:
+            return []
+        n = int(self.rng.poisson(N))
+        if n == 0:
+            return []
+
+        idx = self.rng.choice(pos.size, size=n, p=(pos / N).ravel())
+        ik, iphi, iw = np.unravel_index(idx, pos.shape)
+
+        p = np.asarray(particle.p3, dtype=float)
+        E_parent = float(np.linalg.norm(p))
+        budget = E_parent - config.jet.thermalization.EMIN
+        mu = self.last_mu if np.isfinite(self.last_mu) else mu_DeBye(T=config.jet.T_HRG)
+
+        if self.frame == "current":
+            R = _rotation_between(self.e_z, p / E_parent)
+        else:
+            R = None
+
+        emissions = []
+        spent = 0.0
+        for a, b, c in zip(ik, iphi, iw):
+            # Sample within the cell: log-uniform in omega, uniform in k_perp^2 (d^2k measure), uniform in phi
+            omega = float(np.exp(self.rng.uniform(np.log(self.w_edges[c]), np.log(self.w_edges[c + 1]))))
+            kperp = float(np.sqrt(self.rng.uniform(self.k_edges[a] ** 2, self.k_edges[a + 1] ** 2)))
+            phi = float(self.rng.uniform(self.phi_edges[b], self.phi_edges[b + 1]))
+
+            # Kinematics against the parent's energy after earlier recoils in this batch
+            E_now = E_parent - spent
+            if spent + omega > budget:
+                self.n_kin_lost += 1
+                continue
+            _, _, kperp_min, kperp_max_sq, ok = kinematic_domain(omega / E_now, E_now, mu)
+            if (not ok) or kperp <= kperp_min or kperp ** 2 >= kperp_max_sq or kperp >= omega:
+                self.n_kin_lost += 1
+                continue
+
+            kz = np.sqrt(omega ** 2 - kperp ** 2)
+            k = kperp * np.cos(phi) * self.e_x + kperp * np.sin(phi) * self.e_y + kz * self.e_z
+            if R is not None:
+                k = R @ k
+            emissions.append(np.asarray(k, dtype=float))
+            spent += omega
+
+        return emissions
+
+    def finalize(self, particle, discarded=False):
+        """Write diagnostics to the particle. If discarded (thermalized), remaining positive probability is lost."""
+        if discarded:
+            particle.rad_N_discarded = float(np.clip(self.counts, 0.0, None).sum())
+        particle.rad_N_released = float(self.N_released)
+        particle.rad_N_exit = float(self.N_exit)
+        particle.rad_neg_clipped = float(self.neg_clipped)
+        particle.rad_neg_exit = float(self.neg_exit)
+        particle.rad_n_kin_lost = int(self.n_kin_lost)
+        particle.rad_turn_angle = float(self.turn_angle)

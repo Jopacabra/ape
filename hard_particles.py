@@ -186,6 +186,15 @@ class Particle:
     fragz : float = None
     fragz0 : float = None
 
+    # Radiation diagnostics, filled only by RAD_MODEL "tauf_aniso_nn" (see plasma_interaction.ShellAccumulator)
+    rad_N_released: float = 0.0   # expected gluon number released (positive part) inside the medium
+    rad_N_exit: float = 0.0       # expected gluon number released (positive part) when flushed at medium exit
+    rad_N_discarded: float = 0.0  # positive probability left unreleased when the parton thermalized
+    rad_neg_clipped: float = 0.0  # |negative part| clipped from in-medium release windows
+    rad_neg_exit: float = 0.0     # |negative part| left at exit: coherent suppression of vacuum radiation
+    rad_n_kin_lost: int = 0       # sampled gluons rejected by kinematics or the energy budget
+    rad_turn_angle: float = 0.0   # max angle (rad) between the parent's direction and its birth axis
+
     def __post_init__(self) -> None:
         # validate parton species and set derived identity fields
         try:

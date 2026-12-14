@@ -14,12 +14,23 @@ import time
 import math
 
 """
-This module takes a single hard_particles.Particle object and evolves it throughout the plasma phase of a 
+This module takes a single hard_particles.Particle object and evolves it throughout the plasma phase of a
 plasma.Plasma object.
 
 Returns a list of emmitted particle momenta, plus
 True if the particle was evolved the full t_evolve window requested or false if it was not.
 """
+
+
+def _apply_released(particle, released, emission_momenta_total, emission_coords_total):
+    """Recoil the parent against released gluons and record them at the parent's current position."""
+    if not released:
+        return
+    total_k = np.sum(released, axis=0)
+    particle.apply_deltap(hard_particles.ParticleDelta(dpx=-total_k[0], dpy=-total_k[1], dpz=-total_k[2]))
+    for k in released:
+        emission_momenta_total.append(k)
+        emission_coords_total.append(particle.coords_cart)
 def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.plasma, nn=None,
                     rng=np.random.default_rng()):
     # Create list of emitted particles to be tracked later
@@ -57,6 +68,12 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
 
             steps_complete = 0
             total_energy = 0  # Counter for storing expected energy of emissions
+
+            # Formation-time ordered radiation keeps a per-parton shell accumulator for the whole evolution
+            shells = None
+            if config.jet.RAD_MODEL == "tauf_aniso_nn":
+                shells = pi.ShellAccumulator(particle, rng=rng)
+
             while particle.tau < plasma_object.tauf:
                 ############################
                 # Spacetime Rapidity Check #
@@ -107,6 +124,9 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                     else:
                         particle.thermal_sample()  # Samples and sets in-place an isotropic mom. from a thermal dist.
 
+                    if shells is not None:
+                        shells.finalize(particle, discarded=True)  # Unreleased probability is lost with the parton
+
                     return emission_momenta_total, emission_coords_total, False  # Don't bother to freestream -- save time
 
                 #############
@@ -136,6 +156,12 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                         # Create particle delta opposite to the total emitted gluon momentum in the lab coord. system
                         rad_delta = hard_particles.ParticleDelta(dpx=-total_k[0], dpy=-total_k[1], dpz=-total_k[2])
 
+
+                    elif config.jet.RAD_MODEL == "tauf_aniso_nn":
+                        # Accumulate this step's spectrum into the shells. Release happens after propagation.
+                        shells.accumulate(particle=particle, medium=plasma_object, dt=dt, nn=nn)
+                        emission_momenta = []
+                        rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
 
                     elif config.jet.RAD_MODEL == "iso_analytic":
                         rad_delta = pi.rad_delta(particle, plasma_object, dt)
@@ -205,6 +231,18 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                         emission_coords_total.append(particle.coords_cart)
                 except:
                     pass
+
+                # Formation-time ordered release of every shell whose window closed during this step
+                if shells is not None:
+                    _apply_released(particle, shells.release_due(particle),
+                                    emission_momenta_total, emission_coords_total)
+
+            # Flush the shells at medium exit, then record diagnostics on the particle
+            if shells is not None:
+                if config.jet.tauf.EXIT_RELEASE:
+                    _apply_released(particle, shells.release_all(particle),
+                                    emission_momenta_total, emission_coords_total)
+                shells.finalize(particle)
 
             # Freestream any remaining evolution time
             if particle.tau < plasma_object.tauf:

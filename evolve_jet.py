@@ -345,8 +345,8 @@ def _worker_init(child_seeds, worker_counter, worker_counter_lock, log_queue, me
     # Set a specific cache directory for this worker
     os.environ["TORCHINDUCTOR_CACHE_DIR"] = f"/tmp/torchinductor_worker_{worker_id}"
 
-    # Load neural network, if in aniso_NN mode.
-    if config.jet.RAD_MODEL == "aniso_NN":
+    # Load neural network, if in aniso_NN or tauf_aniso_nn mode.
+    if config.jet.RAD_MODEL in ("aniso_NN", "tauf_aniso_nn"):
         # Get the path of this file and import the radiation NN path
         script_dir = str(Path(__file__).resolve().parent)
         flow_rad_nn_dir = os.path.join(script_dir, 'flow-rad-nn/')

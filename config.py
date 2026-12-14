@@ -123,6 +123,16 @@ class jet:
     RAD_MODEL = str(cfg['jet']['RAD_MODEL'])
     COL_MODEL = str(cfg['jet']['COL_MODEL'])
     RAD_GENS = int(cfg['jet']['RAD_GENS'])
+    class tauf:
+        # Settings for RAD_MODEL "tauf_aniso_nn". Optional block -- defaults apply if absent from user_config.yml.
+        _c = cfg['jet'].get('tauf', None) or {}
+        RELEASE_PHASE = float(_c.get('RELEASE_PHASE', 6.283185307179586))  # release window in units of tau_f
+        N_KPERP = int(_c.get('N_KPERP', 12))
+        N_PHI = int(_c.get('N_PHI', 16))
+        N_OMEGA = int(_c.get('N_OMEGA', 20))
+        MU_FLOOR = float(_c.get('MU_FLOOR', 0.15))  # [GeV] lower edge of the k_perp grid (and sqrt(2)x of omega)
+        FRAME = str(_c.get('FRAME', 'birth'))  # 'birth' or 'current' parent axis for emitted momenta
+        EXIT_RELEASE = bool(_c.get('EXIT_RELEASE', True))  # flush positive part of unreleased shells at exit
     SPAWN_THERMAL = bool(cfg['jet']['SPAWN_THERMAL'])
     class hadronization:
         FRAG = bool(cfg['jet']['hadronization']['FRAG'])
