@@ -177,7 +177,7 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
         hydro_flow       : Whether to plot the flow velocity quiver. (default: True)
     """
     # Create figure
-    fig = plt.figure(figsize=(7, 7), frameon=False)
+    fig = plt.figure(figsize=(20, 20), frameon=False)
 
     # Create the polar calorimeter axis first, before any colorbars are attached,
     # so that colorbar calls cannot shift the Cartesian axis and misalign the two.
@@ -376,6 +376,10 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
 
         if not any_plotted:
             axis.text(0, 0, "No trajectories to plot.", transform=axis.transAxes)
+
+        # Plot hard scattering position -- at (0, 0) because we shifted everything by (hard_event.event_x0, hard_event.event_y0)
+        axis.plot(0,0, lw=0, marker="*", markersize=8, alpha=0.9, color="k",
+                  zorder=3)
 
         #################
         # Detector rings #
