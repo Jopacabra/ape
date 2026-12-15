@@ -1,4 +1,7 @@
 import logging
+import math
+import weakref
+from collections import Counter
 
 import pythia8
 import numpy as np
@@ -8,94 +11,226 @@ import pyhepmc
 import config
 import hard_particles
 
-# Function to generate a pp hard scattering
-def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.PTHATMAX, do_shower=config.jet.pythia.SHOWER,
-               type=config.jet.pythia.TYPE, t=config.soft_transport.all.TAU_FS, x=0, y=0, z=0,
-               selection_power=config.jet.pythia.BIAS_POWER,
-               y_min=config.jet.pythia.RAP_MIN, y_max=config.jet.pythia.RAP_MAX,
-               boost_min=config.jet.pythia.BOOST_MIN, boost_max=config.jet.pythia.BOOST_MAX,
-               pythia_event=False, quiet=True,
-               seed=0):
-    ############
-    # Settings #
-    ############
+_HBARC = 0.1973269804  # GeV fm, as in plasma_interaction
 
-    ############################
-    # Set up custom user hooks #
-    ############################
-    # Write own derived UserHooks class.
-    class MyUserHooks(pythia8.UserHooks):
+##########################################
+# Formation-time bookkeeping for the FSR #
+##########################################
+# See docs/HANDOFF_tauf_hybrid.md, section 4. The vacuum fill of the radiation shells must use the IDENTICAL criterion
+# (formation_point + proper_time < tau0, same birth points, same c1), or the seam double-counts or leaves a gap.
 
-        # Constructor to make a user hook
-        def __init__(self):
-            pythia8.UserHooks.__init__(self)
+def formation_point(birth, p_b, p_c, c1=1.0):
+    """
+    Spacetime point where the branching a -> b c forms: x_birth^mu + 2 c1 hbar c p_a^mu / Q^2.
 
-        # Allow process cross section to be modified...
-        def canModifySigma(self):
+    p_a = p_b + p_c and Q^2 = p_a^2 come from the daughters' lab-frame four-momenta AFTER the branching, not from the
+    shower's evolution variables. The time component is c1 tau_f with tau_f = 2 E / Q^2 = 2 E x (1 - x) / k_perp^2.
+
+    birth: (t, x, y, z) [fm] of parton a. p_b, p_c: (E, px, py, pz) [GeV]. Returns (t, x, y, z) [fm].
+    """
+    E, px, py, pz = (b + c for b, c in zip(p_b, p_c))
+    Q2 = max(E * E - px * px - py * py - pz * pz, 1e-12)
+    a = 2.0 * c1 * _HBARC / Q2
+    return birth[0] + a * E, birth[1] + a * px, birth[2] + a * py, birth[3] + a * pz
+
+
+def proper_time(point):
+    """Longitudinal proper time sqrt(t^2 - z^2) [fm], the medium's clock, of a point (t, x, y, z)."""
+    return math.sqrt(max((point[0] - point[3]) * (point[0] + point[3]), 0.0))
+
+
+class ApeUserHooks(pythia8.UserHooks):
+    """
+    Process-level rapidity cuts, plus an optional formation-time veto on final-state radiation.
+
+    fsr_mode:
+      None       no FSR hook at all (Pythia's own shower)
+      "veto"     veto every emission (hard system and MPI, all flavours) that forms at proper time > tau0
+      "monitor"  track and classify emissions as "veto" would, but never veto
+    keep_gqq: never veto g -> q qbar. Diagnostic only, used by tests/validate_fsr_veto_pp.py.
+    log: if True, append a dict per FSR emission to `emissions` (cleared for every event).
+
+    `births` maps event-record indices of accepted FSR daughters to their birth points. The emitted parton is born at the
+    formation point. The continuing parton (the quark in q -> q g, the harder gluon in g -> g g) KEEPS its birth point.
+    That is a modelling choice, made to match the radiation shells, where emission never resets the parent's clock.
+    Both quarks of g -> q qbar are new.
+    """
+
+    def __init__(self, y_min=0.0, y_max=np.inf, boost_min=0.0, boost_max=np.inf,
+                 fsr_mode=None, tau0=None, c1=1.0, origin=(0.0, 0.0, 0.0, 0.0), keep_gqq=False, log=False):
+        pythia8.UserHooks.__init__(self)
+        if fsr_mode not in (None, "veto", "monitor"):
+            raise ValueError(f"Unknown fsr_mode '{fsr_mode}'.")
+        if fsr_mode is not None and tau0 is None:
+            raise ValueError("The FSR formation-time veto needs tau0, the medium's initial proper time.")
+        self.y_min, self.y_max = y_min, y_max
+        self.boost_min, self.boost_max = boost_min, boost_max
+        self.fsr_mode = fsr_mode
+        self.tau0 = tau0
+        self.c1 = float(c1)
+        self.origin = tuple(float(a) for a in origin)
+        self.keep_gqq = keep_gqq
+        self.log = log
+        self.births = {}
+        self.fsr_counts = Counter()
+        self.emissions = []
+        self._pythia = None  # weak reference, set by attach(): Pythia already owns a reference to its hooks
+
+    def attach(self, pythia_process):
+        self._pythia = weakref.ref(pythia_process)
+        return pythia_process.setUserHooksPtr(self)
+
+    #################
+    # Process level #
+    #################
+    # Allow process cross section to be modified...
+    def canModifySigma(self):
+        return True
+
+    # ...which gives access to the event at the trial level, before selection.
+    def multiplySigmaBy(self, sigmaProcessPtr, phaseSpacePtr, inEvent):
+
+        # All events should be 2 -> 2, kill them if not.
+        if sigmaProcessPtr.nFinal() != 2: return 0.
+
+        # Here we do not modify 2 -> 2 cross sections.
+        return 1.
+
+    # Allow a veto after process selection.
+    def canVetoProcessLevel(self):
+        return True
+
+    # Veto events that do not fit the desired requirements
+    def doVetoProcessLevel(self, process):
+        # New hard process: forget the previous event's shower
+        self.births.clear()
+        self.fsr_counts.clear()
+        self.emissions.clear()
+
+        # Get info
+        """
+        This is information about the partonic hard scattering... y() here, for example, is the boost
+        """
+        info = self._pythia().infoPython()
+
+        # Ditch anything that threw an error:
+        if info.getAbortPartonLevel():
+            logging.warning("Pythia aborted parton level!")
+            return True
+        if info.tooLowPTmin():
+            logging.warning("Pythia pTmin too low error!")
             return True
 
-        # ...which gives access to the event at the trial level, before selection.
-        def multiplySigmaBy(self, sigmaProcessPtr, phaseSpacePtr, inEvent):
+        # Rapidity is additive under boosts -- that's the point. Final hard scattering plane lab frame rapidity is
+        # y_{lab} ~= y_{CM} +/- y_{hard}
+        # where y_{CM} is the rapidity of the partonic hard scattering relative to the CM frame
+        # and y_{hard} is partonic hard scattering plane boost relative in the partonic frame.
 
-            # All events should be 2 -> 2, kill them if not.
-            if sigmaProcessPtr.nFinal() != 2: return 0.
+        # Get only events where the hard scattering is not strongly boosted -- cuts on y_{CM}
+        abs_boost_y = np.abs(info.y())
+        if abs_boost_y > self.boost_max:  # and np.abs(chosen_pt -np.abs(info.pTHat())) < pt_hat_res:
+            return True  # Veto the event
+        elif abs_boost_y < self.boost_min:
+            return True  # Veto the event
 
-            # Here we do not modify 2 -> 2 cross sections.
-            return 1.
+        # Get only events where the hard scattering plane is close to mid-rapidity  -- cuts on y_{CM} +/- y_{hard}
+        max_y = 0
+        ids = []
+        for i in range(process.size()):
+            p = process[i]
+            abs_y = np.abs(p.y())
+            if p.isFinal():
+                ids.append(p.id())
+                max_y = max(max_y, abs_y)
+                if abs_y > self.y_max:
+                    return True  # veto
+                elif abs_y < self.y_min:
+                    return True  # veto
+        # logging.info(f"Hard scattering boost rapidity = {info.y()}")
+        selected_pThat = info.pTHat()
+        final_ids_string = " + ".join(map(str, ids))
+        logging.info(f"{info.id1()} + {info.id2()} to {final_ids_string}")
+        logging.info(f"Hard scattering plane rapidity = {max_y}")
+        logging.info(f"Hard scattering pThat = {selected_pThat}")
+        return False  # accept
 
-        # Allow a veto after process selection.
-        def canVetoProcessLevel(self):
+    #########################
+    # Final-state radiation #
+    #########################
+    def canVetoFSREmission(self):
+        return self.fsr_mode is not None
+
+    def birth_point(self, event, i):
+        """
+        Birth point (t, x, y, z) of entry i: walk back through recoil/shift copies to the FSR branching that made it.
+        Partons from the hard process, ISR and MPI are born at the hard vertex. Returns None for showers inside hadron
+        decays, which have no place in the parton-level lineage.
+        """
+        while i > 0:
+            p = event[i]
+            status = abs(p.status())
+            if status == 51:
+                return self.births.get(i)
+            if status > 90:
+                return None
+            m1, m2 = p.mother1(), p.mother2()
+            is_copy = m1 > 0 and m2 in (0, m1) and status not in (23, 33, 43) and event[m1].id() == p.id()
+            if not is_copy:
+                break
+            i = m1
+        return self.origin
+
+    def doVetoFSREmission(self, sizeOld, event, iSys, inResonance=False):
+        # The daughters of the branching are the first two new entries. The third is the recoiler.
+        ib, ic = sizeOld, sizeOld + 1
+        b, c = event[ib], event[ic]
+        birth = self.birth_point(event, b.mother1())
+        if birth is None:  # Shower inside a hadron decay: leave it alone
+            self.births.pop(ib, None)
+            self.births.pop(ic, None)
+            return False
+
+        p_b = (b.e(), b.px(), b.py(), b.pz())
+        p_c = (c.e(), c.px(), c.py(), c.pz())
+        point = formation_point(birth, p_b, p_c, self.c1)
+        b_is_boson, c_is_boson = b.id() in (21, 22), c.id() in (21, 22)
+        if not (b_is_boson or c_is_boson):
+            kind = "qqbar"
+        else:
+            kind = "photon" if 22 in (b.id(), c.id()) else "gluon"
+
+        late = proper_time(point) > self.tau0
+        if kind == "qqbar" and self.keep_gqq:
+            late = False
+        veto = late and self.fsr_mode == "veto"
+        self.fsr_counts[("late_" if late else "early_") + kind] += 1
+
+        if self.log:
+            P = tuple(u + v for u, v in zip(p_b, p_c))
+            cross = np.cross(p_b[1:], p_c[1:])
+            self.emissions.append({
+                "iSys": iSys, "kind": kind, "late": late, "tau": proper_time(point),
+                "x": min(p_b[0], p_c[0]) / P[0],
+                "kperp": float(np.linalg.norm(cross) / np.linalg.norm(P[1:])),
+            })
+        if veto:
             return True
 
-        # Veto events that do not fit the desired requirements
-        def doVetoProcessLevel(self, process):
-            # Get info
-            """
-            This is information about the partonic hard scattering... y() here, for example, is the boost
-            """
-            info = pythia_process.infoPython()
+        # Accepted. The emitted parton is new, the continuing one keeps its clock (modelling choice, see docstring).
+        self.births[ib] = self.births[ic] = point
+        if kind != "qqbar":
+            if b_is_boson and c_is_boson:
+                continuing = ib if p_b[0] >= p_c[0] else ic
+            else:
+                continuing = ic if b_is_boson else ib
+            self.births[continuing] = birth
+        return False
 
-            # Ditch anything that threw an error:
-            if info.getAbortPartonLevel():
-                logging.warning("Pythia aborted parton level!")
-                return True
-            if info.tooLowPTmin():
-                logging.warning("Pythia pTmin too low error!")
-                return True
 
-            # Rapidity is additive under boosts -- that's the point. Final hard scattering plane lab frame rapidity is
-            # y_{lab} ~= y_{CM} +/- y_{hard}
-            # where y_{CM} is the rapidity of the partonic hard scattering relative to the CM frame
-            # and y_{hard} is partonic hard scattering plane boost relative in the partonic frame.
-
-            # Get only events where the hard scattering is not strongly boosted -- cuts on y_{CM}
-            abs_boost_y = np.abs(info.y())
-            if abs_boost_y > boost_max:  # and np.abs(chosen_pt -np.abs(info.pTHat())) < pt_hat_res:
-                return True  # Veto the event
-            elif abs_boost_y < boost_min:
-                return True  # Veto the event
-
-            # Get only events where the hard scattering plane is close to mid-rapidity  -- cuts on y_{CM} +/- y_{hard}
-            max_y = 0
-            ids = []
-            for i in range(process.size()):
-                p = process[i]
-                abs_y = np.abs(p.y())
-                if p.isFinal():
-                    ids.append(p.id())
-                    max_y = max(max_y, abs_y)
-                    if abs_y > y_max:
-                        return True  # veto
-                    elif abs_y < y_min:
-                        return True  # veto
-            # logging.info(f"Hard scattering boost rapidity = {info.y()}")
-            selected_pThat = info.pTHat()
-            final_ids_string = " + ".join(map(str, ids))
-            logging.info(f"{info.id1()} + {info.id2()} to {final_ids_string}")
-            logging.info(f"Hard scattering plane rapidity = {max_y}")
-            logging.info(f"Hard scattering pThat = {selected_pThat}")
-            return False  # accept
-
+# Function to set up (but not initialise) a Pythia instance for the pp hard scattering
+def make_hard_pythia(hooks, pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.PTHATMAX,
+                     do_shower=config.jet.pythia.SHOWER, type=config.jet.pythia.TYPE,
+                     selection_power=config.jet.pythia.BIAS_POWER, quiet=True, seed=0):
     #################
     # Set up Pythia #
     #################
@@ -176,8 +311,28 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
     pythia_process.readString(f"PhaseSpace:bias2SelectionPow = {selection_power}")
 
     # Set up to do a user veto and send it in.
-    myUserHooks = MyUserHooks()
-    pythia_process.setUserHooksPtr(myUserHooks)
+    hooks.attach(pythia_process)
+
+    return pythia_process
+
+
+# Function to generate a pp hard scattering
+def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.PTHATMAX, do_shower=config.jet.pythia.SHOWER,
+               type=config.jet.pythia.TYPE, t=config.soft_transport.all.TAU_FS, x=0, y=0, z=0,
+               selection_power=config.jet.pythia.BIAS_POWER,
+               y_min=config.jet.pythia.RAP_MIN, y_max=config.jet.pythia.RAP_MAX,
+               boost_min=config.jet.pythia.BOOST_MIN, boost_max=config.jet.pythia.BOOST_MAX,
+               pythia_event=False, quiet=True,
+               seed=0, tau0=None,
+               fsr_tauf_veto=config.jet.pythia.FSR_TAUF_VETO, fsr_tauf_c1=config.jet.pythia.FSR_TAUF_C1):
+    """
+    With fsr_tauf_veto, FSR that forms later than the medium's initial proper time tau0 [fm] is vetoed, and each parton
+    starts at its own birth point instead of the hard vertex (t, x, y, z). See ApeUserHooks.
+    """
+    hooks = ApeUserHooks(y_min=y_min, y_max=y_max, boost_min=boost_min, boost_max=boost_max,
+                         fsr_mode="veto" if fsr_tauf_veto else None, tau0=tau0, c1=fsr_tauf_c1, origin=(t, x, y, z))
+    pythia_process = make_hard_pythia(hooks, pThatmin=pThatmin, pThatmax=pThatmax, do_shower=do_shower, type=type,
+                                      selection_power=selection_power, quiet=quiet, seed=seed)
 
     # Tell Pythia to "do the thing" (run with the configurations above)
     pythia_process.init()
@@ -241,12 +396,18 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
     # Create a list of ape hard_particles.Particle objects
     # num_particles = len(record.particles())
     for i, particle in zip(index_list, particle_list):
-        ape_particle = hard_particles.Particle.from_pythia(particle, t=t, x=x, y=y, z=z, tag=i)
+        # Release time of Pythia's emissions: their formation point, at c1 * tau_f after the parent's birth.
+        # TODO: provisional choice, may change (see docs/HANDOFF_tauf_hybrid.md, section 4).
+        birth = (hooks.birth_point(record, int(i)) if fsr_tauf_veto else None) or (t, x, y, z)
+        ape_particle = hard_particles.Particle.from_pythia(particle, t=birth[0], x=birth[1], y=birth[2], z=birth[3],
+                                                           tag=i)
         output_particles.append(ape_particle)
 
     # Make an ape hard_particles.EventRecord object
     info = pythia_process.infoPython()
     metadata = {"pTHat": info.pTHat()}
+    if fsr_tauf_veto:
+        metadata["fsr_tauf_counts"] = dict(hooks.fsr_counts)  # "early_*" emissions were kept, "late_*" vetoed
     ape_event = hard_particles.EventRecord(particles=output_particles, weight=weight, meta=metadata,
                                            event_tau0=t, event_x0=x, event_y0=y, event_etas0=z)
 

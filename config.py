@@ -111,6 +111,9 @@ class jet:
         RAP_MAX = float(cfg['jet']['pythia']['RAP_MAX'])
         BOOST_MIN = float(cfg['jet']['pythia']['BOOST_MIN'])
         BOOST_MAX = float(cfg['jet']['pythia']['BOOST_MAX'])
+        # Formation-time veto on final-state radiation. Optional -- defaults apply if absent from user_config.yml.
+        FSR_TAUF_VETO = bool(cfg['jet']['pythia'].get('FSR_TAUF_VETO', False))
+        FSR_TAUF_C1 = float(cfg['jet']['pythia'].get('FSR_TAUF_C1', 1.0))
     DT = float(cfg['jet']['DT'])
     T_HRG = float(cfg['jet']['T_HRG'])
     K_F_DRIFT = float(cfg['jet']['K_F_DRIFT'])

@@ -50,6 +50,8 @@ jet:  # Parameters for the jet production processes to be run
         BOOST_MAX: 0.1  # Maximum absolute value of rapidity for hard process boost.
         BIAS_POWER: 4  # Power of the bias function for hard scattering pThat
         SHOWER: True  # If True, take Pythia vacuum jets. If False, take only hard scattering process particles.
+        FSR_TAUF_VETO: False  # Veto final-state emissions that form after the medium's tau0. Optional. Vacuum shells don't refill these yet!
+        FSR_TAUF_C1: 1.0  # Emissions form at (parent's birth) + C1 * tau_f, tau_f = 2 E / Q^2. Optional.
     TAU_PROD: 0.01  # When the hard process occurs -- hard partons freestream until "TAU_FS". >= 0.01 fm.
     DT: 0.1  # [fm] Timestep in lab frame used for parton propagation -- plasma properties assumed constant over dtau
     T_HRG: 0.151  # [GeV] Temperature in GeV at which to consider the medium hadronized - cuts off medium interactions
