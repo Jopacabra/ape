@@ -102,9 +102,12 @@ class TestKernel(unittest.TestCase):
         expected = notes_drift_rate(E, mu, uperp, gamma, inv_lambda_fm, self.Q)
         self.assertLess(abs(measured - expected), 5 * err, f"{measured:.5f} +- {err:.5f} vs {expected:.5f}")
 
-    def test_default_cutoff_matches_leading_log_drift(self):
-        """With the default Q_FACTOR = e^2 (lab cutoff, u_z = 0), the sampled mean drift equals drift_integrand."""
-        self.assertAlmostEqual(config.jet.elastic.Q_FACTOR, np.e ** 2, places=10)
+    def test_sampler_matches_leading_log_drift(self):
+        """
+        With the cutoff Q^2 = e^2 E mu (lab frame, u_z = 0), the sampled mean drift equals drift_integrand. The cutoff is
+        pinned here: production runs use Q_FACTOR = 3, the cutoff of the radiation emulator, which gives a smaller drift.
+        """
+        Q_factor = np.e ** 2
         T, uperp, uz = 0.3, 0.5, 0.0
         mu = pi.mu_DeBye(T)
         gamma = 1 / np.sqrt(1 - uperp ** 2)
@@ -114,14 +117,14 @@ class TestKernel(unittest.TestCase):
         try:
             # deterministic: exact moment with Q^2 = e^2 E mu vs the leading-log rate
             for E in (10.0, 30.0, 100.0, 300.0):
-                Q = np.sqrt(config.jet.elastic.Q_FACTOR * E * mu)
+                Q = np.sqrt(Q_factor * E * mu)
                 exact = notes_drift_rate(E, mu, uperp, gamma, inv_lambda_fm, Q)
                 ll = pi.drift_integrand(T=T, u_perp=uperp, u_par=uz, E=E, hard_pid=21)
                 self.assertLess(abs(exact / ll - 1), 0.03, f"E={E}: exact {exact:.5f} vs leading log {ll:.5f}")
             # Monte Carlo through the sampler at E = 30 GeV
             E, n = 30.0, 3_000_000
             k = pi.sample_elastic_kicks_core(n, E, mu, uperp, uz, self.rng,
-                                             Q_factor=config.jet.elastic.Q_FACTOR, frame="lab")
+                                             Q_factor=Q_factor, frame="lab")
             rate_trials = gamma * (1 - uz) * inv_lambda_fm * float(k["c_hi"][0])  # trials per fm; lab: all kept
             par = k["q"] * np.cos(k["phi"])
             measured = rate_trials * par.mean()
