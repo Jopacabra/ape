@@ -25,7 +25,7 @@ echo $CONDA_PREFIX
 cd hic
 (
   [[ $PY_FLAGS ]] && export CFLAGS=$PY_FLAGS CXXFLAGS=$PY_FLAGS
-  exec python3 setup.py install
+  exec pip install .  # exec python3 setup.py install
 ) || exit 1
 cd $SCRIPT_DIR/..
 
@@ -35,9 +35,15 @@ cd $SCRIPT_DIR/..
 # required before installing osu-hydro
 # subshell allows temporary environment modification
 cd freestream
+echo "Generating pyproject.toml..."  # This file just tells pip to include Cython in its build environment.
+cat << 'EOF' > pyproject.toml
+[build-system]
+requires = ["setuptools>=40.8.0", "wheel", "Cython"]
+build-backend = "setuptools.build_meta"
+EOF
 (
   [[ $PY_FLAGS ]] && export CFLAGS=$PY_FLAGS CXXFLAGS=$PY_FLAGS
-  exec python3 setup.py install
+  exec pip install .  #exec python3 setup.py install
 ) || exit 1
 cd $SCRIPT_DIR/..
 
