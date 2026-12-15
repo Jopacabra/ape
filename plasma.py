@@ -195,6 +195,17 @@ def _sample_be_momentum(T: float, n: int, rng: np.random.Generator,
 # Internal Data Helpers #
 #########################
 
+def _same_slice(temp, ux, uy, i, j, T_min=config.soft_transport.hydro.T_SWITCH, tol=5e-3) -> bool:
+    """
+    Whether time slices i and j hold the same state, in cells hotter than T_min [GeV]. They need not be bit-identical:
+    osu-hydro's root finding changes hot cells by < 1e-3, and cold cells outside the medium by much more. A real time step
+    changes the hottest cells by a few percent.
+    """
+    hot = np.maximum(temp[i], temp[j]) > T_min
+    return bool(np.all(np.abs(temp[j][hot] - temp[i][hot]) < tol * temp[i][hot])
+                and np.all(np.abs(ux[j][hot] - ux[i][hot]) < tol) and np.all(np.abs(uy[j][hot] - uy[i][hot]) < tol))
+
+
 def _read_osu_hydro(file_path: str, temp_conv_factor: float = 0.1973269788):
     """
     Read an osu-hydro (2+1D) output file and return the raw grid arrays.
@@ -222,7 +233,6 @@ def _read_osu_hydro(file_path: str, temp_conv_factor: float = 0.1973269788):
     timestep = tlist[-1] - tlist[-1 - n_grid_spaces]
     gridstep = np.abs(xlist[-1] - xlist[-2])
 
-    tspace = np.linspace(np.amin(tlist) - timestep, np.amax(tlist), NT)
     xspace = np.linspace(np.amin(xlist), np.amax(xlist), grid_width)
 
     def _reshape(col):
@@ -234,6 +244,19 @@ def _read_osu_hydro(file_path: str, temp_conv_factor: float = 0.1973269788):
     temp = temp_conv_factor * _reshape('temp')
     ux   = _reshape('xvel')
     uy   = _reshape('yvel')
+
+    # osu-hydro writes the initial state twice, with the same time: once while initializing, and again at the start of the
+    # first step, before anything has evolved. Drop the first copy, after checking that it is one.
+    t_first = tlist[0]
+    if NT > 2 and np.isclose(tlist[n_grid_spaces], t_first):
+        if _same_slice(temp, ux, uy, 0, 1):
+            temp, ux, uy = temp[1:], ux[1:], uy[1:]
+            NT -= 1
+        else:
+            logging.warning(f"{file_path}: the first two slices are both labelled {t_first} fm, but they differ. Keeping "
+                            f"both, with the first one placed one time step earlier.")
+            t_first -= timestep
+    tspace = np.linspace(t_first, np.amax(tlist), NT)
 
     return tspace, xspace, temp, ux, uy
 
