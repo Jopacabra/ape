@@ -10,6 +10,7 @@ Requires a user_config.yml in the project root, as for the other tests. Run from
 """
 import os
 import sys
+import tempfile
 import types
 import unittest
 
@@ -62,6 +63,7 @@ except Exception:
 
 import config  # noqa: E402
 import hard_particles  # noqa: E402
+import plasma  # noqa: E402
 import plasma_interaction as pi  # noqa: E402
 import parton_evolution  # noqa: E402
 
@@ -251,6 +253,114 @@ class TestEvolveWithShells(unittest.TestCase):
         np.testing.assert_allclose(particle.p3 + total_k, p0, atol=1e-9)
         self.assertGreater(particle.rad_N_released + particle.rad_N_exit, 0.0)
         self.assertGreater(particle.rad_N_exit, 0.0)  # long-tau_f shells were still open at r = 3 fm
+
+    def test_outside_training_stops_radiation(self):
+        """Outside the emulator's training domain the parton stops radiating, but its evolution goes on."""
+        medium = BrickMedium(T=0.4, rmax=3.0)
+        too_hard = make_gluon(E=200.0, t=config.jet.TAU_PROD)
+        with self.assertLogs(level="ERROR") as log:
+            momenta, _, complete = parton_evolution.evolve_particle(too_hard, medium, nn=StubNN(),
+                                                                    rng=np.random.default_rng(1))
+        self.assertEqual(len(log.output), 1)  # logged once per parton, not once per step
+        self.assertIn("energy", log.output[0])
+        self.assertTrue(complete)
+        self.assertEqual(len(momenta), 0)
+        self.assertGreaterEqual(too_hard.x, medium.rmax)  # crossed the whole medium
+
+
+class RecordingNN:
+    """Constant spectrum. Records the arguments of every call."""
+    def __init__(self):
+        self.calls = []
+
+    def compute_dNdxd2k_grid(self, E, z0, u_perp, mu, x_values, k_perp_values, phi_values,
+                             mask=True, t234=True, delta_z=0.1):
+        self.calls.append(dict(E=E, z0=z0, u_perp=u_perp, delta_z=delta_z))
+        return np.ones((len(k_perp_values), len(phi_values), len(x_values))), None, None, None
+
+
+class TestLongitudinalBoost(unittest.TestCase):
+    """The emulator's inputs must be given in the frame where the fluid does not move along the parton."""
+    T, DT = 0.3, 0.1
+    HBARC = 0.1973269804
+
+    def call(self, E, t, u_perp, u_z):
+        nn = RecordingNN()
+        dist = pi.aniso_rad_dist(E=E, temp=self.T, t=t, uperp=u_perp, uz=u_z, x_values=np.array([0.1]),
+                                 k_perp_values=np.array([1.0]), phi_values=np.array([0.0]), dt=self.DT, nn=nn)
+        return nn.calls[0], float(dist[0, 0, 0])
+
+    def test_boost_invariant_medium(self):
+        """
+        In a boost-invariant medium without transverse flow, partons of equal p_T must have the same LPM phase and meet the
+        same number of scattering centres per unit proper time at every rapidity.
+        """
+        p_T, tau = 20.0, 5.0
+        phases, rates = [], []
+        for eta in (0.0, 0.5, 1.0, 2.0, 2.4, 4.0):
+            cosh, tanh = np.cosh(eta), np.tanh(eta)
+            # Fluid velocity tanh(eta) along the beam, parton at angle theta to it: cos(theta) = tanh(eta)
+            args, norm = self.call(E=p_T * cosh, t=tau * cosh - self.DT / 2, u_perp=tanh / cosh, u_z=tanh ** 2)
+            phases.append((args["z0"] + args["delta_z"] / 2) / args["E"])  # phase = k_perp^2 / (2 x) times this
+            rates.append(norm * cosh)  # per lab time -> per proper time
+        np.testing.assert_allclose(phases, tau / self.HBARC / p_T, rtol=1e-10)
+        np.testing.assert_allclose(rates, rates[0], rtol=1e-10)
+
+    def test_transverse_flow(self):
+        """u_perp and the density agree with an explicit Lorentz transformation of the fluid's four-velocity."""
+        for u_perp, u_z in ((0.3, 0.0), (0.3, 0.6), (0.3, -0.6), (0.1, 0.98)):
+            gamma = 1.0 / np.sqrt(1.0 - u_perp ** 2 - u_z ** 2)
+            g = 1.0 / np.sqrt(1.0 - u_z ** 2)
+            U0 = g * (gamma - u_z * gamma * u_z)  # time component of the four-velocity where u_z = 0
+            args, norm = self.call(E=20.0, t=3.0, u_perp=u_perp, u_z=u_z)
+            _, norm_rest = self.call(E=20.0, t=3.0, u_perp=0.0, u_z=0.0)
+            self.assertAlmostEqual(args["u_perp"], gamma * u_perp / U0, places=12)
+            self.assertAlmostEqual(norm / norm_rest, gamma * (1.0 - u_z), places=12)  # flux seen by a light-like parton
+
+    def test_fluid_at_rest(self):
+        """Without flow along the parton nothing is boosted."""
+        args, _ = self.call(E=20.0, t=3.0, u_perp=0.3, u_z=0.0)
+        self.assertAlmostEqual(args["E"], 20.0)
+        self.assertAlmostEqual(args["z0"], 3.0 / self.HBARC)
+        self.assertAlmostEqual(args["u_perp"], 0.3)
+
+    def test_training_domain(self):
+        for bad in (dict(E=160.0, t=3.0, u_perp=0.3, u_z=0.0), dict(E=20.0, t=31.0, u_perp=0.3, u_z=0.0),
+                    dict(E=100.0, t=3.0, u_perp=0.0, u_z=-0.6)):  # E' = 200 GeV
+            with self.assertRaises(pi.OutsideTraining):
+                self.call(**bad)
+        self.call(E=111.0, t=48.0, u_perp=0.1, u_z=0.95)  # long path in the lab, short in the fluid
+
+
+class TestHydroFile(unittest.TestCase):
+    """Time grid of an osu-hydro file, which holds the initial state twice."""
+
+    def read(self, labels, temps):
+        """Write a uniform 3 x 3 grid with these time labels and temperatures [GeV], and read it back."""
+        with tempfile.NamedTemporaryFile("w", suffix=".dat") as f:
+            for t, T in zip(labels, temps):
+                for y in (-1.0, 0.0, 1.0):
+                    for x in (-1.0, 0.0, 1.0):
+                        f.write(f"{t} {x} {y} {T / 0.1973269788} 0.1 0.0\n")
+            f.flush()
+            tspace, _, temp, _, _ = plasma._read_osu_hydro(f.name)
+        return tspace, temp[:, 1, 1]
+
+    def test_duplicate_first_slice_is_dropped(self):
+        tspace, temp = self.read((0.37, 0.37, 0.42, 0.47), (0.4, 0.4001, 0.39, 0.38))
+        np.testing.assert_allclose(tspace, (0.37, 0.42, 0.47))
+        np.testing.assert_allclose(temp, (0.4001, 0.39, 0.38))
+
+    def test_different_first_slices_are_kept(self):
+        with self.assertLogs(level="WARNING"):
+            tspace, temp = self.read((0.37, 0.37, 0.42, 0.47), (0.4, 0.39, 0.38, 0.37))
+        np.testing.assert_allclose(tspace, (0.32, 0.37, 0.42, 0.47))
+        self.assertEqual(len(temp), 4)
+
+    def test_file_without_duplicate(self):
+        tspace, temp = self.read((0.37, 0.42, 0.47), (0.4, 0.39, 0.38))
+        np.testing.assert_allclose(tspace, (0.37, 0.42, 0.47))
+        self.assertEqual(len(temp), 3)
 
 
 if __name__ == "__main__":

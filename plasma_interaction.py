@@ -25,6 +25,13 @@ class HadronGas(Exception):
     """
 
 
+class OutsideTraining(Exception):
+    """
+    Raise to end a parton's radiation if the emulator would be evaluated outside its training range, where its output is
+    meaningless (it can be wrong by tens of orders of magnitude).
+    """
+
+
 class NoMedium(Exception):
     """
     Raise to end evolution while computing an interaction if there is no event data for the coordinates of the particle
@@ -573,6 +580,13 @@ def rad_delta(particle: hard_particles.Particle, medium: plasma.plasma, dtau: fl
     return hard_particles.ParticleDelta(dpx=dpx, dpy=dpy, dpz=dpz)
 
 
+# Training domain of the radiation emulator, in the frame with u_z = 0 (flow-rad-nn/generate_sobol_samples.py)
+_TRAINED_E = (1.0, 150.0)  # GeV
+_TRAINED_Z0 = (0.0, 155.0)  # 1/GeV, ~ 30 fm
+_TRAINED_MU = (0.15, 1.6)  # GeV
+_TRAINED_UPERP = (0.0, 0.999)
+
+
 # Radiation distribution summoner
 def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
                    x_values: np.ndarray, k_perp_values: np.ndarray, phi_values: np.ndarray,
@@ -581,6 +595,8 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
     Function that generates a 3D numpy array of the number distribution of emitted gluons over the current step in the
     medium.
 
+    E, uperp, uz (along the parton) and t, the path in fm since the parton's birth, are given in the lab frame.
+
     Returns in the parton frame organized (kperp, phi, x)
     """
     hbarc = 0.1973269804  # GeV * fm
@@ -588,46 +604,44 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
 
     # Perform longitudinal boost to longitudinal rest frame of the fluid
     """
-    The calculation incorporating transverse flow into radiation effects was done in the longitudinal rest frame
-    of the fluid. We can easily get around this by performing a boost to the longitudinal rest frame of the fluid, then
-    simply boosting the resulting distribution back to the lab frame. In truth, there may be gauge invariance problems
-    that are related to this assumption, as well as additional phase features that are neglected.
-    
-    For the purposes of this discussion, the lab frame is the unprimed frame, and the local fluid rest frame is the 
-    primed frame.
-    
-    For now, we account for longitudinal flow in two ways:
-    
-    1. We boost the longitudinal component of the hard particle's momentum (the energy: massless particles, p_perp=0) 
-    2. We boost the overall pathlength traveled in this step and apply the ratio (t' / t) as a normalization factor.
-       This accounts for the effective difference in the "amount of stuff" that we see, but it does not account for the
-       shift in the LPM phase pathlength. This neglects the structural difference in k_perp, but captures the overall 
-       effect on the emission rate. We are transforming the integrated number of scattering centers -- in the lab frame
-       we see more or fewer in the same pathlength, depending on the magnitude of uz.
-    
-    Note: x values remain the same (boost factor is multiplicative in num & den), if k_z || p_z
+    The spectrum (https://arxiv.org/abs/2406.14628) was derived in the frame where the fluid does not move along the hard
+    particle, u_z = 0. Every input has to be given in that frame, which is reached from the lab by a boost along the
+    particle with the local u_z. With boost = gamma (1 - u_z) and gamma = 1 / sqrt(1 - u_z^2):
+
+    E' = boost * E              massless particle, p_perp = 0
+    z' = boost * z              production and scattering are both on the particle's light-like path, Delta t = Delta z
+    u_perp' = gamma * u_perp    velocity transformation, for u_z' = 0
+    rho' = rho / sqrt(1 - u_perp'^2)    rho(T) is the density in the fluid's own rest frame, which still moves with u_perp'
+
+    x and k_perp do not change (if k_z || p_z). The LPM phase k_perp^2 z / (2 x E) is then the same in both frames. Only the
+    local flow enters z': at first order in opacity there is a single scattering.
+
+    The emulator always integrates over the same step dt, while the step in this frame is boost * dt. We centre the
+    emulator's step on the true one, which gives the right phase, and rescale the result by boost, which gives the right
+    number of scattering centres.
+
     Note: The density and DeBye mass are derived from the Lorentz-invariant local temperature, which is defined
           for all hydro codes consistently -- not from T^{00} of the energy-momentum tensor, but from the Lorentz
           invariant energy density defined by the full contraction epsilon = u_{mu} u_{nu} T^{mu nu}.
     """
     gamma = 1 / np.sqrt(1 - uz**2)
-    E_prime = gamma * (1 - uz) * E
-    dt_prime = gamma * (1 - uz) * dt
-    dt_ratio = dt_prime / dt
+    boost = gamma * (1 - uz)
+    E_prime = boost * E
+    z_prime = max(boost * (t + dt / 2) - dt / 2, 0.0)  # fm
+    uperp_prime = gamma * uperp
 
-    # Warn if we're outside our training domain
-    if (t + dt) / hbarc > 155.0:
-        logging.warning(f"Particle pathlength ({t + dt} fm) is outside of training domain! Good luck!")
-    if mu > 1.60 or mu < 0.15:
-        logging.warning(f"Mu ({mu} GeV) is outside of training domain! Good luck!")
-    if uperp > 0.999 or uperp < 0.0:
-        logging.warning(f"Perp. velocity ({uperp}) is outside of training domain! Good luck!")
+    # Outside the training domain the emulator fails badly, so this is an error and not a warning
+    for name, value, (low, high) in (("energy [GeV]", E_prime, _TRAINED_E), ("pathlength [1/GeV]", z_prime / hbarc, _TRAINED_Z0),
+                                     ("mu [GeV]", mu, _TRAINED_MU), ("perp. velocity", uperp_prime, _TRAINED_UPERP)):
+        if not low <= value <= high:
+            raise OutsideTraining(f"Radiation emulator: {name} = {value:.4g} is outside the training domain "
+                                  f"({low}, {high}). Lab frame: E = {E:.4g} GeV, pathlength = {t:.4g} fm, u_z = {uz:.4g}.")
 
     # Compute NN distribution of radiation generated in this step -- still unnormalized at this point
     dt_rad_dist, _, _, _ = nn.compute_dNdxd2k_grid(
         E=E_prime,
-        z0=t / hbarc,  # tau is in fm, need to give to NN in GeV^{-1}
-        u_perp=uperp,
+        z0=z_prime / hbarc,  # fm, need to give to NN in GeV^{-1}
+        u_perp=uperp_prime,
         mu=mu,
         k_perp_values=k_perp_values,
         phi_values=phi_values,
@@ -637,7 +651,8 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
         delta_z=dt / hbarc)  # GeV^{-1} -- Coincident for massless particles
 
     # Multiply by constants, density, and energy to get dN/dxd2k properly normalized, including Casimir factor
-    norm = dt_ratio * rho(temp, soft_pid=0) * CR * (config.constants.G ** 6) / (2 * ((2 * np.pi) ** 3))
+    density = rho(temp, soft_pid=0) / np.sqrt(1 - uperp_prime**2)
+    norm = boost * density * CR * (config.constants.G ** 6) / (2 * ((2 * np.pi) ** 3))
     dt_rad_dist = norm * dt_rad_dist
 
     # Correlated to the original x_values, this is the distribution in the frame with nonzero longitudinal velocity
