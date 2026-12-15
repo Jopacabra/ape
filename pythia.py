@@ -10,33 +10,27 @@ import pyhepmc
 
 import config
 import hard_particles
+from formation import formation_point, proper_time
 
-_HBARC = 0.1973269804  # GeV fm, as in plasma_interaction
 
-##########################################
-# Formation-time bookkeeping for the FSR #
-##########################################
-# See docs/HANDOFF_tauf_hybrid.md, section 4. The vacuum fill of the radiation shells must use the IDENTICAL criterion
-# (formation_point + proper_time < tau0, same birth points, same c1), or the seam double-counts or leaves a gap.
+def opening_angle(a, b):
+    """Angle (rad) between two 3-vectors."""
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    return float(np.arctan2(np.linalg.norm(np.cross(a, b)), np.dot(a, b)))
 
-def formation_point(birth, p_b, p_c, c1=1.0):
+
+def color_partner_angle(partons, i):
     """
-    Spacetime point where the branching a -> b c forms: x_birth^mu + 2 c1 hbar c p_a^mu / Q^2.
-
-    p_a = p_b + p_c and Q^2 = p_a^2 come from the daughters' lab-frame four-momenta AFTER the branching, not from the
-    shower's evolution variables. The time component is c1 tau_f with tau_f = 2 E / Q^2 = 2 E x (1 - x) / k_perp^2.
-
-    birth: (t, x, y, z) [fm] of parton a. p_b, p_c: (E, px, py, pz) [GeV]. Returns (t, x, y, z) [fm].
+    Angle between parton i and its color partner: the dipole that radiates coherently. For a gluon, the wider of its two.
+    pi if there is no partner among the partons (e.g. a junction).
     """
-    E, px, py, pz = (b + c for b, c in zip(p_b, p_c))
-    Q2 = max(E * E - px * px - py * py - pz * pz, 1e-12)
-    a = 2.0 * c1 * _HBARC / Q2
-    return birth[0] + a * E, birth[1] + a * px, birth[2] + a * py, birth[3] + a * pz
-
-
-def proper_time(point):
-    """Longitudinal proper time sqrt(t^2 - z^2) [fm], the medium's clock, of a point (t, x, y, z)."""
-    return math.sqrt(max((point[0] - point[3]) * (point[0] + point[3]), 0.0))
+    p = partons[i]
+    angles = []
+    for tag, other in ((p.col, "acol"), (p.acol, "col")):
+        if tag:
+            partner = next((q for q in partons if q is not p and q.status > 0 and getattr(q, other) == tag), None)
+            angles.append(np.pi if partner is None else opening_angle(p.p3, partner.p3))
+    return max(angles, default=np.pi)
 
 
 class ApeUserHooks(pythia8.UserHooks):
@@ -53,7 +47,7 @@ class ApeUserHooks(pythia8.UserHooks):
     `births` maps event-record indices of accepted FSR daughters to their birth points. The emitted parton is born at the
     formation point. The continuing parton (the quark in q -> q g, the harder gluon in g -> g g) KEEPS its birth point.
     That is a modelling choice, made to match the radiation shells, where emission never resets the parent's clock.
-    Both quarks of g -> q qbar are new.
+    Both quarks of g -> q qbar are new. `starts` does the same for the limits on the vacuum shells (see shower_start).
     """
 
     def __init__(self, y_min=0.0, y_max=np.inf, boost_min=0.0, boost_max=np.inf,
@@ -72,6 +66,7 @@ class ApeUserHooks(pythia8.UserHooks):
         self.keep_gqq = keep_gqq
         self.log = log
         self.births = {}
+        self.starts = {}
         self.fsr_counts = Counter()
         self.emissions = []
         self._pythia = None  # weak reference, set by attach(): Pythia already owns a reference to its hooks
@@ -104,6 +99,7 @@ class ApeUserHooks(pythia8.UserHooks):
     def doVetoProcessLevel(self, process):
         # New hard process: forget the previous event's shower
         self.births.clear()
+        self.starts.clear()
         self.fsr_counts.clear()
         self.emissions.clear()
 
@@ -160,25 +156,51 @@ class ApeUserHooks(pythia8.UserHooks):
     def canVetoFSREmission(self):
         return self.fsr_mode is not None
 
-    def birth_point(self, event, i):
+    @staticmethod
+    def _origin_of(event, i):
         """
-        Birth point (t, x, y, z) of entry i: walk back through recoil/shift copies to the FSR branching that made it.
-        Partons from the hard process, ISR and MPI are born at the hard vertex. Returns None for showers inside hadron
-        decays, which have no place in the parton-level lineage.
+        Walk entry i back through recoil/shift copies to where the parton came from. Returns (index, kind), with kind
+        "fsr" (an FSR branching), "hard" (hard process, ISR, MPI) or "decay" (a shower inside a hadron decay, which has
+        no place in the parton-level lineage).
         """
         while i > 0:
             p = event[i]
             status = abs(p.status())
             if status == 51:
-                return self.births.get(i)
+                return i, "fsr"
             if status > 90:
-                return None
+                return i, "decay"
             m1, m2 = p.mother1(), p.mother2()
             is_copy = m1 > 0 and m2 in (0, m1) and status not in (23, 33, 43) and event[m1].id() == p.id()
             if not is_copy:
                 break
             i = m1
-        return self.origin
+        return i, "hard"
+
+    def birth_point(self, event, i):
+        """
+        Birth point (t, x, y, z) of entry i. Partons from the hard process, ISR and MPI are born at the hard vertex.
+        Returns None for showers inside hadron decays.
+        """
+        i, kind = self._origin_of(event, i)
+        if kind == "fsr":
+            return self.births.get(i)
+        return None if kind == "decay" else self.origin
+
+    def shower_start(self, event, i):
+        """
+        Where the shower of entry i started: (scale [GeV], opening angle or None, source). The shells refill what the
+        veto removed from this parton only below that scale.
+
+        scale: the pT of the branching that made the parton, or its production scale if there was none. This is NOT
+        event[i].scale(), which Pythia lowers at every accepted emission: harder emissions that were vetoed before that
+        would lie above it, and nothing would refill them (11-13% of all vetoed emissions).
+        angle: opening angle of the branching that made the parton, None if there was none.
+        """
+        i, kind = self._origin_of(event, i)
+        if kind == "fsr" and i in self.starts:
+            return self.starts[i]
+        return event[i].scale(), None, "hard"
 
     def doVetoFSREmission(self, sizeOld, event, iSys, inResonance=False):
         # The daughters of the branching are the first two new entries. The third is the recoiler.
@@ -188,6 +210,8 @@ class ApeUserHooks(pythia8.UserHooks):
         if birth is None:  # Shower inside a hadron decay: leave it alone
             self.births.pop(ib, None)
             self.births.pop(ic, None)
+            self.starts.pop(ib, None)
+            self.starts.pop(ic, None)
             return False
 
         p_b = (b.e(), b.px(), b.py(), b.pz())
@@ -218,12 +242,15 @@ class ApeUserHooks(pythia8.UserHooks):
 
         # Accepted. The emitted parton is new, the continuing one keeps its clock (modelling choice, see docstring).
         self.births[ib] = self.births[ic] = point
+        mother_start = self.shower_start(event, b.mother1())
+        self.starts[ib] = self.starts[ic] = (b.scale(), opening_angle(p_b[1:], p_c[1:]), "pythia_scale")
         if kind != "qqbar":
             if b_is_boson and c_is_boson:
                 continuing = ib if p_b[0] >= p_c[0] else ic
             else:
                 continuing = ic if b_is_boson else ib
             self.births[continuing] = birth
+            self.starts[continuing] = mother_start
         return False
 
 
@@ -316,6 +343,28 @@ def make_hard_pythia(hooks, pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config
     return pythia_process
 
 
+def ape_partons(record, hooks, origin):
+    """
+    Convert a Pythia event record to a list of hard_particles.Particle, one per entry. With the formation-time veto on,
+    each parton starts at its birth point and carries the limits for its vacuum shells (see ApeUserHooks.shower_start).
+    """
+    veto = hooks.fsr_mode == "veto"
+    particles = []
+    for i in range(record.size()):
+        # Release time of Pythia's emissions: their formation point, at c1 * tau_f after the parent's birth.
+        # TODO: provisional choice, may change (see docs/tauf_vacuum_shower.md).
+        birth = (hooks.birth_point(record, i) if veto else None) or origin
+        p = hard_particles.Particle.from_pythia(record[i], t=birth[0], x=birth[1], y=birth[2], z=birth[3], tag=i)
+        if veto and p.status > 0:
+            p.kt_max, angle, p.ceiling_source = hooks.shower_start(record, i)
+            p.xi_max = np.nan if angle is None else 1.0 - np.cos(angle)
+        particles.append(p)
+    for i, p in enumerate(particles):  # No Pythia branching: angular ordering starts from the color partner
+        if np.isnan(p.xi_max):
+            p.xi_max = 1.0 - np.cos(color_partner_angle(particles, i))
+    return particles
+
+
 # Function to generate a pp hard scattering
 def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.PTHATMAX, do_shower=config.jet.pythia.SHOWER,
                type=config.jet.pythia.TYPE, t=config.soft_transport.all.TAU_FS, x=0, y=0, z=0,
@@ -344,7 +393,6 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
         iEvent += 1
         # Run the next event
         if not pythia_process.next(): continue
-        nParticles = 0
 
         # Set if we're using the event record or the process record
         if pythia_process.event.size() == 0:
@@ -370,16 +418,6 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
         if bad_particle:
             continue
 
-        particle_list = []
-
-        index_list = []
-        # Collect all of the particles into a list
-        for i in np.arange(0, num_particles_hist):
-            p = record[i]
-            # if (p.status() > 0):  # and p.isHadron() and p.isCharged():
-            nParticles += 1
-            particle_list = np.append(particle_list, p)
-            index_list = np.append(index_list, int(i))
         success = True  # Breaks the while loop
 
     ################################
@@ -387,21 +425,13 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
     ################################
     # pythia_process.event.list()  # List the event that we accepted
     weight = pythia_process.infoPython().weight()
-    output_particles = []
 
     # Shut down if we failed to produce any particles
-    if len(particle_list) == 0:
+    if record.size() == 0:
         raise Exception("No particles found in event!")
 
     # Create a list of ape hard_particles.Particle objects
-    # num_particles = len(record.particles())
-    for i, particle in zip(index_list, particle_list):
-        # Release time of Pythia's emissions: their formation point, at c1 * tau_f after the parent's birth.
-        # TODO: provisional choice, may change (see docs/HANDOFF_tauf_hybrid.md, section 4).
-        birth = (hooks.birth_point(record, int(i)) if fsr_tauf_veto else None) or (t, x, y, z)
-        ape_particle = hard_particles.Particle.from_pythia(particle, t=birth[0], x=birth[1], y=birth[2], z=birth[3],
-                                                           tag=i)
-        output_particles.append(ape_particle)
+    output_particles = ape_partons(record, hooks, origin=(t, x, y, z))
 
     # Make an ape hard_particles.EventRecord object
     info = pythia_process.infoPython()

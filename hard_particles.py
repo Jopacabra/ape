@@ -195,6 +195,21 @@ class Particle:
     rad_n_kin_lost: int = 0       # sampled gluons rejected by kinematics or the energy budget
     rad_turn_angle: float = 0.0   # max angle (rad) between the parent's direction and its birth axis
 
+    # Limits on the vacuum radiation (N_0) of this parton, inherited from the branching that made it.
+    # Used only with jet.tauf.VACUUM; see docs/tauf_vacuum_shower.md.
+    q2_max: float = math.inf    # [GeV^2] virtuality ceiling, Q^2 = k_perp^2 / (x (1 - x)) <= q2_max. Lowered by releases.
+    kt_max: float = math.inf    # [GeV] k_perp limit of partons from Pythia: scale at which the parton's lineage started
+    xi_max: float = 2.0         # 1 - cos(theta) limit for angular ordering. 2 = unrestricted
+    ceiling_source: str = ""    # "pythia_scale" (Pythia branching), "shell" (shell release), "hard" (neither)
+    emission_info: list = field(default_factory=list, repr=False)  # one dict per emission of the last evolution, or empty
+
+    # Vacuum radiation diagnostics, filled only with jet.tauf.VACUUM
+    rad_n0_filled: float = 0.0           # expected number of vacuum branchings put into the shells
+    rad_n0_removed_ceiling: float = 0.0  # ... excluded at fill by the ceiling (q2_max and kt_max)
+    rad_n0_removed_ao: float = 0.0       # ... excluded at fill by angular ordering
+    rad_ceil_cont_active: int = 0        # emissions that the ceiling from this parton's own releases cut off (expect few)
+    rad_neg_ceiling: float = 0.0         # |negative N_1| clipped in shells that the ceiling or AO emptied of N_0
+
     # Elastic diagnostics, filled only by COL_MODEL "flow_sampled" (see plasma_interaction.sampled_collisional_delta)
     el_n_scatter: int = 0      # number of sampled elastic scatterings
     el_sum_q2: float = 0.0     # sum of |q_perp|^2 over those scatterings [GeV^2] -- accumulated broadening
@@ -801,6 +816,10 @@ class EventRecord(Generic[ParticleT]):
 
         logging.debug(f"Final event record: {len(self.particles)} particles")
 
+    def new_color_tag(self) -> int:
+        """A color tag not yet used anywhere in the event."""
+        return max(max(int(p.col or 0), int(p.acol or 0)) for p in self.particles) + 1
+
     def spawn_radiation(self, parent_tag, color_target_tag, k, coords) -> "Particle":
         """
         Spawn a radiated gluon at the given spacetime position with lab frame momentum k
@@ -819,18 +838,17 @@ class EventRecord(Generic[ParticleT]):
         if color_target.isq:
             if color_target.id > 0:  # Particle is a quark, it carries a color
                 emission_col = color_target.col
-                new_color = color_target.col + 1  # only one color available, so we can just increment
+                new_color = self.new_color_tag()
                 emission_acol = new_color
                 color_target.col = emission_acol
             else:  # Particle is an antiquark, it carries an anticolor
-                new_color = color_target.acol + 1  # only one color available, so we can just increment
+                new_color = self.new_color_tag()
                 emission_col = new_color
                 emission_acol = color_target.acol
                 color_target.acol = emission_col
         elif color_target.isg:
             a = utilities.rng.choice([0,1])
-            # Two colors available -- we increment the higher one to avoid possible singlet
-            new_color = np.amax([color_target.col, color_target.acol]) + 1
+            new_color = self.new_color_tag()
             if a == 0:
                 emission_col = color_target.col
                 emission_acol = new_color
@@ -873,6 +891,44 @@ class EventRecord(Generic[ParticleT]):
             self.particles[parent_tag].daughter2 = rad_tag
 
         return emission
+
+    def spawn_splitting(self, live_tag, flavour, momenta, coords) -> None:
+        """
+        Replace the live gluon `live_tag` by a quark and an antiquark (g -> q qbar) at the given position.
+        flavour: pid of the parton with momentum momenta[0]; the other one is its antiparticle.
+        """
+        gluon = self.particles[live_tag]
+        n = len(self.particles)
+        gluon.set_decayed(daughter1=n, daughter2=n + 1)
+        for i, (pid, k) in enumerate(zip((flavour, -flavour), momenta)):
+            self.append(Particle(
+                id=pid, px=k[0], py=k[1], pz=k[2], t=coords[0], x=coords[1], y=coords[2], z=coords[3],
+                scalein=float(np.linalg.norm(k)),
+                col=gluon.col if pid > 0 else 0,  # The quark takes the gluon's color, the antiquark its anticolor
+                acol=gluon.acol if pid < 0 else 0,
+                tag=n + i, status=23, mother1=live_tag, mother2=0, daughter1=0, daughter2=0,
+            ))
+
+    def spawn_emissions(self, live_tag, momenta, coords) -> list["Particle"]:
+        """
+        Add everything the evolved parton `live_tag` emitted to the record, in order: radiated gluons, and the quark pair
+        if it ended in g -> q qbar. Passes on the limits recorded in the parton's emission_info. Returns the new partons.
+        """
+        live = self.particles[live_tag]
+        first_new = len(self.particles)
+        info = live.emission_info or [None] * len(momenta)
+        for j, (k, x) in enumerate(zip(momenta, coords)):
+            flavour = info[j]["id"] if info[j] is not None else 21
+            if flavour == 21:
+                self.spawn_radiation(int(live.mother1), live_tag, k, x)
+            elif info[j]["first"]:  # The two quarks are consecutive entries, and always the last ones
+                self.spawn_splitting(live_tag, flavour, momenta[j:j + 2], x)
+        new = self.particles[first_new:]
+        for p, i in zip(new, info):
+            if i is not None:
+                p.q2_max, p.xi_max, p.ceiling_source = i["q2_max"], i["xi_max"], "shell"
+        live.emission_info = []
+        return new
 
     def proximity_color(
             self,

@@ -370,6 +370,9 @@ def should_evolve(particle):
     """Mirror of the skip conditions in treat_particle, runs in the main process."""
     if particle.status < 0:
         return False
+    if config.jet.tauf.VACUUM:
+        # Everything showers in vacuum at least, except radiation thermalized because of RAD_GENS
+        return (particle.isg or particle.isq) and not particle.thermalized
     if np.abs(particle.rap) > config.jet.RAP_MAX_EVOLVE:
         return False
     if not particle.isg and not particle.isq and not particle.isEWB:
@@ -385,7 +388,10 @@ def treat_particle(particle):
 
     # Perform the evolution
     pT0 = particle.pT
-    emission_momenta, emission_coords, evolution_complete = parton_evolution.evolve_particle(particle, _medium, _nn, rng=_rng)
+    if config.jet.tauf.VACUUM and np.abs(particle.rap) > config.jet.RAP_MAX_EVOLVE:
+        emission_momenta, emission_coords = parton_evolution.evolve_in_vacuum(particle, _medium.tau0, _rng)
+    else:
+        emission_momenta, emission_coords, evolution_complete = parton_evolution.evolve_particle(particle, _medium, _nn, rng=_rng)
     pTF = particle.pT
     logging.debug(f"pT0: {pT0}, delta pT: {pTF - pT0} GeV")
 
@@ -469,17 +475,28 @@ try:  # Try-except to handle issues during the parallel processing
         num_hard_particles = len(hard_event.particles)
         logging.info('Hard scattering done.')
 
+        if config.jet.hadronization.STRING and not config.jet.hadronization.COLOR_FLOW:
+            logging.debug('Color flow disabled, using proximity-based color reconnection.')
+            hard_event.proximity_color()
+
+        # pp reference. If the radiation shells make the late part of the vacuum shower (jet.tauf.VACUUM), the same partons
+        # go through the same shells without medium-induced radiation or elastic scattering, so that errors of the shower
+        # model largely cancel in medium / vacuum ratios.
+        vacuum_event = hard_event
+        if config.jet.tauf.VACUUM:
+            logging.info('Showering the pp reference in vacuum...')
+            vacuum_event = hard_event.copy()
+            vacuum_event.spawn_child_particles()
+            parton_evolution.evolve_event_in_vacuum(vacuum_event, plasma_object.tau0, utilities.rng)
+
         if config.jet.hadronization.STRING:
             logging.info('String hadronizing vacuum result...')
-            if not config.jet.hadronization.COLOR_FLOW:
-                logging.debug('Color flow disabled, using proximity-based color reconnection.')
-                hard_event.proximity_color()
-            vacuum_event_hadrons, pp_string_success = pythia.ape_to_pythia(hard_event)
+            vacuum_event_hadrons, pp_string_success = pythia.ape_to_pythia(vacuum_event)
             if not pp_string_success:
                 logging.error("pp event hadronization failure -- Aborting this event")
                 continue
         elif config.mode.WRITE_HEPMC:
-            vacuum_event_hadrons = pythia.ape_to_pythia(hard_event, hadronize=False)
+            vacuum_event_hadrons = pythia.ape_to_pythia(vacuum_event, hadronize=False)
         else:
             vacuum_event_hadrons = None
 
@@ -530,7 +547,15 @@ try:  # Try-except to handle issues during the parallel processing
                 # Spawn child particles, color rotating our live particle where necessary
                 og_tag = int(modified_particle.mother1)  # Modified particle's vacuum parent
                 color_target_tag = live_tag  # Modified particle itself gets the color modification
-                if round_no < max_rad_gens:
+                if config.jet.tauf.VACUUM:
+                    # RAD_GENS limits medium-induced radiation only: the vacuum shower ends at its infrared cutoff
+                    info = modified_particle.emission_info
+                    spawned = hard_event.spawn_emissions(live_tag, emission_momenta, emission_coords)
+                    if round_no >= max_rad_gens:
+                        for p_new, i_new in zip(spawned, info):
+                            if not i_new["vacuum"]:
+                                p_new.thermal_sample()
+                elif round_no < max_rad_gens:
                     # For these rounds, create new particles and evolve them in the next round
                     for j in range(0, len(emission_momenta)):
                         hard_event.spawn_radiation(og_tag, color_target_tag, emission_momenta[j], emission_coords[j])

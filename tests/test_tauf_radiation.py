@@ -1,0 +1,257 @@
+"""
+Tests for the formation-time ordered radiation model (RAD_MODEL "tauf_aniso_nn").
+
+These tests do not need the trained emulator or torch: they use a stub network with a known, analytic,
+anisotropic spectrum, and a uniform "brick" medium object. If the real `radiation_nn` cannot be imported, a minimal
+stub module (numpy kinematic_domain only) is installed before importing ape modules.
+
+Requires a user_config.yml in the project root, as for the other tests. Run from the project root with:
+    python -m unittest tests.test_tauf_radiation -v
+"""
+import os
+import sys
+import types
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _install_radiation_nn_stub():
+    """Minimal stand-in for flow-rad-nn's radiation_nn: numpy kinematic_domain, placeholder inference class."""
+    mod = types.ModuleType("radiation_nn")
+
+    def kinematic_domain(x, E, mu):
+        x = np.asarray(x, dtype=float)
+        E = np.asarray(E, dtype=float)
+        mu = np.asarray(mu, dtype=float)
+        x_min = np.sqrt(2.0) * mu / E
+        x_max = 1.0 - x_min
+        kperp_min_sq = mu ** 2
+        kperp_max_sq = np.maximum(kperp_min_sq, np.minimum(x ** 2, (1 - x) ** 2) * E ** 2 - mu ** 2)
+        kperp_min = mu * np.ones_like(kperp_max_sq)
+        valid = (E > mu) & (x > x_min) & (x < x_max) & (kperp_max_sq > kperp_min_sq)
+        if np.ndim(valid) == 0:
+            return float(x_min), float(x_max), float(kperp_min), float(kperp_max_sq), bool(valid)
+        return x_min, x_max, kperp_min, kperp_max_sq, valid
+
+    class RadiationEmulatorInference:  # never used directly in these tests
+        pass
+
+    mod.kinematic_domain = kinematic_domain
+    mod.RadiationEmulatorInference = RadiationEmulatorInference
+    sys.modules["radiation_nn"] = mod
+
+
+try:
+    import torch  # noqa: F401
+except Exception:
+    # plasma.py imports `from torch._C import NoneType`; give it a placeholder so these tests run without torch.
+    _torch = types.ModuleType("torch")
+    _torch_c = types.ModuleType("torch._C")
+    _torch_c.NoneType = type(None)
+    _torch._C = _torch_c
+    sys.modules["torch"], sys.modules["torch._C"] = _torch, _torch_c
+
+try:
+    sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "flow-rad-nn"))
+    import radiation_nn  # noqa: F401
+except Exception:
+    _install_radiation_nn_stub()
+
+import config  # noqa: E402
+import hard_particles  # noqa: E402
+import plasma_interaction as pi  # noqa: E402
+import parton_evolution  # noqa: E402
+
+from radiation_nn import kinematic_domain  # noqa: E402
+
+
+class StubNN:
+    """
+    Analytic stand-in for the emulator with the same call signature as compute_dNdxd2k_grid.
+    Positive, anisotropic: A0 * (1 + 0.8 * u_perp * cos(phi)), with A0 ~ (1 - cos(omega_k z)) / (x k^2).
+    """
+    def compute_dNdxd2k_grid(self, E, z0, u_perp, mu, x_values, k_perp_values, phi_values,
+                             mask=True, t234=True, delta_z=0.1):
+        k = np.asarray(k_perp_values)[:, None, None]
+        phi = np.asarray(phi_values)[None, :, None]
+        x = np.asarray(x_values)[None, None, :]
+        omega_k = k ** 2 / (2 * x * E)
+        A0 = (1.0 - np.cos(omega_k * (z0 + delta_z / 2))) / (x * k ** 2) * 1e-2
+        grid = A0 * (1.0 + 0.8 * u_perp * np.cos(phi)) * np.ones((k.shape[0], phi.shape[1], x.shape[2]))
+        if mask:
+            _, _, kmin, kmax2, valid = kinematic_domain(x, E, mu)
+            ok = valid & (k > kmin) & (k ** 2 < kmax2)
+            grid = np.where(ok, grid, 0.0)
+        return grid, None, None, None
+
+
+class BrickMedium:
+    """Uniform static brick of radius rmax (fm) with constant flow u (lab frame 3-vector)."""
+    def __init__(self, T=0.35, u=(0.0, 0.0, 0.0), rmax=5.0, tau0=0.37, tauf=20.0):
+        self.T, self.u, self.rmax, self.tau0, self.tauf = T, np.asarray(u, float), rmax, tau0, tauf
+
+    def _inside(self, point):
+        return np.hypot(point[1], point[2]) < self.rmax
+
+    def temp(self, point):
+        return np.array([self.T if self._inside(point) else 0.0])
+
+    def x_vel(self, point):
+        return np.array([self.u[0] if self._inside(point) else 0.0])
+
+    def y_vel(self, point):
+        return np.array([self.u[1] if self._inside(point) else 0.0])
+
+    def z_vel(self, point):
+        return np.array([self.u[2] if self._inside(point) else 0.0])
+
+
+def make_gluon(E=50.0, direction=(1.0, 0.0, 0.0), t=0.4):
+    d = np.asarray(direction, float)
+    d = d / np.linalg.norm(d)
+    p = E * d
+    return hard_particles.Particle(id=21, px=p[0], py=p[1], pz=p[2], t=t, x=0.0, y=0.0, z=0.0,
+                                   col=101, acol=102, tag=0, status=1)
+
+
+class TestShellAccumulator(unittest.TestCase):
+    def setUp(self):
+        self.rng = np.random.default_rng(12345)
+        self.nn = StubNN()
+
+    def test_rotation_into_birth_frame(self):
+        """Accumulated phi-profile must peak at the angle of u_perp in the fixed birth basis."""
+        u = np.array([0.0, 0.3, 0.4])  # perpendicular to a parton moving along +x
+        medium = BrickMedium(u=u)
+        particle = make_gluon(direction=(1, 0, 0))
+        acc = pi.ShellAccumulator(particle, rng=self.rng, n_phi=32)
+        for _ in range(5):
+            acc.accumulate(particle, medium, dt=0.1, nn=self.nn)
+            particle.prop(dt=0.1)
+        profile = acc.counts.sum(axis=(0, 2))
+        first_harmonic = np.sum(profile * np.exp(1j * acc.phi))
+        psi_expected = np.arctan2(np.dot(u, acc.e_y), np.dot(u, acc.e_x))
+        self.assertAlmostEqual(float(np.angle(first_harmonic)), float(psi_expected), places=6)
+
+    def test_release_cadence(self):
+        """Exactly the shells with RELEASE_PHASE * tau_f <= L are released and zeroed; the rest keep their counts."""
+        medium = BrickMedium()
+        particle = make_gluon()
+        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        for _ in range(10):
+            acc.accumulate(particle, medium, dt=0.1, nn=self.nn)
+            particle.prop(dt=0.1)
+        L = particle.t - acc.t_birth
+        due = L >= acc.window
+        before = acc.counts.copy()
+        acc.release_due(particle)
+        self.assertTrue(np.all(acc.counts[:, :, :][np.broadcast_to(due[:, None, :], acc.counts.shape)] == 0.0))
+        not_due = np.broadcast_to(~due[:, None, :], acc.counts.shape)
+        np.testing.assert_array_equal(acc.counts[not_due], before[not_due])
+        # Next release of released shells lies strictly in the future, on the window lattice
+        self.assertTrue(np.all(acc.next_release[due] > L))
+        ratio = acc.next_release[due] / acc.window[due]
+        np.testing.assert_allclose(ratio, np.round(ratio), atol=1e-9)
+
+    def _valid_cell(self, acc, E, mu):
+        """Index (ik, iw) of a cell well inside the kinematic domain."""
+        for iw in range(acc.n_omega):
+            for ik in range(acc.n_kperp):
+                w, k = acc.w_edges[iw], acc.k_edges[ik]
+                w2, k2 = acc.w_edges[iw + 1], acc.k_edges[ik + 1]
+                _, _, kmin, kmax2, ok = kinematic_domain(w / E, E, mu)
+                if ok and w2 < 0.3 * E and k > kmin and k2 ** 2 < 0.5 * kmax2 and k2 < 0.5 * w:
+                    return ik, iw
+        raise RuntimeError("No valid cell")
+
+    def test_poisson_mean(self):
+        """Mean number of emitted gluons equals the released expected number when kinematics never reject."""
+        particle = make_gluon(E=100.0)
+        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        acc.last_mu = 0.5
+        ik, iw = self._valid_cell(acc, 100.0, 0.5)
+        N = 0.7
+        trials = 20000
+        counts = []
+        for _ in range(trials):
+            acc.counts[:] = 0.0
+            acc.counts[ik, :, iw] = N / acc.n_phi
+            counts.append(len(acc.release_all(particle)))
+        mean = np.mean(counts)
+        self.assertLess(abs(mean - N), 4 * np.sqrt(N / trials))
+        self.assertEqual(acc.n_kin_lost, 0)
+
+    def test_negative_part_clipped_and_recorded(self):
+        particle = make_gluon(E=100.0)
+        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        acc.last_mu = 0.5
+        ik, iw = self._valid_cell(acc, 100.0, 0.5)
+        acc.counts[ik, :, iw] = 0.2 / acc.n_phi
+        acc.counts[ik, :, iw + 1] = -0.1 / acc.n_phi
+        mask = np.zeros((acc.n_kperp, acc.n_omega), bool)
+        mask[ik, iw] = mask[ik, iw + 1] = True
+        acc._release(mask, particle, at_exit=False)
+        self.assertAlmostEqual(acc.N_released, 0.2, places=12)
+        self.assertAlmostEqual(acc.neg_clipped, 0.1, places=12)
+        acc.counts[ik, :, iw + 1] = -0.05 / acc.n_phi
+        acc.release_all(particle)
+        self.assertAlmostEqual(acc.neg_exit, 0.05, places=12)
+
+    def test_energy_budget(self):
+        """Released gluons in one batch never take the parent below EMIN."""
+        E = 20.0
+        particle = make_gluon(E=E)
+        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        acc.last_mu = 0.4
+        acc.counts[:, :, acc.w > 0.2 * E] = 5.0  # absurdly many hard gluons
+        for _ in range(50):
+            emissions = acc.release_all(particle)
+            spent = sum(np.linalg.norm(k) for k in emissions)
+            self.assertLessEqual(spent, E - config.jet.thermalization.EMIN + 1e-9)
+            acc.counts[:, :, acc.w > 0.2 * E] = 5.0
+        self.assertGreater(acc.n_kin_lost, 0)
+
+    def test_current_frame_follows_parent(self):
+        """With FRAME='current', emissions are collinear-ish to the parent's direction at release."""
+        particle = make_gluon(E=100.0, direction=(1, 0, 0))
+        acc = pi.ShellAccumulator(particle, rng=self.rng, frame="current")
+        acc.last_mu = 0.5
+        ik, iw = self._valid_cell(acc, 100.0, 0.5)
+        new_dir = np.array([0.0, 1.0, 0.0])
+        particle.px, particle.py, particle.pz = 100.0 * new_dir
+        acc.counts[ik, :, iw] = 3.0 / acc.n_phi
+        emissions = acc.release_all(particle)
+        self.assertGreater(len(emissions), 0)
+        for k in emissions:
+            self.assertGreater(np.dot(k / np.linalg.norm(k), new_dir), 0.5)
+
+
+class TestEvolveWithShells(unittest.TestCase):
+    def setUp(self):
+        self._saved = (config.jet.RAD_MODEL, config.jet.COL_MODEL, config.jet.tauf.VACUUM)
+        config.jet.tauf.VACUUM = False
+        config.jet.RAD_MODEL = "tauf_aniso_nn"
+        config.jet.COL_MODEL = "None"
+
+    def tearDown(self):
+        config.jet.RAD_MODEL, config.jet.COL_MODEL, config.jet.tauf.VACUUM = self._saved
+
+    def test_momentum_conservation_and_exit_flush(self):
+        """Without collisional transfer, p_initial = p_final + sum(k) exactly; exit flush and diagnostics run."""
+        rng = np.random.default_rng(7)
+        medium = BrickMedium(T=0.4, u=(0.0, 0.4, 0.0), rmax=3.0)
+        particle = make_gluon(E=60.0, direction=(1, 0, 0), t=config.jet.TAU_PROD)
+        p0 = particle.p3.copy()
+        momenta, coords, complete = parton_evolution.evolve_particle(particle, medium, nn=StubNN(), rng=rng)
+        self.assertEqual(len(momenta), len(coords))
+        total_k = np.sum(momenta, axis=0) if momenta else np.zeros(3)
+        np.testing.assert_allclose(particle.p3 + total_k, p0, atol=1e-9)
+        self.assertGreater(particle.rad_N_released + particle.rad_N_exit, 0.0)
+        self.assertGreater(particle.rad_N_exit, 0.0)  # long-tau_f shells were still open at r = 3 fm
+
+
+if __name__ == "__main__":
+    unittest.main()

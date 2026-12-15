@@ -31,11 +31,53 @@ def _apply_released(particle, released, emission_momenta_total, emission_coords_
     for k in released:
         emission_momenta_total.append(k)
         emission_coords_total.append(particle.coords_cart)
+
+
+def _record_vacuum_released(particle, released, emission_momenta_total, emission_coords_total):
+    """Same for shells that hold vacuum radiation, which have already applied the recoils themselves."""
+    for e in released:
+        emission_momenta_total.append(e["k"])
+        emission_coords_total.append(e["x"])
+        particle.emission_info.append({key: e[key] for key in ("id", "first", "vacuum", "q2_max", "xi_max")})
+
+
+def evolve_in_vacuum(particle: hard_particles.Particle, tau0, rng):
+    """
+    Vacuum radiation of one parton, without any medium: fill its shells and release all of them in order of formation
+    time. This is the same fill and release as in evolve_particle, with N_1 = 0 and no elastic scattering.
+
+    tau0 [fm]: emissions that form before this proper time belong to Pythia. Returns (momenta, coords) like
+    evolve_particle, with the properties of the emitted partons in particle.emission_info.
+    """
+    momenta, coords = [], []
+    particle.emission_info = []
+    if particle.isq or particle.isg:
+        shells = pi.ShellAccumulator(particle, rng=rng, vacuum=True, tau0=tau0)
+        _record_vacuum_released(particle, shells.release_all(particle), momenta, coords)
+        shells.finalize(particle, discarded=shells.split)
+    return momenta, coords
+
+
+def evolve_event_in_vacuum(event: hard_particles.EventRecord, tau0, rng):
+    """
+    pp reference for jet.tauf.VACUUM: shower every live parton of the event, and everything they emit, in vacuum.
+    Call after event.spawn_child_particles(). Modifies the event in place.
+    """
+    i = 0
+    while i < len(event.particles):
+        particle = event.particles[i]
+        if particle.status > 0:
+            momenta, coords = evolve_in_vacuum(particle, tau0, rng)
+            event.spawn_emissions(i, momenta, coords)
+        i += 1
+
+
 def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.plasma, nn=None,
                     rng=np.random.default_rng()):
     # Create list of emitted particles to be tracked later
     emission_momenta_total = []
     emission_coords_total = []
+    particle.emission_info = []
 
     #########################
     # Perform the evolution #
@@ -60,6 +102,9 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
 
         # Check if evolution to be done
         if particle.tau >= plasma_object.tauf:
+            if config.jet.tauf.VACUUM:  # Born after the medium: it still showers in vacuum
+                emission_momenta_total, emission_coords_total = evolve_in_vacuum(particle, plasma_object.tau0, rng)
+                return emission_momenta_total, emission_coords_total, True
             logging.warning("Particle already evolved to or beyond event tau_f. No evolution to perform.")
             return emission_momenta_total, emission_coords_total, False
 
@@ -72,7 +117,9 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
             # Formation-time ordered radiation keeps a per-parton shell accumulator for the whole evolution
             shells = None
             if config.jet.RAD_MODEL == "tauf_aniso_nn":
-                shells = pi.ShellAccumulator(particle, rng=rng)
+                shells = pi.ShellAccumulator(particle, rng=rng, vacuum=config.jet.tauf.VACUUM, tau0=plasma_object.tau0)
+            # With vacuum radiation in the shells, the shells apply the recoils and the parton may end in g -> q qbar
+            record = _record_vacuum_released if shells is not None and shells.vacuum else _apply_released
 
             while particle.tau < plasma_object.tauf:
                 ############################
@@ -237,15 +284,16 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
 
                 # Formation-time ordered release of every shell whose window closed during this step
                 if shells is not None:
-                    _apply_released(particle, shells.release_due(particle),
-                                    emission_momenta_total, emission_coords_total)
+                    record(particle, shells.release_due(particle), emission_momenta_total, emission_coords_total)
+                    if shells.split:
+                        shells.finalize(particle, discarded=True)
+                        return emission_momenta_total, emission_coords_total, True
 
             # Flush the shells at medium exit, then record diagnostics on the particle
             if shells is not None:
                 if config.jet.tauf.EXIT_RELEASE:
-                    _apply_released(particle, shells.release_all(particle),
-                                    emission_momenta_total, emission_coords_total)
-                shells.finalize(particle)
+                    record(particle, shells.release_all(particle), emission_momenta_total, emission_coords_total)
+                shells.finalize(particle, discarded=shells.split)
 
             # Freestream any remaining evolution time
             if particle.tau < plasma_object.tauf:

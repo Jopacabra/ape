@@ -337,7 +337,8 @@ def cell_acceptance(s, grid, E, mu, rng, n=4000):
 def run_events(s, emulator, args, E, pid, medium, rng):
     """Evolve the parent n_events times; return emitted (omega, k_perp) in the birth frame (+x)."""
     cfg = s.config.jet
-    saved = (cfg.RAD_MODEL, cfg.COL_MODEL)
+    saved = (cfg.RAD_MODEL, cfg.COL_MODEL, cfg.tauf.VACUUM)
+    cfg.tauf.VACUUM = False  # The target is the medium-induced spectrum alone
     cfg.RAD_MODEL, cfg.COL_MODEL = "tauf_aniso_nn", "None"
     orig_apply = s.parton_evolution._apply_released
     if not args.recoil:
@@ -361,7 +362,7 @@ def run_events(s, emulator, args, E, pid, medium, rng):
             if ev == 0:
                 print(f"    first event took {time.time() - t0:.2f}s")
     finally:
-        cfg.RAD_MODEL, cfg.COL_MODEL = saved
+        cfg.RAD_MODEL, cfg.COL_MODEL, cfg.tauf.VACUUM = saved
         s.parton_evolution._apply_released = orig_apply
     return np.array(omegas), np.array(kperps), np.array(n_per_event)
 

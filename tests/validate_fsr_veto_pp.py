@@ -1,16 +1,19 @@
 r"""
-pp validation of the formation-time veto on Pythia's final-state radiation (docs/HANDOFF_tauf_hybrid.md, section 4).
+pp validation of the formation-time veto on Pythia's final-state radiation, and of the vacuum (N_0) shells that refill it
+(docs/tauf_vacuum_shower.md).
 
-Vetoed Pythia alone is NOT expected to reproduce unvetoed Pythia. The gap measured here is what the vacuum (N_0) shells
-of step 2 must refill. Once they exist, add them as further entries of ARMS (including a c1 scan) and read the closure
-from the same ratios. The 5% lines are a reference, not a pass/fail criterion.
+Vetoed Pythia alone ("veto_*") is NOT expected to reproduce unvetoed Pythia. With the shells ("shells_*") the late part of
+the shower comes from ape's production code (parton_evolution.evolve_event_in_vacuum), without a medium. Differences from
+Pythia's own shower are expected there too. The 5% lines are a reference, not a pass/fail criterion.
 
 Arms share their hard processes: the generator is reseeded for every event, so ratios to the unvetoed arm are
 correlated and the block bootstrap resamples the same blocks in both.
 
 Reported per jet p_T bin, at hadron level and for jets built from the final partons:
   D(z), D(xi) of the (charged, at hadron level) constituents, jet mass, m / p_T, constituent multiplicity,
-  and p_T(jet) / p_T(matched hard parton).
+  and p_T(jet) / p_T(matched hard parton). For parton-level jets also the soft-drop z_g and R_g (z_cut = 0.1, beta = 0)
+  and the primary Lund plane (ln 1/Delta, ln k_t) of the Cambridge/Aachen declustering.
+Shell arms are parton level only: the shells are filled after Pythia's parton level, outside its hadronization.
 Also: the "Sudakov check". The shower below a vetoed emission should continue unchanged, so the first hard-system
 emission inside the allowed region must have the same (ln 1/x, ln k_perp) distribution with and without the veto,
 up to recoil from emissions that are vetoed in one arm only.
@@ -41,7 +44,16 @@ ARMS = {
     "veto_1.0": dict(fsr_mode="veto", tau0=1.0),
     "veto_all": dict(fsr_mode="veto", tau0=0.0),
     "veto_0.37_keep_gqq": dict(fsr_mode="veto", tau0=0.37, keep_gqq=True),  # sizes the g -> q qbar part of the refill
-    # Step 2: "shells_0.37" etc. go here (vetoed shower + vacuum shells, scanned in c1).
+    # Vetoed shower + vacuum shells. "shells": overrides of jet.tauf settings.
+    "shells_0.37": dict(fsr_mode="veto", tau0=0.37, shells={}),
+    "shells_0.37_ao": dict(fsr_mode="veto", tau0=0.37, shells=dict(N0_ANGULAR_ORDERING=True)),
+    "shells_0.37_kappa0.5": dict(fsr_mode="veto", tau0=0.37, shells=dict(N0_KAPPA=0.5)),
+    "shells_0.37_kappa2": dict(fsr_mode="veto", tau0=0.37, shells=dict(N0_KAPPA=2.0)),
+    "shells_0.1": dict(fsr_mode="veto", tau0=0.1, shells={}),
+    "shells_0.3": dict(fsr_mode="veto", tau0=0.3, shells={}),
+    "shells_0.6": dict(fsr_mode="veto", tau0=0.6, shells={}),
+    "shells_0.1_ao": dict(fsr_mode="veto", tau0=0.1, shells=dict(N0_ANGULAR_ORDERING=True)),
+    "shells_0.6_ao": dict(fsr_mode="veto", tau0=0.6, shells=dict(N0_ANGULAR_ORDERING=True)),
 }
 
 PT_BINS = np.array([40.0, 60.0, 100.0, 160.0])
@@ -57,8 +69,13 @@ BINS = {
     "m_pt": np.linspace(0.0, 0.3, 16),
     "n": np.arange(-0.5, 61.0, 3.0),
     "pt_ratio": np.linspace(0.4, 1.4, 21),
+    "zg": np.linspace(0.1, 0.5, 9),
+    "rg": np.linspace(0.0, 0.4, 9),
 }
 MEANS = ("m", "m_pt", "n", "pt_ratio")
+PARTON_ONLY = ("zg", "rg")
+Z_CUT = 0.1
+JET_LUND_BINS = (np.linspace(0.9, 5.4, 10), np.linspace(-3.0, 4.2, 10))  # ln(1/Delta), ln(k_t / GeV)
 LUND_BINS = (np.linspace(0.0, 7.0, 8), np.linspace(-1.0, 4.0, 11))  # ln(1/x), ln(k_perp / GeV)
 
 
@@ -73,17 +90,38 @@ def find_jets(fj, jet_def, particles):
             if j.pt() > PT_BINS[0] and abs(j.eta()) < ETA_JET]
 
 
-def snapshot_hooks(**kw):
+def lund_and_soft_drop(fj, jet):
+    """Primary Lund plane [(ln 1/Delta, ln k_t), ...] and (z_g, R_g) or None, from the C/A declustering of a jet."""
+    ca = fj.JetDefinition(fj.cambridge_algorithm, fj.JetDefinition.max_allowable_R, fj.E_scheme)
+    cs = fj.ClusterSequence(list(jet.constituents()), ca)
+    j, plane, groomed = cs.inclusive_jets()[0], [], None
+    a, b = fj.PseudoJet(), fj.PseudoJet()
+    while cs.has_parents(j, a, b):
+        if a.pt() < b.pt():
+            a, b = b, a
+        delta = a.delta_R(b)
+        plane.append((-np.log(max(delta, 1e-9)), np.log(max(b.pt() * delta, 1e-9))))
+        z = b.pt() / (a.pt() + b.pt())
+        if groomed is None and z > Z_CUT:
+            groomed = (z, delta)
+        j = fj.PseudoJet(a)
+        a, b = fj.PseudoJet(), fj.PseudoJet()
+    return plane, groomed
+
+
+def snapshot_hooks(shells=False, **kw):
     """
     ApeUserHooks that also keeps the final partons of each event, just before hadronization.
 
     Hadronization must run inside next(): a separate forceHadronLevel() loses the junctions made by colour reconnection
     and fails for ~6% of events with MPI on, with or without any veto.
     """
+    import hard_particles
     import pythia
 
     class SnapshotHooks(pythia.ApeUserHooks):
         partons = ()
+        ape_event = None
 
         def canVetoPartonLevel(self):
             return True
@@ -91,6 +129,10 @@ def snapshot_hooks(**kw):
         def doVetoPartonLevel(self, event):
             self.partons = [(p.px(), p.py(), p.pz(), p.e(), True) for p in event
                             if p.isFinal() and abs(p.eta()) < ETA_PART]
+            if shells:  # None if there are particles that ape does not know (leptons), as in pythia.scattering
+                known = all(p.id() in hard_particles._PARTICLE_SPECIES for p in event)
+                self.ape_event = hard_particles.EventRecord(
+                    particles=pythia.ape_partons(event, self, self.origin)) if known else None
             return False
 
     return SnapshotHooks(**kw)
@@ -101,19 +143,30 @@ def worker(task):
     import logging
     logging.disable(logging.WARNING)
     import fastjet as fj
+    import config
+    import parton_evolution
     import pythia
 
     jet_def = fj.JetDefinition(fj.antikt_algorithm, R, fj.E_scheme)
-    hooks = snapshot_hooks(y_max=1.5, boost_max=1.5, c1=c1, log=True, **ARMS[arm])
+    settings = dict(ARMS[arm])
+    shells = settings.pop("shells", None)
+    if shells is not None:
+        config.jet.pythia.FSR_TAUF_C1 = c1  # The seam must use the same c1 on both sides
+        for k, v in shells.items():
+            setattr(config.jet.tauf, k, v)
+    rng = np.random.default_rng([1, blocks[0]])
+    hooks = snapshot_hooks(y_max=1.5, boost_max=1.5, c1=c1, log=True, shells=shells is not None, **settings)
     py = pythia.make_hard_pythia(hooks, pThatmin=pthat[0], pThatmax=pthat[1], do_shower=True, type="dijet", seed=1)
     py.readString(f"PartonLevel:MPI = {mpi}")
-    py.readString("HadronLevel:all = on")
+    py.readString(f"HadronLevel:all = {'on' if shells is None else 'off'}")
     py.init()
 
     n_pt = len(PT_BINS) - 1
     out = {"blocks": np.array(blocks), "njet": np.zeros((len(blocks), 2, n_pt)),
            "lund": np.zeros((len(blocks), len(LUND_BINS[0]) - 1, len(LUND_BINS[1]) - 1)),
-           "counts": np.zeros((len(blocks), 6)), "wsum": np.zeros(len(blocks)), "failed": np.zeros(len(blocks))}
+           "counts": np.zeros((len(blocks), 6)), "wsum": np.zeros(len(blocks)), "failed": np.zeros(len(blocks)),
+           "jet_lund": np.zeros((len(blocks), n_pt, len(JET_LUND_BINS[0]) - 1, len(JET_LUND_BINS[1]) - 1)),
+           "shell_stats": np.zeros((len(blocks), 5))}
     for k, e in BINS.items():
         out["h_" + k] = np.zeros((len(blocks), 2, n_pt, len(e) - 1))
     for k in MEANS:
@@ -124,10 +177,22 @@ def worker(task):
         for i in range(n_per_block):
             # Same seed in every arm: identical hard process, independent of what the shower consumed before
             py.rndm.init(1 + block * n_per_block + i)
-            if not py.next():
+            if not py.next() or (shells is not None and hooks.ape_event is None):
                 out["failed"][ib] += 1
                 continue
             w = py.infoPython().weight()
+            if shells is not None:
+                event = hooks.ape_event
+                event.spawn_child_particles()
+                parton_evolution.evolve_event_in_vacuum(event, settings["tau0"], rng)
+                final = [p for p in event if p.status > 0]
+                hooks.partons = [(p.px, p.py, p.pz, p.E0, True) for p in final
+                                 if abs(np.arcsinh(p.pz / max(p.pT, 1e-9))) < ETA_PART]
+                out["shell_stats"][ib] += w * np.array([
+                    sum(p.ceiling_source == "shell" and p.isg for p in event),
+                    sum(p.ceiling_source == "shell" and p.isq for p in event) / 2,
+                    sum(p.rad_n0_filled for p in event), sum(p.rad_ceil_cont_active for p in event),
+                    sum(p.rad_n_kin_lost for p in event)])
             out["wsum"][ib] += w
             for ik, key in enumerate(("early_gluon", "early_qqbar", "early_photon",
                                       "late_gluon", "late_qqbar", "late_photon")):
@@ -155,6 +220,12 @@ def worker(task):
                     z = z[z > 0.0]
                     m = max(jet.m(), 0.0)
                     values = {"z": z, "xi": np.log(1.0 / z), "m": [m], "m_pt": [m / pt], "n": [len(idx)]}
+                    if il == 1:
+                        plane, groomed = lund_and_soft_drop(fj, jet)
+                        if plane:
+                            out["jet_lund"][ib, ipt] += w * np.histogram2d(*np.array(plane).T, JET_LUND_BINS)[0]
+                        if groomed is not None:
+                            values["zg"], values["rg"] = [groomed[0]], [groomed[1]]
                     match = [hp for hp in hard
                              if np.hypot(hp[1] - jet.eta(), (hp[2] - jet.phi() + np.pi) % (2 * np.pi) - np.pi) < 0.3]
                     if match:
@@ -204,6 +275,9 @@ def estimates(d, B):
         out["s_" + k] = ratio(tot("s_" + k), tot("s_npt") if k == "pt_ratio" else nj)
     out["lund"] = ratio(tot("lund"), tot("wsum")[:, None, None])
     out["counts"] = ratio(tot("counts"), tot("wsum")[:, None])
+    if "jet_lund" in d:
+        out["jet_lund"] = ratio(tot("jet_lund"), nj[:, 1, :, None, None])
+        out["shell_stats"] = ratio(tot("shell_stats"), tot("wsum")[:, None])
     return out
 
 
@@ -213,6 +287,8 @@ def report(args):
     rng = np.random.default_rng(1)
     B = np.vstack([np.ones(N_BLOCKS), rng.multinomial(N_BLOCKS, np.full(N_BLOCKS, 1.0 / N_BLOCKS), size=500)])
     files = sorted(f for f in os.listdir(args.out) if f.endswith(f"_mpi_{args.mpi}.npz"))
+    if args.arms:
+        files = [f for f in files if f.split("_c1_")[0] in ["none"] + args.arms.split(",")]
     data = {f[:-len(f"_mpi_{args.mpi}.npz")]: dict(np.load(os.path.join(args.out, f))) for f in files}
     base_key = next(k for k in data if k.startswith("none_"))
     for k, d in data.items():
@@ -235,6 +311,8 @@ def report(args):
             print(f"  p_T {PT_BINS[ipt]:.0f}-{PT_BINS[ipt + 1]:.0f} GeV; unvetoed: " + ", ".join(
                 f"<{m}> = {base['s_' + m][0, il, ipt]:.3f}" for m in MEANS))
             for k in order[1:]:
+                if level == "hadron" and k.startswith("shells"):
+                    continue
                 cells = []
                 for name in ("njet",) + tuple("s_" + m for m in MEANS):
                     r = est[k][name][:, il, ipt] / base[name][:, il, ipt]
@@ -243,7 +321,30 @@ def report(args):
                 r = est[k]["h_z"][:, il, ipt] / base["h_z"][:, il, ipt]
                 print(f"    {'':26s} D(z): " + " ".join(f"{a:.2f}" for a in r[0]) +
                       f"   (max err {np.nanmax(np.nanstd(r[1:], axis=0)[:-1]):.2f}, last bin excluded)")
+                if level == "parton" and "jet_lund" in est[k] and "jet_lund" in base:
+                    for q, name in (("zg", "z_g"), ("rg", "R_g")):
+                        r = est[k]["h_" + q][:, il, ipt] / base["h_" + q][:, il, ipt]
+                        print(f"    {'':26s} {name}:  " + " ".join(f"{a:.2f}" for a in r[0]) +
+                              f"   (max err {np.nanmax(np.nanstd(r[1:], axis=0)):.2f})")
     print("  z bins: " + " ".join(f"{a:.3f}" for a in BINS["z"]))
+
+    ipt = 1
+    shown = [k for k in order[1:] if k.startswith("shells") and "jet_lund" in est[k] and "jet_lund" in base]
+    if shown:
+        print("\nShells, per event (weighted): gluons / q qbar pairs released, N_0 filled, emissions lost to the parton's own "
+              "ceiling / to recoil")
+        for k in shown:
+            print(f"  {k:28s} " + " ".join(f"{a:7.2f}" for a in est[k]["shell_stats"][0]))
+        print(f"\nPrimary Lund plane, parton-level jets {PT_BINS[ipt]:.0f}-{PT_BINS[ipt + 1]:.0f} GeV: ratio to unvetoed "
+              "(rows: ln k_t from high to low; columns: ln 1/Delta, wide to narrow; '.' = error above 0.2)")
+        print("  ln 1/Delta edges: " + " ".join(f"{a:.1f}" for a in JET_LUND_BINS[0]))
+        for k in shown:
+            r = est[k]["jet_lund"][:, ipt] / base["jet_lund"][:, ipt]
+            err = np.nanstd(r[1:], axis=0)
+            print(f"  {k}")
+            for iy in range(r.shape[2] - 1, -1, -1):
+                print(f"    ln k_t {JET_LUND_BINS[1][iy]:5.1f}..{JET_LUND_BINS[1][iy + 1]:4.1f}  " + " ".join(
+                    f"{r[0, ix, iy]:5.2f}" if err[ix, iy] < 0.2 else "    ." for ix in range(r.shape[1])))
 
     # Sudakov check at the reference tau0
     key = next((k for k in data if k.startswith(f"veto_{TAU0_REF}_c1")), None)
@@ -275,12 +376,15 @@ def plot(args, est, base, order):
     names = {"z": "$z$", "xi": r"$\xi$", "m": "jet mass [GeV]", "m_pt": "$m/p_T$", "n": "constituents",
              "pt_ratio": "$p_T^{jet}/p_T^{parton}$"}
     colors = ["#222222", "#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"]
+    order = order[:len(colors)]
     fig, axes = plt.subplots(4, 6, figsize=(21, 11), gridspec_kw=dict(height_ratios=[2, 1.3, 2, 1.3]))
     for il, level in enumerate(LEVELS):
         for j, (k, label) in enumerate(names.items()):
             top, bot = axes[2 * il, j], axes[2 * il + 1, j]
             e = BINS[k]
             for color, arm in zip(colors, order):
+                if level == "hadron" and arm.startswith("shells"):
+                    continue
                 h = est[arm]["h_" + k][:, il, ipt]
                 r = ratio(h, base["h_" + k][:, il, ipt])
                 top.stairs(h[0], e, color=color, label=arm, lw=1.4)

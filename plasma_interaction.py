@@ -11,6 +11,8 @@ from pathlib import Path
 
 from plasma import rho, gradrho
 from utilities import zeta, perp_vec, rng
+import formation
+import vacuum_shower
 
 # Get the path of this file and import the radiation NN path
 script_dir = str(Path(__file__).resolve().parent)
@@ -1175,6 +1177,11 @@ released and its negative part is recorded. That negative residual is the cohere
 (the probability readjustment), which cannot be sampled. It is stored on the particle as `rad_neg_exit` for later
 use, for example to reweight the vacuum shower.
 
+Vacuum radiation (jet.tauf.VACUUM, docs/tauf_vacuum_shower.md): each shell is also filled once, at birth, with the
+leading-order vacuum spectrum N_0, inside the parton's inherited limits. A shell that holds N_0 closes its first window at
+N0_RELEASE_PHASE * tau_f (with the exact tau_f = 2 omega (1 - x) / k_perp^2), and N_0 + N_1 are released together, so
+negative N_1 suppresses real vacuum radiation instead of being clipped. Its later windows stay on the grid above.
+
 Negative probability in any in-medium window is clipped and stored as `rad_neg_clipped`. It should stay small
 compared with `rad_N_released`.
 """
@@ -1211,7 +1218,7 @@ class ShellAccumulator:
     """
 
     def __init__(self, particle, rng=None, n_kperp=None, n_phi=None, n_omega=None,
-                 release_phase=None, mu_floor=None, frame=None):
+                 release_phase=None, mu_floor=None, frame=None, vacuum=False, tau0=None):
         s = config.jet.tauf
         self.n_kperp = int(n_kperp if n_kperp is not None else s.N_KPERP)
         self.n_phi = int(n_phi if n_phi is not None else s.N_PHI)
@@ -1275,6 +1282,146 @@ class ShellAccumulator:
         self.neg_exit = 0.0     # |negative part| left at exit: coherent suppression of vacuum radiation
         self.n_kin_lost = 0     # sampled gluons rejected by kinematics / energy budget at release
         self.turn_angle = 0.0   # max angle between current parent direction and birth axis (rad)
+
+        self.split = False      # True once the parton has ended in g -> q qbar (vacuum radiation only)
+        self.vacuum = bool(vacuum)
+        if self.vacuum:
+            self._fill_vacuum(particle, tau0)
+
+    ####################
+    # Vacuum radiation #
+    ####################
+    def _fill_vacuum(self, particle, tau0):
+        """
+        Put the expected number of vacuum branchings N_0 into every (k_perp, omega) shell, once, at birth.
+        tau0 [fm]: emissions that form before this proper time were already made by Pythia.
+        """
+        s = config.jet.tauf
+        self.kt_min = float(s.N0_KT_MIN)
+        if self.kt_min < vacuum_shower.KT_FLOOR:
+            raise ValueError(f"N0_KT_MIN must be at least {vacuum_shower.KT_FLOOR} GeV.")
+        self.kappa = float(s.N0_KAPPA)
+        self.tau0 = float(tau0) if tau0 is not None else 0.0
+        self.c1 = config.jet.pythia.FSR_TAUF_C1
+        self.birth = (particle.t_0, particle.x_0, particle.y_0, particle.z_0)
+        self.is_gluon = bool(particle.isg)
+        self.pid = int(particle.id)
+        self.angular_ordering = bool(s.N0_ANGULAR_ORDERING)
+
+        # Limits at birth. The virtuality ceiling may be lowered later by the parton's own releases (particle.q2_max).
+        self.kt_max, self.q2_birth = float(particle.kt_max), float(particle.q2_max)
+        self.theta_max = float(np.arccos(np.clip(1.0 - particle.xi_max, -1.0, 1.0)))
+
+        # Channels: gluon emission, and g -> q qbar for each flavour
+        self.channels = [("g", 21)] + ([("qq", f) for f in vacuum_shower.FLAVOURS] if self.is_gluon else [])
+        E, q2, ao = self.E_birth, self.q2_birth, self.angular_ordering
+        self.n0 = self._fill(E, q2, ao)  # (channel, k_perp, omega)
+
+        # What the limits removed
+        no_ao = self._fill(E, q2, False) if ao else self.n0
+        free = self._fill(E, None, False) if np.isfinite(q2) or np.isfinite(self.kt_max) else no_ao
+        self.n0_filled = float(self.n0.sum())
+        self.n0_removed_ao = float(no_ao.sum()) - self.n0_filled
+        self.n0_removed_ceiling = float(free.sum() - no_ao.sum())
+        self.emptied = (free.sum(axis=0) > 0.0) & (self.n0.sum(axis=0) == 0.0)
+
+        # First window. Shells without N_0 have nothing to interfere with and stay on the release_phase grid.
+        one_minus_x = np.clip(1.0 - self.w / E, 1e-3, None)
+        self.first_window = float(s.N0_RELEASE_PHASE) * self.tauf * one_minus_x[None, :]
+        self.next_release = np.where(self.n0.sum(axis=0) > 0.0, self.first_window, self.next_release)
+
+        self.neg_ceiling = 0.0      # |negative N_1| clipped in shells that the limits emptied of N_0
+        self.n_ceil_cont = 0        # emissions cut off by the ceiling from this parton's own releases
+
+    def _fill(self, E, q2_max, angular_ordering):
+        """vacuum_counts for every channel. d and u quarks have the same mass, so they share one evaluation."""
+        done = {}
+        for channel, flavour in self.channels:
+            key = (channel, vacuum_shower.MASSES[flavour])
+            if key not in done:
+                done[key] = self.vacuum_counts(E, channel, flavour, q2_max, angular_ordering)
+        return np.array([done[c, vacuum_shower.MASSES[f]] for c, f in self.channels])
+
+    def vacuum_kt2_max(self, omega, E, channel, flavour, q2_max, angular_ordering):
+        """
+        Upper limit on k_perp^2 for vacuum radiation at gluon (or quark) energy omega off a parton with energy E: the
+        smallest of the kinematic edge, the Pythia scale and virtuality ceiling, angular ordering, and the seam.
+        q2_max=None drops the Pythia scale and the ceiling. Negative or zero where nothing is allowed.
+        """
+        x = omega / E
+        _, _, _, k2, ok = kinematic_domain(x, E, self.kt_min)
+        k2 = np.where(ok, k2, 0.0)
+        if q2_max is not None:
+            k2 = np.minimum(np.minimum(k2, self.kt_max ** 2), x * (1.0 - x) * q2_max)
+        if angular_ordering:
+            k2 = np.minimum(k2, (x * (1.0 - x) * E * self.theta_max) ** 2)
+        mass = vacuum_shower.MASSES
+        m_b, m_c = (0.0, mass.get(abs(self.pid), 0.0)) if channel == "g" else (mass[flavour], mass[flavour])
+        return np.minimum(k2, formation.seam_kt2_max(omega, E, self.e_z[2], self.birth, self.tau0, self.c1, m_b, m_c))
+
+    def vacuum_kt2_min(self, omega, E, channel, flavour):
+        """Infrared cutoff, plus the quark pair's mass threshold k_perp^2 / (x (1 - x)) > 4 m^2, as in Pythia."""
+        k2 = np.full(np.shape(omega), self.kt_min ** 2)
+        if channel == "qq":
+            x = omega / E
+            k2 = np.maximum(k2, 4.0 * vacuum_shower.MASSES[flavour] ** 2 * x * (1.0 - x))
+        return k2
+
+    def vacuum_omega_range(self, E, channel):
+        """Allowed range of omega: the GLV kinematic window, up to E/2 for g -> g g."""
+        w_min = np.sqrt(2.0) * self.kt_min
+        return w_min, (0.5 * E if channel == "g" and self.is_gluon else E - w_min)
+
+    def vacuum_counts(self, E, channel, flavour, q2_max, angular_ordering, n_nodes=8):
+        """
+        Expected number of vacuum branchings in every (k_perp, omega) shell. The k_perp integral, including its limits, is
+        exact (integrated running coupling); the omega integral uses n_nodes points over the allowed part of each shell.
+        """
+        out = np.zeros((self.n_kperp, self.n_omega))
+        w_min, w_max = self.vacuum_omega_range(E, channel)
+        lo, hi = np.maximum(self.w_edges[:-1], w_min), np.minimum(self.w_edges[1:], w_max)
+        cols = np.nonzero(hi > lo)[0]
+        if cols.size == 0:
+            return out
+        dl = np.log(hi[cols] / lo[cols]) / n_nodes
+        omega = np.exp(np.log(lo[cols])[:, None] + dl[:, None] * (np.arange(n_nodes) + 0.5))  # (col, node)
+        k2_hi = np.minimum(self.k_edges[1:, None, None] ** 2,
+                           self.vacuum_kt2_max(omega, E, channel, flavour, q2_max, angular_ordering))
+        k2_lo = np.maximum(self.k_edges[:-1, None, None] ** 2, self.vacuum_kt2_min(omega, E, channel, flavour))
+        integral = np.where(k2_hi > k2_lo, vacuum_shower.alpha_s_integral(np.maximum(k2_hi, k2_lo))
+                            - vacuum_shower.alpha_s_integral(k2_lo), 0.0)
+        kernel = vacuum_shower.x_kernel(omega / E, self.is_gluon, channel)
+        out[:, cols] = (kernel * integral).sum(axis=2) * dl / (2.0 * np.pi)
+        return out
+
+    def vacuum_allowed(self, omega, kperp, E, channel, flavour, q2_max):
+        """Whether a vacuum branching (omega, k_perp) lies inside the region allowed for energy E and ceiling q2_max."""
+        w_min, w_max = self.vacuum_omega_range(E, channel)
+        if not w_min < omega < w_max:
+            return False
+        return bool(self.vacuum_kt2_min(omega, E, channel, flavour) < kperp ** 2
+                    < self.vacuum_kt2_max(omega, E, channel, flavour, q2_max, self.angular_ordering))
+
+    def sample_vacuum(self, ik, iw, channel, flavour):
+        """Draw (omega, k_perp) from the vacuum spectrum that was filled into shell (ik, iw) at birth."""
+        E, q2_max = self.E_birth, self.q2_birth
+        w_min, w_max = self.vacuum_omega_range(E, channel)
+        w_lo, w_hi = max(self.w_edges[iw], w_min), min(self.w_edges[iw + 1], w_max)
+        k_lo, k_hi = max(self.k_edges[ik], self.kt_min), min(self.k_edges[ik + 1], 0.5 * E, 0.5 * np.sqrt(q2_max))
+        if w_hi <= w_lo or k_hi <= k_lo:
+            return None
+        bound = vacuum_shower.x_kernel_bound(self.is_gluon, channel) * vacuum_shower.alpha_s(k_lo ** 2)
+        for n in (32, 512, 4096, 65536):  # Nearly all shells succeed in the first batch
+            omega = np.exp(self.rng.uniform(np.log(w_lo), np.log(w_hi), n))
+            k2 = np.exp(2.0 * self.rng.uniform(np.log(k_lo), np.log(k_hi), n))
+            density = vacuum_shower.x_kernel(omega / E, self.is_gluon, channel) * vacuum_shower.alpha_s(k2)
+            ok = ((self.rng.random(n) * bound < density)
+                  & (k2 < self.vacuum_kt2_max(omega, E, channel, flavour, q2_max, self.angular_ordering))
+                  & (k2 > self.vacuum_kt2_min(omega, E, channel, flavour)))
+            if ok.any():
+                i = int(np.argmax(ok))
+                return float(omega[i]), float(np.sqrt(k2[i]))
+        return None
 
     def cell_rule(self, E, E_prime, mu):
         """
@@ -1384,7 +1531,31 @@ class ShellAccumulator:
         """Flush every shell at medium exit."""
         return self._release(np.ones((self.n_kperp, self.n_omega), dtype=bool), particle, at_exit=True)
 
+    def _sample_medium(self, ik, iphi, iw, E_now, budget, mu):
+        """
+        Sample (omega, phi, k_perp) within a shell of the medium-induced spectrum: log-uniform in omega, then uniform in
+        k_perp^2 (d^2k measure) over the part of the shell's k_perp range that is kinematically allowed at this omega,
+        uniform in phi. E_now: parent energy after earlier recoils. Returns None if nothing is allowed.
+        """
+        x_lo, x_hi, _, _, ok_E = kinematic_domain(0.5, E_now, mu)
+        w_lo = max(self.w_edges[iw], float(x_lo) * E_now)
+        w_hi = min(self.w_edges[iw + 1], float(x_hi) * E_now)
+        if (not bool(ok_E)) or w_hi <= w_lo:
+            return None
+        omega = float(np.exp(self.rng.uniform(np.log(w_lo), np.log(w_hi))))
+        phi = float(self.rng.uniform(self.phi_edges[iphi], self.phi_edges[iphi + 1]))
+        if omega > budget:
+            return None
+        _, _, kperp_min, kperp_max_sq, ok = kinematic_domain(omega / E_now, E_now, mu)
+        k2_lo = max(self.k_edges[ik] ** 2, float(kperp_min) ** 2)
+        k2_hi = min(self.k_edges[ik + 1] ** 2, float(kperp_max_sq), omega ** 2)
+        if (not ok) or k2_hi <= k2_lo:
+            return None
+        return omega, phi, float(np.sqrt(self.rng.uniform(k2_lo, k2_hi)))
+
     def _release(self, mask2d, particle, at_exit):
+        if self.vacuum:
+            return self._release_vacuum(mask2d, particle, at_exit)
         mask3d = np.broadcast_to(mask2d[:, None, :], self.counts.shape)
         block = np.where(mask3d, self.counts, 0.0)
         self.counts = np.where(mask3d, 0.0, self.counts)
@@ -1421,28 +1592,11 @@ class ShellAccumulator:
         emissions = []
         spent = 0.0
         for a, b, c in zip(ik, iphi, iw):
-            # Sample within the cell: log-uniform in omega, then uniform in k_perp^2 (d^2k measure) over the part of
-            # the cell's k_perp range that is kinematically allowed at this omega, uniform in phi
-            E_now = E_parent - spent  # kinematics against the parent's energy after earlier recoils in this batch
-            x_lo, x_hi, _, _, ok_E = kinematic_domain(0.5, E_now, mu)
-            w_lo = max(self.w_edges[c], float(x_lo) * E_now)
-            w_hi = min(self.w_edges[c + 1], float(x_hi) * E_now)
-            if (not bool(ok_E)) or w_hi <= w_lo:
+            drawn = self._sample_medium(a, b, c, E_parent - spent, budget - spent, mu)
+            if drawn is None:
                 self.n_kin_lost += 1
                 continue
-            omega = float(np.exp(self.rng.uniform(np.log(w_lo), np.log(w_hi))))
-            phi = float(self.rng.uniform(self.phi_edges[b], self.phi_edges[b + 1]))
-
-            if spent + omega > budget:
-                self.n_kin_lost += 1
-                continue
-            _, _, kperp_min, kperp_max_sq, ok = kinematic_domain(omega / E_now, E_now, mu)
-            k2_lo = max(self.k_edges[a] ** 2, float(kperp_min) ** 2)
-            k2_hi = min(self.k_edges[a + 1] ** 2, float(kperp_max_sq), omega ** 2)
-            if (not ok) or k2_hi <= k2_lo:
-                self.n_kin_lost += 1
-                continue
-            kperp = float(np.sqrt(self.rng.uniform(k2_lo, k2_hi)))
+            omega, phi, kperp = drawn
 
             kz = np.sqrt(omega ** 2 - kperp ** 2)
             k = kperp * np.cos(phi) * self.e_x + kperp * np.sin(phi) * self.e_y + kz * self.e_z
@@ -1453,13 +1607,129 @@ class ShellAccumulator:
 
         return emissions
 
+    def _tauf_of(self, point, ik, iw):
+        """Formation time 2 omega (1 - x) / k_perp^2 [fm] of a vacuum draw, or of the shell if there is none."""
+        if point is None:
+            return float(self.tauf[ik, iw] * max(1.0 - self.w[iw] / self.E_birth, 1e-3))
+        return 2.0 * point[0] * (1.0 - point[0] / self.E_birth) / point[1] ** 2 * _HBARC
+
+    def _release_vacuum(self, mask2d, particle, at_exit):
+        """
+        Release N_0 + N_1 from the given shells, in order of formation time. Unlike _release, this applies the recoils to
+        the particle itself, because every emission changes the kinematics and the ceiling of the next one.
+
+        Returns a list of dicts: "k" (3-momentum), "x" (position), "id", "first" (first of the two quarks of a
+        splitting), "vacuum" (drawn from N_0), and the new parton's limits "q2_max" and "xi_max".
+        """
+        n1 = np.where(mask2d[:, None, :], self.counts, 0.0)
+        n0 = np.where(mask2d[None, :, :], self.n0, 0.0)
+        self.counts = np.where(mask2d[:, None, :], 0.0, self.counts)
+        self.n0 = np.where(mask2d[None, :, :], 0.0, self.n0)
+
+        # Gluon channel: the two spectra interfere, so only their sum has to be positive
+        total = n1 + n0[0][:, None, :] / self.n_phi
+        pos, neg = np.clip(total, 0.0, None), -np.clip(total, None, 0.0)
+        neg_ceiling = float(neg.sum(axis=1)[self.emptied].sum())
+        self.neg_ceiling += neg_ceiling
+        if at_exit:
+            self.N_exit += float(pos.sum())
+            self.neg_exit += float(neg.sum()) - neg_ceiling
+        else:
+            self.N_released += float(pos.sum())
+            self.neg_clipped += float(neg.sum()) - neg_ceiling
+
+        # Draw the emissions: (formation time, ik, iphi, iw, channel index, (omega, k_perp) or None if medium-induced).
+        # sample_vacuum fails only in shells with a vanishing allowed sliver; that emission is lost.
+        draws = []
+        n = int(self.rng.poisson(pos.sum()))
+        if n:
+            idx = self.rng.choice(pos.size, size=n, p=(pos / pos.sum()).ravel())
+            for ik, iphi, iw in zip(*np.unravel_index(idx, pos.shape)):
+                a, b = n0[0, ik, iw] / self.n_phi, max(n1[ik, iphi, iw], 0.0)
+                from_vacuum = self.rng.random() * (a + b) < a
+                point = self.sample_vacuum(ik, iw, *self.channels[0]) if from_vacuum else None
+                if from_vacuum and point is None:
+                    self.n_kin_lost += 1
+                    continue
+                draws.append((self._tauf_of(point, ik, iw), ik, iphi, iw, 0, point))
+        qq = n0[1:]
+        n = int(self.rng.poisson(qq.sum())) if qq.size else 0
+        if n:
+            idx = self.rng.choice(qq.size, size=n, p=(qq / qq.sum()).ravel())
+            for ic, ik, iw in zip(*np.unravel_index(idx, qq.shape)):
+                point = self.sample_vacuum(ik, iw, *self.channels[ic + 1])
+                if point is None:
+                    self.n_kin_lost += 1
+                    continue
+                draws.append((self._tauf_of(point, ik, iw), ik, int(self.rng.integers(self.n_phi)), iw, ic + 1, point))
+        draws.sort(key=lambda d: d[0])
+
+        mu = self.last_mu if np.isfinite(self.last_mu) else mu_DeBye(T=config.jet.T_HRG)
+        emissions = []
+        for tauf, ik, iphi, iw, ic, point in draws:
+            p = np.asarray(particle.p3, dtype=float)
+            E = float(np.linalg.norm(p))
+            channel, flavour = self.channels[ic]
+            from_vacuum = point is not None
+            if from_vacuum:
+                # The number of emissions was set by the region allowed at birth. Where recoil or the parton's own
+                # releases have closed part of it since, that part of the number has to go too.
+                if not self.vacuum_allowed(*point, E, channel, flavour, min(self.q2_birth, particle.q2_max)):
+                    if self.vacuum_allowed(*point, E, channel, flavour, self.q2_birth):
+                        self.n_ceil_cont += 1
+                    else:
+                        self.n_kin_lost += 1
+                    continue
+                drawn = (point[0], self.rng.uniform(self.phi_edges[iphi], self.phi_edges[iphi + 1]), point[1])
+            else:
+                drawn = self._sample_medium(ik, iphi, iw, E, E - config.jet.thermalization.EMIN, mu)
+                if drawn is None:
+                    self.n_kin_lost += 1
+                    continue
+            omega, phi, kperp = drawn
+            k = kperp * np.cos(phi) * self.e_x + kperp * np.sin(phi) * self.e_y + np.sqrt(omega ** 2 - kperp ** 2) * self.e_z
+            # N_0 is always emitted around the parent's current direction: its k_perp sets the virtuality of the
+            # branching, which an axis from before the last recoil would spoil.
+            if from_vacuum or self.frame == "current":
+                k = _rotation_between(self.e_z, p / E) @ k
+
+            # Position: here, or further along the path if the emission forms later than the parton's last step
+            x_now = np.asarray(particle.coords_cart, dtype=float)
+            if from_vacuum:
+                t_form = self.t_birth + float(config.jet.tauf.N0_RELEASE_PHASE) * tauf
+                x_now += max(t_form - particle.t, 0.0) * np.concatenate([[1.0], p / E])
+
+            # Limits from the invariant mass of the released pair (massless, on-shell daughters)
+            rest = p - k
+            E_rest = float(np.linalg.norm(rest))
+            q2_split = max((omega + E_rest) ** 2 - E ** 2, 0.0)
+            xi_split = 1.0 - float(np.dot(k, rest)) / max(omega * E_rest, 1e-12)
+            z = omega / E
+            new = {"k": k, "x": x_now, "id": flavour, "first": True, "vacuum": bool(from_vacuum),
+                   "q2_max": self.kappa * z * q2_split, "xi_max": xi_split}
+            emissions.append(new)
+            if channel == "qq":  # The gluon ends here, with whatever it had left in its shells
+                emissions.append(dict(new, k=rest, id=-flavour, first=False, q2_max=self.kappa * (1.0 - z) * q2_split))
+                self.split = True
+                break
+            particle.q2_max = min(particle.q2_max, self.kappa * (1.0 - z) * q2_split)  # xi_max stays, see the docs
+            particle.apply_deltap(hard_particles.ParticleDelta(dpx=-k[0], dpy=-k[1], dpz=-k[2]))
+        return emissions
+
     def finalize(self, particle, discarded=False):
-        """Write diagnostics to the particle. If discarded (thermalized), remaining positive probability is lost."""
+        """Write diagnostics to the particle. If discarded (thermalized, or ended in g -> q qbar), remaining positive probability is lost."""
         if discarded:
-            particle.rad_N_discarded = float(np.clip(self.counts, 0.0, None).sum())
+            left = self.counts + self.n0[0][:, None, :] / self.n_phi if self.vacuum else self.counts
+            particle.rad_N_discarded = float(np.clip(left, 0.0, None).sum())
         particle.rad_N_released = float(self.N_released)
         particle.rad_N_exit = float(self.N_exit)
         particle.rad_neg_clipped = float(self.neg_clipped)
         particle.rad_neg_exit = float(self.neg_exit)
         particle.rad_n_kin_lost = int(self.n_kin_lost)
         particle.rad_turn_angle = float(self.turn_angle)
+        if self.vacuum:
+            particle.rad_n0_filled = float(self.n0_filled)
+            particle.rad_n0_removed_ceiling = float(self.n0_removed_ceiling)
+            particle.rad_n0_removed_ao = float(self.n0_removed_ao)
+            particle.rad_ceil_cont_active = int(self.n_ceil_cont)
+            particle.rad_neg_ceiling = float(self.neg_ceiling)

@@ -31,13 +31,14 @@ def boost_z(v, y):
 
 
 class FakeParticle:
-    def __init__(self, id, status, p=(0.0, 0.0, 0.0, 0.0), m1=0, m2=0):
-        self._id, self._status, self._p, self._m1, self._m2 = id, status, p, m1, m2
+    def __init__(self, id, status, p=(0.0, 0.0, 0.0, 0.0), m1=0, m2=0, scale=1.0):
+        self._id, self._status, self._p, self._m1, self._m2, self._scale = id, status, p, m1, m2, scale
 
     def id(self): return self._id
     def status(self): return self._status
     def mother1(self): return self._m1
     def mother2(self): return self._m2
+    def scale(self): return self._scale
     def e(self): return self._p[0]
     def px(self): return self._p[1]
     def py(self): return self._p[2]
