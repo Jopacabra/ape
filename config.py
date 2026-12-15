@@ -123,6 +123,13 @@ class jet:
     RAD_MODEL = str(cfg['jet']['RAD_MODEL'])
     COL_MODEL = str(cfg['jet']['COL_MODEL'])
     RAD_GENS = int(cfg['jet']['RAD_GENS'])
+    class elastic:
+        # Settings for COL_MODEL "flow_sampled". Optional block -- defaults apply if absent from user_config.yml.
+        _c = cfg['jet'].get('elastic', None) or {}
+        # Momentum-transfer cutoff Q^2 = Q_FACTOR * E * mu. e^2 makes the sampled mean drift equal the leading-log
+        # drift_integrand, (1/2) ln(E/mu): the exact moment is (1/2)[ln(xi) - 2 + O(1/xi)], xi = Q^2/mu^2.
+        Q_FACTOR = float(_c.get('Q_FACTOR', 7.38905609893065))
+        CUTOFF_FRAME = str(_c.get('CUTOFF_FRAME', 'rest'))  # 'rest': |Q'|^2 < Q_FACTOR E' mu; 'lab': q_perp < Q
     class tauf:
         # Settings for RAD_MODEL "tauf_aniso_nn". Optional block -- defaults apply if absent from user_config.yml.
         _c = cfg['jet'].get('tauf', None) or {}
@@ -130,6 +137,8 @@ class jet:
         N_KPERP = int(_c.get('N_KPERP', 12))
         N_PHI = int(_c.get('N_PHI', 16))
         N_OMEGA = int(_c.get('N_OMEGA', 20))
+        N_KSUB = int(_c.get('N_KSUB', 3))  # k_perp sub-slices per shell for evaluating the spectrum
+        N_WSUB = int(_c.get('N_WSUB', 2))  # omega sub-slices per shell for evaluating the spectrum
         MU_FLOOR = float(_c.get('MU_FLOOR', 0.15))  # [GeV] lower edge of the k_perp grid (and sqrt(2)x of omega)
         FRAME = str(_c.get('FRAME', 'birth'))  # 'birth' or 'current' parent axis for emitted momenta
         EXIT_RELEASE = bool(_c.get('EXIT_RELEASE', True))  # flush positive part of unreleased shells at exit

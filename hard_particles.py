@@ -195,6 +195,11 @@ class Particle:
     rad_n_kin_lost: int = 0       # sampled gluons rejected by kinematics or the energy budget
     rad_turn_angle: float = 0.0   # max angle (rad) between the parent's direction and its birth axis
 
+    # Elastic diagnostics, filled only by COL_MODEL "flow_sampled" (see plasma_interaction.sampled_collisional_delta)
+    el_n_scatter: int = 0      # number of sampled elastic scatterings
+    el_sum_q2: float = 0.0     # sum of |q_perp|^2 over those scatterings [GeV^2] -- accumulated broadening
+    el_n_clipped: int = 0      # kicks where the first-order flow skew a(q) exceeded 1 and was clipped
+
     def __post_init__(self) -> None:
         # validate parton species and set derived identity fields
         try:

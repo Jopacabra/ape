@@ -191,8 +191,11 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 coll_t0 = time.time()
                 try:
                     if config.jet.COL_MODEL == "flow":
-                        # logging.warning("FLOW!")
-                        coll_delta = pi.collisional_delta(particle, plasma_object, dt)
+                        coll_delta = pi.collisional_delta(particle, plasma_object, dt, moments="exact")
+                    elif config.jet.COL_MODEL == "flow_lla":
+                        coll_delta = pi.collisional_delta(particle, plasma_object, dt, moments="lla")
+                    elif config.jet.COL_MODEL == "flow_sampled":
+                        coll_delta = pi.sampled_collisional_delta(particle, plasma_object, dt, rng=rng)
                     elif config.jet.COL_MODEL == "None":
                         coll_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
                     else:
