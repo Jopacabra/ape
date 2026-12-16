@@ -65,14 +65,14 @@ except ImportError:
 def rho(temp, soft_pid=21):
     if soft_pid == 21:
         density = 1.202056903159594 * 16 * (1 / (np.pi ** 2)) * temp ** 3
-    elif np.abs(soft_pid) < 7:
-        NDOF = 6  # 24 / 4  --> per pdg id, instead of for u, ubar, d, dbar together.
-        density = 1.202056903159594 * (3/4) * NDOF * (1 / (np.pi ** 2)) * temp ** 3
-    elif soft_pid == 0:  # Use all light quarks, plus gluons
+    elif soft_pid == 0:  # Use all light quarks, plus gluons. Has to come before the check for a single quark species.
         NDOF = 24  # for u, ubar, d, dbar together.
         q_density = 1.202056903159594 * (3 / 4) * NDOF * (1 / (np.pi ** 2)) * temp ** 3
         g_density = 1.202056903159594 * 16 * (1 / (np.pi ** 2)) * temp ** 3
         density = q_density + g_density
+    elif np.abs(soft_pid) < 7:
+        NDOF = 6  # 24 / 4  --> per pdg id, instead of for u, ubar, d, dbar together.
+        density = 1.202056903159594 * (3/4) * NDOF * (1 / (np.pi ** 2)) * temp ** 3
     else:
         # Return 0
         density = 0
