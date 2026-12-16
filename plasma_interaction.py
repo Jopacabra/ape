@@ -611,7 +611,8 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
     E' = boost * E              massless particle, p_perp = 0
     z' = boost * z              production and scattering are both on the particle's light-like path, Delta t = Delta z
     u_perp' = gamma * u_perp    velocity transformation, for u_z' = 0
-    rho' = rho / sqrt(1 - u_perp'^2)    rho(T) is the density in the fluid's own rest frame, which still moves with u_perp'
+    rho' = rho / sqrt(1 - u_perp'^2)    rho(T) is the density in the fluid's own rest frame, which still moves with u_perp'.
+                                        It enters through inv_lambda = rho * sigma.
 
     x and k_perp do not change (if k_z || p_z). The LPM phase k_perp^2 z / (2 x E) is then the same in both frames. Only the
     local flow enters z': at first order in opacity there is a single scattering.
@@ -650,9 +651,16 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
         t234=True,  # Includes numerical integration for terms 2 - 4
         delta_z=dt / hbarc)  # GeV^{-1} -- Coincident for massless particles
 
-    # Multiply by constants, density, and energy to get dN/dxd2k properly normalized, including Casimir factor
-    density = rho(temp, soft_pid=0) / np.sqrt(1 - uperp_prime**2)
-    norm = boost * density * CR * (config.constants.G ** 6) / (2 * ((2 * np.pi) ** 3))
+    # Multiply by constants and the scattering rate to get dN/dxd2k properly normalized, including Casimir factor
+    """
+    The derivation has rho * g^4 / (q^2 + mu^2)^2 for quark scattering centers. In terms of the total cross section of the
+    radiated gluon on a quark, sigma_qg = g^4 / (8 pi mu^2), this is rho * sigma_qg * 8 pi mu^2 / (q^2 + mu^2)^2.
+    The color of the center only changes sigma, so rho * sigma summed over quarks and gluons is the inverse mean free path.
+    It is the one of the radiated gluon, whatever the parent is: the parent's color charge is in CR.
+    """
+    inv_lambda_val = inv_lambda(T=temp, hard_pid=21) / np.sqrt(1 - uperp_prime**2)
+    norm = (boost * CR * (config.constants.G ** 2) * (8 * np.pi * mu ** 2) * inv_lambda_val
+            / (2 * ((2 * np.pi) ** 3)))
     dt_rad_dist = norm * dt_rad_dist
 
     # Correlated to the original x_values, this is the distribution in the frame with nonzero longitudinal velocity

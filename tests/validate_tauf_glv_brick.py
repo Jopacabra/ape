@@ -9,7 +9,7 @@ What must agree, and where
 --------------------------
 Let N_c(z_a, z_b) be the explicit expected number of gluons in shell cell c from scattering centres in [z_a, z_b]:
 
-    N_c = rho(T) C_R g^6 / (2 (2 pi)^3)  *  int_cell  [T1 + T234](x, k; E, mu, u = 0, z_a, z_b) / (x^2 E)  dx d^2k
+    N_c = (8 pi mu^2 / lambda_g) C_R g^2 / (2 (2 pi)^3 (2 pi)^2)  *  int_cell  [T1 + T234](x, k; E, mu, u = 0, z_a, z_b) / x  dx d^2k
 
 This uses the same kernel the emulator is trained on (flow-rad-nn/integration.py, analytic z-integral). T1 is
 evaluated here by deterministic quadrature and T234 by integration.compute_t234_harmonics_grid.
@@ -125,7 +125,7 @@ def _z_integral(omega, z0, zf):
 
 class ExplicitKernel:
     """
-    Raw u = 0 kernel in the emulator's convention: (T1 + T234) / (x^2 E), with z integrated over [z0, zf] in GeV^-1.
+    Raw u = 0 kernel in the emulator's convention: (T1 + T234) / (x (2 pi)^2), with z integrated over [z0, zf] in GeV^-1.
 
     T1(u=0) = int_0^{q_max} dq int_0^{2pi} dphi  q / (q^2 + mu^2)^2  *  4 k.q / (k^2 |k - q|^2)  *  int dz (1 - cos(omega_{k-q} z)),
     omega_{k-q} = |k - q|^2 / (2 x E), q_max = sqrt(3 E mu), matching integration._T1OnlyIntegrand.
@@ -175,7 +175,7 @@ class ExplicitKernel:
         return A0.T
 
     def raw(self, x_values, k_values, E, mu, z0, zf, terms="all", mask=True):
-        """(T1 [+ T234]) / (x^2 E), shape (n_k, n_x), optionally masked like the emulator."""
+        """(T1 [+ T234]) / (x (2 pi)^2), shape (n_k, n_x), optionally masked like the emulator."""
         key = (terms, mask, round(E, 9), round(mu, 12), round(z0, 9), round(zf, 9),
                np.asarray(x_values, float).tobytes(), np.asarray(k_values, float).tobytes())
         if key in self._cache:
@@ -185,7 +185,7 @@ class ExplicitKernel:
         val = self.t1(x, k, E, mu, z0, zf)
         if terms == "all":
             val = val + self.t234(x, k, E, mu, z0, zf)
-        val = val / (x[None, :] ** 2 * E)
+        val = val / (x[None, :] * (2.0 * np.pi) ** 2)
         if mask:
             _, _, kmin, kmax2, valid = self.s.kinematic_domain(x[None, :], E, mu)
             ok = valid & (k[:, None] > kmin) & (k[:, None] ** 2 < kmax2)
@@ -248,7 +248,9 @@ def explicit_cumulative(s, kernel, grid, E, T, CR, z_values, terms="all", n_sub=
                the shell grid.
     """
     mu = s.pi.mu_DeBye(T=T)
-    norm = s.plasma.rho(T, soft_pid=0) * CR * s.config.constants.G ** 6 / (2.0 * (2.0 * np.pi) ** 3)
+    # Same prefactor as aniso_rad_dist, so it is checked independently in tests/test_tauf_radiation.py, not here
+    norm = (CR * s.config.constants.G ** 2 * 8.0 * np.pi * mu ** 2 * s.pi.inv_lambda(T, hard_pid=21)
+            / (2.0 * (2.0 * np.pi) ** 3))
     out = np.zeros((len(z_values), grid.n_kperp, grid.n_omega))
 
     if n_sub == 0:

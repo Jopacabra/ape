@@ -269,14 +269,15 @@ class TestEvolveWithShells(unittest.TestCase):
 
 
 class RecordingNN:
-    """Constant spectrum. Records the arguments of every call."""
+    """Constant d^2q integral, so dN/dx ~ 1/x. Records the arguments of every call."""
     def __init__(self):
         self.calls = []
 
     def compute_dNdxd2k_grid(self, E, z0, u_perp, mu, x_values, k_perp_values, phi_values,
                              mask=True, t234=True, delta_z=0.1):
         self.calls.append(dict(E=E, z0=z0, u_perp=u_perp, delta_z=delta_z))
-        return np.ones((len(k_perp_values), len(phi_values), len(x_values))), None, None, None
+        shape = (len(k_perp_values), len(phi_values), len(x_values))
+        return np.ones(shape) / np.asarray(x_values), None, None, None
 
 
 class TestLongitudinalBoost(unittest.TestCase):
@@ -330,6 +331,63 @@ class TestLongitudinalBoost(unittest.TestCase):
             with self.assertRaises(pi.OutsideTraining):
                 self.call(**bad)
         self.call(E=111.0, t=48.0, u_perp=0.1, u_z=0.95)  # long path in the lab, short in the fluid
+
+
+class LeadingTermNN:
+    """The real emulator without its sub-eikonal terms T2 - T4: what is left is the GLV bracket."""
+    def __init__(self, nn):
+        self.nn = nn
+
+    def compute_dNdxd2k_grid(self, **kw):
+        return self.nn.compute_dNdxd2k_grid(**{**kw, "t234": False})
+
+
+EMULATOR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "flow-rad-nn", "data",
+                        "radiation_emulator.pt")
+
+
+class TestNormalization(unittest.TestCase):
+    """
+    Absolute normalization and x dependence of N_1, against a reference built from two ingredients only: the vacuum
+    spectrum n_0(k) = C_R alpha_s / (pi^2 x k^2), and the elastic cross section sigma. With H = k/k^2, C = (k-q)/(k-q)^2,
+
+        dN_1/(dx d^2k) = C_R alpha_s / (pi^2 x) * rho sigma int dz int d^2q P(q) (|H - C|^2 + C^2 - H^2) (1 - cos)
+
+    and P(q) = mu^2 / (pi (q^2 + mu^2)^2), the normalized distribution of kicks. The last two terms move vacuum gluons from
+    k - q to k, at the rate rho sigma at which a gluon scatters. This fixes every factor of x, E and 2 pi.
+    """
+    T, E, DT, HBARC = 0.3, 100.0, 0.1, 0.1973269804
+
+    def reference(self, omega, k, t, CR=3.0, n=1000):
+        mu, x = pi.mu_DeBye(self.T), omega / self.E
+        z0, z1 = t / self.HBARC, (t + self.DT) / self.HBARC
+        q_max = np.sqrt(3.0 * self.E * mu)  # the emulator's range of q
+        q, phi = np.meshgrid((np.arange(n) + 0.5) / n * q_max, (np.arange(n) + 0.5) / n * 2.0 * np.pi, indexing="ij")
+        d2q = q * (q_max / n) * (2.0 * np.pi / n)
+        lx, ly = k - q * np.cos(phi), -q * np.sin(phi)  # k - q
+        l2 = lx ** 2 + ly ** 2
+        B2 = (1.0 / k - lx / l2) ** 2 + (ly / l2) ** 2
+        w = l2 / (2.0 * omega)
+        phase = (z1 - z0) - (np.sin(w * z1) - np.sin(w * z0)) / w
+        bracket = np.sum(d2q * mu ** 2 / (np.pi * (q ** 2 + mu ** 2) ** 2) * (B2 + 1.0 / l2 - 1.0 / k ** 2) * phase)
+        # Scattering rate of the radiated gluon in an ideal gas of gluons, u and d quarks. The cross section follows the
+        # Casimir of the centre: 3 for gluons, 4/3 for quarks
+        n_g, n_q = (1.2020569 * dof / np.pi ** 2 * self.T ** 3 for dof in (16.0, 0.75 * 24.0))
+        rate = config.constants.G ** 4 / (8.0 * np.pi * mu ** 2) * (n_q + 9.0 / 4.0 * n_g)
+        return CR * config.constants.G ** 2 / (4.0 * np.pi ** 3 * x) * rate * bracket
+
+    def test_vacuum_spectrum_times_scattering_rate(self):
+        try:
+            from radiation_nn import RadiationEmulatorInference
+            nn = RadiationEmulatorInference(model_file=EMULATOR, device="cpu", compile=False, quiet=True)
+        except Exception as e:
+            self.skipTest(f"trained emulator not available: {e}")
+        for omega, k in ((3.0, 1.0), (5.0, 2.0), (10.0, 2.5), (20.0, 3.0)):
+            for CR in (4.0 / 3.0, 3.0):
+                dist = pi.aniso_rad_dist(E=self.E, temp=self.T, t=3.0, uperp=0.0, uz=0.0, x_values=np.array([omega / self.E]),
+                                         k_perp_values=np.array([k]), phi_values=np.array([0.0]), dt=self.DT,
+                                         nn=LeadingTermNN(nn), CR=CR)
+                self.assertAlmostEqual(float(dist[0, 0, 0]) / self.reference(omega, k, 3.0, CR), 1.0, delta=0.05)
 
 
 class TestHydroFile(unittest.TestCase):
