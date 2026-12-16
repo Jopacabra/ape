@@ -23,9 +23,9 @@ def _install_radiation_nn_stub():
     """Minimal stand-in for flow-rad-nn's radiation_nn: numpy kinematic_domain, placeholder inference class."""
     mod = types.ModuleType("radiation_nn")
 
-    def kinematic_domain(x, E, mu):
+    def kinematic_domain(x, E, mu, u_perp):
         x = np.asarray(x, dtype=float)
-        E = np.asarray(E, dtype=float)
+        E = np.asarray(E, dtype=float) / np.sqrt(1.0 - np.asarray(u_perp, dtype=float) ** 2)
         mu = np.asarray(mu, dtype=float)
         x_min = np.sqrt(2.0) * mu / E
         x_max = 1.0 - x_min
@@ -84,7 +84,7 @@ class StubNN:
         A0 = (1.0 - np.cos(omega_k * (z0 + delta_z / 2))) / (x * k ** 2) * 1e-2
         grid = A0 * (1.0 + 0.8 * u_perp * np.cos(phi)) * np.ones((k.shape[0], phi.shape[1], x.shape[2]))
         if mask:
-            _, _, kmin, kmax2, valid = kinematic_domain(x, E, mu)
+            _, _, kmin, kmax2, valid = kinematic_domain(x, E, mu, u_perp)
             ok = valid & (k > kmin) & (k ** 2 < kmax2)
             grid = np.where(ok, grid, 0.0)
         return grid, None, None, None
@@ -164,7 +164,7 @@ class TestShellAccumulator(unittest.TestCase):
             for ik in range(acc.n_kperp):
                 w, k = acc.w_edges[iw], acc.k_edges[ik]
                 w2, k2 = acc.w_edges[iw + 1], acc.k_edges[ik + 1]
-                _, _, kmin, kmax2, ok = kinematic_domain(w / E, E, mu)
+                _, _, kmin, kmax2, ok = kinematic_domain(w / E, E, mu, u_perp=0.0)
                 if ok and w2 < 0.3 * E and k > kmin and k2 ** 2 < 0.5 * kmax2 and k2 < 0.5 * w:
                     return ik, iw
         raise RuntimeError("No valid cell")
@@ -297,15 +297,17 @@ class TestLongitudinalBoost(unittest.TestCase):
         same number of scattering centres per unit proper time at every rapidity.
         """
         p_T, tau = 20.0, 5.0
-        phases, rates = [], []
+        phases, rates, energies = [], [], []
         for eta in (0.0, 0.5, 1.0, 2.0, 2.4, 4.0):
             cosh, tanh = np.cosh(eta), np.tanh(eta)
             # Fluid velocity tanh(eta) along the beam, parton at angle theta to it: cos(theta) = tanh(eta)
             args, norm = self.call(E=p_T * cosh, t=tau * cosh - self.DT / 2, u_perp=tanh / cosh, u_z=tanh ** 2)
             phases.append((args["z0"] + args["delta_z"] / 2) / args["E"])  # phase = k_perp^2 / (2 x) times this
             rates.append(norm * cosh)  # per lab time -> per proper time
+            energies.append(args["E"] / np.sqrt(1.0 - args["u_perp"] ** 2))
         np.testing.assert_allclose(phases, tau / self.HBARC / p_T, rtol=1e-10)
         np.testing.assert_allclose(rates, rates[0], rtol=1e-10)
+        np.testing.assert_allclose(energies, p_T, rtol=1e-10)  # p . u, which sets the limits on k_perp, x and q
 
     def test_transverse_flow(self):
         """u_perp and the density agree with an explicit Lorentz transformation of the fluid's four-velocity."""
@@ -315,6 +317,8 @@ class TestLongitudinalBoost(unittest.TestCase):
             U0 = g * (gamma - u_z * gamma * u_z)  # time component of the four-velocity where u_z = 0
             args, norm = self.call(E=20.0, t=3.0, u_perp=u_perp, u_z=u_z)
             _, norm_rest = self.call(E=20.0, t=3.0, u_perp=0.0, u_z=0.0)
+            self.assertAlmostEqual(args["E"], 20.0 * g * (1.0 - u_z), places=10)
+            self.assertAlmostEqual(args["E"] / np.sqrt(1.0 - args["u_perp"] ** 2), 20.0 * gamma * (1.0 - u_z), places=10)  # p . u
             self.assertAlmostEqual(args["u_perp"], gamma * u_perp / U0, places=12)
             self.assertAlmostEqual(norm / norm_rest, gamma * (1.0 - u_z), places=12)  # flux seen by a light-like parton
 
@@ -327,7 +331,7 @@ class TestLongitudinalBoost(unittest.TestCase):
 
     def test_training_domain(self):
         for bad in (dict(E=160.0, t=3.0, u_perp=0.3, u_z=0.0), dict(E=20.0, t=31.0, u_perp=0.3, u_z=0.0),
-                    dict(E=100.0, t=3.0, u_perp=0.0, u_z=-0.6)):  # E' = 200 GeV
+                    dict(E=100.0, t=3.0, u_perp=0.0, u_z=-0.6)):  # p . u = 200 GeV
             with self.assertRaises(pi.OutsideTraining):
                 self.call(**bad)
         self.call(E=111.0, t=48.0, u_perp=0.1, u_z=0.95)  # long path in the lab, short in the fluid
@@ -344,6 +348,61 @@ class LeadingTermNN:
 
 EMULATOR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "flow-rad-nn", "data",
                         "radiation_emulator.pt")
+
+
+def load_emulator(test):
+    """The trained emulator. Skips the test if it is missing, or was trained with other kinematic cuts."""
+    try:
+        from radiation_nn import RadiationEmulatorInference
+        return RadiationEmulatorInference(model_file=EMULATOR, device="cpu", compile=False, quiet=True)
+    except Exception as e:
+        test.skipTest(f"trained emulator not available: {e}")
+
+
+class BoostInvariantMedium:
+    """Constant temperature, longitudinal Bjorken flow, and transverse flow u_T at eta_s = 0 along x."""
+    def __init__(self, T=0.3, u_T=0.0):
+        self.T, self.u_T = T, u_T
+
+    def temp(self, point):
+        return np.array([self.T])
+
+    def x_vel(self, point):
+        return np.array([self.u_T / np.cosh(point[3])])
+
+    def y_vel(self, point):
+        return np.array([0.0])
+
+    def z_vel(self, point):
+        return np.array([np.tanh(point[3])])
+
+
+class TestRapidityIndependence(unittest.TestCase):
+    """In a boost-invariant medium N_1 depends on p_T, but not on rapidity."""
+    def n1(self, p_T, y, medium, nn, dtau=0.1):
+        cosh, sinh = np.cosh(y), np.sinh(y)
+        p = hard_particles.Particle(id=21, px=p_T, py=0.0, pz=p_T * sinh, t=0.01 * cosh, z=0.01 * sinh, tag=0, status=23)
+        acc = pi.ShellAccumulator(p)
+        while p.tau < 0.4:
+            p.prop(dt=0.01 * cosh)
+        while p.tau < 4.0:
+            acc.accumulate(p, medium, dtau, nn)
+            p.prop(dt=dtau)
+        return acc.counts.sum()
+
+    def check(self, nn):
+        for p_T in (10.0, 50.0):
+            for u_T in (0.0, 0.5, -0.5):
+                medium = BoostInvariantMedium(u_T=u_T)
+                n = [self.n1(p_T, y, medium, nn) for y in (0.0, 1.0, 2.0)]
+                np.testing.assert_allclose(n, n[0], rtol=0.06, err_msg=f"p_T {p_T}, u_T {u_T}")
+
+    def test_stub(self):
+        self.check(StubNN())
+
+    def test_emulator(self):
+        """Term 1 only: averaged over phi, the (k.u)^2 part of term 4 is not Lorentz invariant."""
+        self.check(LeadingTermNN(load_emulator(self)))
 
 
 class TestNormalization(unittest.TestCase):
@@ -377,11 +436,7 @@ class TestNormalization(unittest.TestCase):
         return CR * config.constants.G ** 2 / (4.0 * np.pi ** 3 * x) * rate * bracket
 
     def test_vacuum_spectrum_times_scattering_rate(self):
-        try:
-            from radiation_nn import RadiationEmulatorInference
-            nn = RadiationEmulatorInference(model_file=EMULATOR, device="cpu", compile=False, quiet=True)
-        except Exception as e:
-            self.skipTest(f"trained emulator not available: {e}")
+        nn = load_emulator(self)
         for omega, k in ((3.0, 1.0), (5.0, 2.0), (10.0, 2.5), (20.0, 3.0)):
             for CR in (4.0 / 3.0, 3.0):
                 dist = pi.aniso_rad_dist(E=self.E, temp=self.T, t=3.0, uperp=0.0, uz=0.0, x_values=np.array([omega / self.E]),

@@ -580,7 +580,16 @@ def rad_delta(particle: hard_particles.Particle, medium: plasma.plasma, dtau: fl
     return hard_particles.ParticleDelta(dpx=dpx, dpy=dpy, dpz=dpz)
 
 
-# Training domain of the radiation emulator, in the frame with u_z = 0 (flow-rad-nn/generate_sobol_samples.py)
+def rest_frame_boost(uperp, uz):
+    """
+    (p . u) / E for a massless parton in a fluid with velocity (uperp, uz) relative to its direction: the parton's energy in
+    the fluid's rest frame over its energy in the lab.
+    """
+    return (1.0 - uz) / np.sqrt(1.0 - uperp ** 2 - uz ** 2)
+
+
+# Training domain of the radiation emulator (flow-rad-nn/generate_sobol_samples.py and convert_cuts.py). Energy and pathlength
+# are the ones in the fluid's rest frame, E' / sqrt(1 - u_perp'^2) and z' / sqrt(1 - u_perp'^2).
 _TRAINED_E = (1.0, 150.0)  # GeV
 _TRAINED_Z0 = (0.0, 155.0)  # 1/GeV, ~ 30 fm
 _TRAINED_MU = (0.15, 1.6)  # GeV
@@ -617,6 +626,10 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
     x and k_perp do not change (if k_z || p_z). The LPM phase k_perp^2 z / (2 x E) is then the same in both frames. Only the
     local flow enters z': at first order in opacity there is a single scattering.
 
+    Every E in the spectrum is E'. The limits on k_perp, x and q are not part of the derivation. The emulator applies them at
+    p . u = E' / sqrt(1 - u_perp'^2), the parton's energy in the fluid's rest frame, so that they do not depend on the frame
+    (flow-rad-nn/integration.py).
+
     The emulator always integrates over the same step dt, while the step in this frame is boost * dt. We centre the
     emulator's step on the true one, which gives the right phase, and rescale the result by boost, which gives the right
     number of scattering centres.
@@ -630,13 +643,16 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
     E_prime = boost * E
     z_prime = max(boost * (t + dt / 2) - dt / 2, 0.0)  # fm
     uperp_prime = gamma * uperp
+    to_rest = 1 / np.sqrt(1 - uperp_prime**2)  # from E', z' to the fluid's rest frame
 
     # Outside the training domain the emulator fails badly, so this is an error and not a warning
-    for name, value, (low, high) in (("energy [GeV]", E_prime, _TRAINED_E), ("pathlength [1/GeV]", z_prime / hbarc, _TRAINED_Z0),
+    for name, value, (low, high) in (("energy [GeV]", to_rest * E_prime, _TRAINED_E),
+                                     ("pathlength [1/GeV]", to_rest * z_prime / hbarc, _TRAINED_Z0),
                                      ("mu [GeV]", mu, _TRAINED_MU), ("perp. velocity", uperp_prime, _TRAINED_UPERP)):
         if not low <= value <= high:
             raise OutsideTraining(f"Radiation emulator: {name} = {value:.4g} is outside the training domain "
-                                  f"({low}, {high}). Lab frame: E = {E:.4g} GeV, pathlength = {t:.4g} fm, u_z = {uz:.4g}.")
+                                  f"({low}, {high}). Lab frame: E = {E:.4g} GeV, pathlength = {t:.4g} fm, u_z = {uz:.4g}, "
+                                  f"u_perp = {uperp:.4g}.")
 
     # Compute NN distribution of radiation generated in this step -- still unnormalized at this point
     dt_rad_dist, _, _, _ = nn.compute_dNdxd2k_grid(
@@ -658,7 +674,7 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
     The color of the center only changes sigma, so rho * sigma summed over quarks and gluons is the inverse mean free path.
     It is the one of the radiated gluon, whatever the parent is: the parent's color charge is in CR.
     """
-    inv_lambda_val = inv_lambda(T=temp, hard_pid=21) / np.sqrt(1 - uperp_prime**2)
+    inv_lambda_val = inv_lambda(T=temp, hard_pid=21) * to_rest  # rho'
     norm = (boost * CR * (config.constants.G ** 2) * (8 * np.pi * mu ** 2) * inv_lambda_val
             / (2 * ((2 * np.pi) ** 3)))
     dt_rad_dist = norm * dt_rad_dist
@@ -900,7 +916,7 @@ def iso_an_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, ta
     # kinematic bounds
     # gamma = 1 / np.sqrt(1 - uz ** 2)
     # E_prime = gamma * (1 - uz) * E
-    x_min, x_max, k_perp_min, k_perp_max_sq, valid = kinematic_domain(0.5, E, mu)  # x=0.5 maximizes k_perp_max
+    x_min, x_max, k_perp_min, k_perp_max_sq, valid = kinematic_domain(0.5, E, mu, u_perp=0.0)  # x=0.5 maximizes k_perp_max
     k_perp_max = np.sqrt(k_perp_max_sq)
 
     if not valid:
@@ -955,11 +971,9 @@ def _direct_aniso_nn_Ng_and_k(E: float, temp: float, uperp: float, uz: float, t:
     num_phi_points = 32
 
     # Compute radiation kinematic bounds -- see https://arxiv.org/abs/nucl-th/0112071
-    # Note that the energy going into the bounds is the energy in the calculation frame... Currently longitudinal rest
-    # frame of the fluid.
-    gamma = 1 / np.sqrt(1 - uz ** 2)
-    E_prime = gamma * (1 - uz) * E
-    x_min, x_max, k_perp_min, k_perp_max_sq, valid = kinematic_domain(0.5, E_prime, mu)  # x=0.5 maximizes k_perp_max
+    # Note that the energy going into the bounds is the energy in the rest frame of the fluid (u_perp = 0), as in the emulator.
+    E_rest = rest_frame_boost(uperp, uz) * E
+    x_min, x_max, k_perp_min, k_perp_max_sq, valid = kinematic_domain(0.5, E_rest, mu, u_perp=0.0)  # x=0.5 maximizes k_perp_max
     k_perp_max = np.sqrt(k_perp_max_sq)
 
     # Break if there is no valid radiation regime
@@ -1260,6 +1274,7 @@ class ShellAccumulator:
         self.E_birth = E
         self.e_z = p / E
         self.e_x, self.e_y = utilities.transverse_basis(self.e_z)
+        self.sin_theta = max(float(np.hypot(self.e_z[0], self.e_z[1])), 1e-6)  # p_T / E
 
         # Fixed shell grid. omega is the lab-frame gluon energy, so parent recoil never moves a shell.
         w_lo = np.sqrt(2.0) * mu_floor
@@ -1297,6 +1312,7 @@ class ShellAccumulator:
 
         self.counts = np.zeros((self.n_kperp, self.n_phi, self.n_omega))
         self.last_mu = np.nan
+        self.max_boost = 0.0    # largest (p . u) / E so far: the widest kinematic window that has filled the shells
 
         # Diagnostics
         self.N_released = 0.0   # expected number released (positive part) in medium
@@ -1370,9 +1386,12 @@ class ShellAccumulator:
         Upper limit on k_perp^2 for vacuum radiation at gluon (or quark) energy omega off a parton with energy E: the
         smallest of the kinematic edge, the Pythia scale and virtuality ceiling, angular ordering, and the seam.
         q2_max=None drops the Pythia scale and the ceiling. Negative or zero where nothing is allowed.
+
+        The kinematic edge k_perp < min(x, 1 - x) E keeps emissions in the parton's forward hemisphere, which depends on the
+        frame. It is taken in the frame where the parton has rapidity 0: E -> p_T. N_0 is then the same at every rapidity.
         """
         x = omega / E
-        _, _, _, k2, ok = kinematic_domain(x, E, self.kt_min)
+        _, _, _, k2, ok = kinematic_domain(x, E * self.sin_theta, self.kt_min, u_perp=0.0)
         k2 = np.where(ok, k2, 0.0)
         if q2_max is not None:
             k2 = np.minimum(np.minimum(k2, self.kt_max ** 2), x * (1.0 - x) * q2_max)
@@ -1391,8 +1410,8 @@ class ShellAccumulator:
         return k2
 
     def vacuum_omega_range(self, E, channel):
-        """Allowed range of omega: the GLV kinematic window, up to E/2 for g -> g g."""
-        w_min = np.sqrt(2.0) * self.kt_min
+        """Allowed range of omega: the GLV kinematic window at rapidity 0 (see vacuum_kt2_max), up to E/2 for g -> g g."""
+        w_min = np.sqrt(2.0) * self.kt_min / self.sin_theta
         return w_min, (0.5 * E if channel == "g" and self.is_gluon else E - w_min)
 
     def vacuum_counts(self, E, channel, flavour, q2_max, angular_ordering, n_nodes=8):
@@ -1446,15 +1465,16 @@ class ShellAccumulator:
                 return float(omega[i]), float(np.sqrt(k2[i]))
         return None
 
-    def cell_rule(self, E, E_prime, mu):
+    def cell_rule(self, E, E_rest, mu):
         """
         Quadrature rule that maps emulator densities to expected counts per shell for one step.
 
         Each shell is split into N_KSUB slices in k_perp^2 and N_WSUB slices in log(omega), the latter spanning
-        only the allowed omega range of the shell (x_min < x < x_max, in the frame the emulator is evaluated in).
+        only the allowed omega range of the shell (x_min < x < x_max, at the energy E_rest in the fluid's rest frame).
         The density is evaluated at each slice midpoint and multiplied by the slice volume and by the exactly
-        allowed k_perp^2 fraction mu^2 < k^2 < min(kmax^2(omega), omega^2), averaged over 4 nodes in the omega
-        slice. This resolves the hard kinematic edges, where the spectrum is largest.
+        allowed k_perp^2 fraction mu^2 < k^2 < min(kmax^2(x, E_rest), (x p_T)^2), averaged over 4 nodes in the omega
+        slice. This resolves the hard kinematic edges, where the spectrum is largest. k < x p_T keeps the gluon on shell in
+        the frame where the parton has rapidity 0, and therefore also in the lab.
 
         Returns (cols, x_eval, weight):
             cols    omega shells with a non-empty allowed range, (n_cols,)
@@ -1462,7 +1482,7 @@ class ShellAccumulator:
             weight  (n_k, n_ksub, n_cols * n_wsub) -- multiply the emulator's dN/(dx d^2k) by this, sum over the
                     k_perp slices and the omega slices of each column, and by dphi per phi bin
         """
-        x_min, x_max, _, _, valid = kinematic_domain(0.5, E_prime, mu)
+        x_min, x_max, _, _, valid = kinematic_domain(0.5, E_rest, mu, u_perp=0.0)
         if not bool(valid):
             return np.array([], dtype=int), np.array([]), np.zeros((self.n_kperp, self.n_ksub, 0))
         lo = np.maximum(self.w_edges[:-1], float(x_min) * E)
@@ -1482,8 +1502,8 @@ class ShellAccumulator:
         f4 = (np.arange(4) + 0.5) / 4
         le = np.log(edges)
         w_nodes = np.exp(le[:, :-1, None] + np.diff(le, axis=1)[:, :, None] * f4[None, None, :])  # (n_cols, nw, 4)
-        _, _, _, kmax2, ok = kinematic_domain(w_nodes / E, E, mu)
-        k2_hi_allowed = np.where(ok, np.minimum(kmax2, w_nodes ** 2), -np.inf)  # (n_cols, nw, 4)
+        _, _, _, kmax2, ok = kinematic_domain(w_nodes / E, E_rest, mu, u_perp=0.0)
+        k2_hi_allowed = np.where(ok, np.minimum(kmax2, (w_nodes * self.sin_theta) ** 2), -np.inf)  # (n_cols, nw, 4)
         ks_lo2 = self.ks_edges[:, :-1] ** 2  # (n_k, n_ksub)
         ks_hi2 = self.ks_edges[:, 1:] ** 2
         lo2 = np.maximum(ks_lo2, mu ** 2)[:, :, None, None, None]
@@ -1522,9 +1542,10 @@ class ShellAccumulator:
         # Angle of u_perp in the fixed birth-frame basis. The emulator's phi = 0 points along u_perp.
         psi = float(np.arctan2(np.dot(u_perp_vec, self.e_y), np.dot(u_perp_vec, self.e_x))) if uperp > 0.0 else 0.0
 
-        # Kinematic window in the frame the emulator is evaluated in (longitudinal fluid rest frame)
-        E_prime = E * (1.0 - uz) / np.sqrt(1.0 - uz ** 2)
-        cols, x_eval, weight = self.cell_rule(E, E_prime, mu)
+        # Kinematic window at the parton's energy in the fluid's rest frame, as in the emulator
+        boost = rest_frame_boost(uperp, uz)
+        self.max_boost = max(self.max_boost, boost)
+        cols, x_eval, weight = self.cell_rule(E, boost * E, mu)
         if cols.size == 0:
             return
 
@@ -1560,7 +1581,8 @@ class ShellAccumulator:
         k_perp^2 (d^2k measure) over the part of the shell's k_perp range that is kinematically allowed at this omega,
         uniform in phi. E_now: parent energy after earlier recoils. Returns None if nothing is allowed.
         """
-        x_lo, x_hi, _, _, ok_E = kinematic_domain(0.5, E_now, mu)
+        E_rest = E_now * (self.max_boost if self.max_boost > 0.0 else 1.0)
+        x_lo, x_hi, _, _, ok_E = kinematic_domain(0.5, E_rest, mu, u_perp=0.0)
         w_lo = max(self.w_edges[iw], float(x_lo) * E_now)
         w_hi = min(self.w_edges[iw + 1], float(x_hi) * E_now)
         if (not bool(ok_E)) or w_hi <= w_lo:
@@ -1569,9 +1591,9 @@ class ShellAccumulator:
         phi = float(self.rng.uniform(self.phi_edges[iphi], self.phi_edges[iphi + 1]))
         if omega > budget:
             return None
-        _, _, kperp_min, kperp_max_sq, ok = kinematic_domain(omega / E_now, E_now, mu)
+        _, _, kperp_min, kperp_max_sq, ok = kinematic_domain(omega / E_now, E_rest, mu, u_perp=0.0)
         k2_lo = max(self.k_edges[ik] ** 2, float(kperp_min) ** 2)
-        k2_hi = min(self.k_edges[ik + 1] ** 2, float(kperp_max_sq), omega ** 2)
+        k2_hi = min(self.k_edges[ik + 1] ** 2, float(kperp_max_sq), (omega * self.sin_theta) ** 2)
         if (not ok) or k2_hi <= k2_lo:
             return None
         return omega, phi, float(np.sqrt(self.rng.uniform(k2_lo, k2_hi)))

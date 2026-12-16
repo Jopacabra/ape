@@ -109,6 +109,7 @@ class TestFill(VacuumCase):
     def quadrature(self, p, channel, flavour, q2_max, kt_max, theta_max):
         """Independent evaluation of the filled N_0: nested quadrature of the LO spectrum below every limit."""
         E, kmin = float(np.linalg.norm(p.p3)), 0.5
+        s = math.hypot(p.px, p.py) / E  # kinematic edges at E -> p_T
         is_gluon = p.isg
         m_c = vs.MASSES[abs(p.id)] if channel == "g" else vs.MASSES[flavour]
         m_b = 0.0 if channel == "g" else vs.MASSES[flavour]
@@ -116,15 +117,15 @@ class TestFill(VacuumCase):
         def inner(lw):
             w = math.exp(lw)
             x = w / E
-            hi = min(min(w, E - w) ** 2 - kmin ** 2, kt_max ** 2, x * (1 - x) * q2_max, (x * (1 - x) * E * theta_max) ** 2,
+            hi = min((s * min(w, E - w)) ** 2 - kmin ** 2, kt_max ** 2, x * (1 - x) * q2_max, (x * (1 - x) * E * theta_max) ** 2,
                      float(formation.seam_kt2_max(w, E, p.pz / E, (p.t, p.x, p.y, p.z), TAU0, 1.0, m_b, m_c)))
             lo = kmin ** 2 if channel == "g" else max(kmin ** 2, 4 * vs.MASSES[flavour] ** 2 * x * (1 - x))
             if hi <= lo:
                 return 0.0
             l = np.linspace(math.log(lo), math.log(hi), 201)
             return float(vs.x_kernel(x, is_gluon, channel)) * np.trapezoid(vs.alpha_s(np.exp(l)), l) / (2 * math.pi)
-        wmax = 0.5 * E if channel == "g" and is_gluon else E - math.sqrt(2) * kmin
-        l = np.linspace(math.log(math.sqrt(2) * kmin), math.log(wmax), 4001)
+        wmax = 0.5 * E if channel == "g" and is_gluon else E - math.sqrt(2) * kmin / s
+        l = np.linspace(math.log(math.sqrt(2) * kmin / s), math.log(wmax), 4001)
         return np.trapezoid([inner(a) for a in l], l)
 
     def test_matches_quadrature(self):
@@ -139,6 +140,17 @@ class TestFill(VacuumCase):
                                                limits.get("kt_max", math.inf), 0.4 if ao else math.inf)
                     self.assertAlmostEqual(acc.n0[3 * i].sum() / expected, 1.0, delta=0.01,
                                            msg=f"pid {pid}, {channel} {flavour}, AO {ao}")
+
+    def test_independent_of_rapidity(self):
+        """A boost along the beam does not change N_0. Without a seam this is exact up to the shell grid's omega nodes."""
+        for p_T in (10.0, 50.0):
+            for tau0, tolerance in ((0.0, 0.005), (TAU0, 0.04)):
+                n = []
+                for y in (0.0, 1.0, 2.4):
+                    p = parton(E=p_T * math.cosh(y), direction=(1.0, 0.0, math.sinh(y)), t=0.01 * math.cosh(y))
+                    p.z_0 = p.z = 0.01 * math.sinh(y)
+                    n.append(pi.ShellAccumulator(p, vacuum=True, tau0=tau0).n0_filled)
+                np.testing.assert_allclose(n, n[0], rtol=tolerance, err_msg=f"p_T {p_T}, tau0 {tau0}")
 
     def test_limits_are_recorded(self):
         free = pi.ShellAccumulator(parton(E=30.0), vacuum=True, tau0=TAU0)

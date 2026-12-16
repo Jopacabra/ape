@@ -83,8 +83,9 @@ def _import_stack(need_nn):
         # radiation_nn needs torch; reproduce its numpy kinematic_domain exactly (flow-rad-nn radiation_nn.py)
         mod = types.ModuleType("radiation_nn")
 
-        def kinematic_domain(x, E, mu):
-            x, E, mu = (np.asarray(a, dtype=float) for a in (x, E, mu))
+        def kinematic_domain(x, E, mu, u_perp):
+            x, E, mu, u_perp = (np.asarray(a, dtype=float) for a in (x, E, mu, u_perp))
+            E = E / np.sqrt(1.0 - u_perp ** 2)
             x_min = 2.0 ** 0.5 * mu / E
             x_max = 1.0 - x_min
             kperp_min_sq = mu ** 2
@@ -187,7 +188,7 @@ class ExplicitKernel:
             val = val + self.t234(x, k, E, mu, z0, zf)
         val = val / (x[None, :] * (2.0 * np.pi) ** 2)
         if mask:
-            _, _, kmin, kmax2, valid = self.s.kinematic_domain(x[None, :], E, mu)
+            _, _, kmin, kmax2, valid = self.s.kinematic_domain(x[None, :], E, mu, u_perp=0.0)
             ok = valid & (k[:, None] > kmin) & (k[:, None] ** 2 < kmax2)
             val = np.where(ok, val, 0.0)
         self._cache[key] = val
@@ -278,7 +279,7 @@ def explicit_cumulative(s, kernel, grid, E, T, CR, z_values, terms="all", n_sub=
             for j in range(nsw):
                 w = w_nodes[c, j]
                 x = w / E
-                _, _, _, kmax2, ok = s.kinematic_domain(x, E, mu)
+                _, _, _, kmax2, ok = s.kinematic_domain(x, E, mu, u_perp=0.0)
                 if not bool(ok):
                     continue
                 lo = np.maximum(k2e[:-1], mu ** 2)
@@ -327,7 +328,7 @@ def cell_acceptance(s, grid, E, mu, rng, n=4000):
     acc = np.zeros((grid.n_kperp, grid.n_omega))
     for c in range(grid.n_omega):
         w = np.exp(rng.uniform(np.log(grid.w_edges[c]), np.log(grid.w_edges[c + 1]), n))
-        _, _, kmin, kmax2, ok = s.kinematic_domain(w / E, E, mu)
+        _, _, kmin, kmax2, ok = s.kinematic_domain(w / E, E, mu, u_perp=0.0)
         for a in range(grid.n_kperp):
             lo = np.maximum(grid.k_edges[a] ** 2, kmin ** 2)
             hi = np.minimum(np.minimum(grid.k_edges[a + 1] ** 2, kmax2), w ** 2)
