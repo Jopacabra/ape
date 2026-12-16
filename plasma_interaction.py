@@ -4,6 +4,7 @@ import config
 import hard_particles
 import plasma
 import utilities
+import bisect
 import logging
 import os
 import sys
@@ -1207,6 +1208,15 @@ bracket F(a) = a (1 + cos a) - 2 sin a gains exactly +4 pi between consecutive m
 RELEASE_PHASE = 2 pi (the default), every released window is therefore non-negative at leading log. Windows of
 length pi are not: they alternate in sign.
 
+The release only decides THAT there is an emission. It is the earliest time at which the probability is well defined, not
+the time of the emission. Every gluon is placed
+    FSR_TAUF_C1 * tau_f after its window opened,      at t_birth + 2 pi (n - 1) tau_f + c_1 tau_f for window n,
+on the parton's recorded path (ParentPath). c_1 is the same as in the seam with Pythia, so N_0 appears where the seam says
+that it forms. A gluon can appear before the scattering that contributed to it: GLV contains emission before and after the
+scattering, and their interference. This holds only within a window. Further away, the interference averages out.
+Between the emission and the release, the parton is scattered and radiates with the momentum it had without the emission,
+an error of order x. The total momentum is conserved at every release.
+
 Emissions do NOT reset the clock. This is independent (Poisson) emission. The parent only recoils.
 
 At medium exit (T < T_HRG, leaving the grid, or |eta_s| too large), every shell is flushed: its positive part is
@@ -1215,9 +1225,8 @@ released and its negative part is recorded. That negative residual is the cohere
 use, for example to reweight the vacuum shower.
 
 Vacuum radiation (jet.tauf.VACUUM, docs/tauf_vacuum_shower.md): each shell is also filled once, at birth, with the
-leading-order vacuum spectrum N_0, inside the parton's inherited limits. A shell that holds N_0 closes its first window at
-N0_RELEASE_PHASE * tau_f (with the exact tau_f = 2 omega (1 - x) / k_perp^2), and N_0 + N_1 are released together, so
-negative N_1 suppresses real vacuum radiation instead of being clipped. Its later windows stay on the grid above.
+leading-order vacuum spectrum N_0, inside the parton's inherited limits. N_0 + N_1 are released together when the first window
+closes, so negative N_1 suppresses real vacuum radiation instead of being clipped.
 
 Negative probability in any in-medium window is clipped and stored as `rad_neg_clipped`. It should stay small
 compared with `rad_N_released`.
@@ -1243,6 +1252,46 @@ def _rotation_between(a, b):
         return 2.0 * np.outer(e1, e1) - np.eye(3)
     vx = np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]])
     return np.eye(3) + vx + vx @ vx / (1.0 + c)
+
+
+class ParentPath:
+    """
+    Where a parton has been, and with which momentum, since the start of its shells. Emissions are placed on it after the
+    fact. p[i] is the momentum held from the point x[i] = (t, x, y, z) on.
+    """
+    def __init__(self, particle):
+        self.x = [np.asarray(particle.coords_cart, dtype=float)]
+        self.p = [np.asarray(particle.p3, dtype=float)]
+
+    def update(self, particle):
+        """Add the parton's current state. Replaces the last momentum if the parton has not moved since."""
+        x, p = np.asarray(particle.coords_cart, dtype=float), np.asarray(particle.p3, dtype=float)
+        if x[0] > self.x[-1][0]:
+            self.x.append(x)
+            self.p.append(p)
+        else:
+            self.p[-1] = p
+
+    def _index(self, t):
+        return max(bisect.bisect_right(self.x, t, key=lambda x: x[0]) - 1, 0)
+
+    def at(self, t):
+        """Position and momentum at time t. Later than the last point: straight on."""
+        i = self._index(t)
+        x, p = self.x[i], self.p[i]
+        if i + 1 < len(self.x):
+            return x + (t - x[0]) / (self.x[i + 1][0] - x[0]) * (self.x[i + 1] - x), p
+        return x + (t - x[0]) * np.concatenate([[1.0], p / np.linalg.norm(p)]), p
+
+    def recoil(self, t, dp):
+        """Change the momentum by dp from time t on, and in any case now. Positions are kept, an error of order x."""
+        i = self._index(t)
+        if i + 1 < len(self.x) and t > self.x[i][0]:
+            self.x.insert(i + 1, self.at(t)[0])
+            self.p.insert(i + 1, self.p[i])
+            i += 1
+        for j in range(i, len(self.p)):
+            self.p[j] = self.p[j] + dp
 
 
 class ShellAccumulator:
@@ -1308,7 +1357,11 @@ class ShellAccumulator:
         # Formation time (fm) and release window of every (k_perp, omega) shell
         self.tauf = 2.0 * self.w[None, :] / (self.k[:, None] ** 2) * _HBARC
         self.window = self.release_phase * self.tauf
-        self.next_release = self.window.copy()
+        # The shells start with the medium, not at birth: windows that closed before are over
+        self.path = ParentPath(particle)
+        self.opened = np.floor((particle.t - self.t_birth) / self.window) * self.window  # when the current window opened
+        self.next_release = self.opened + self.window
+        self.c1 = config.jet.pythia.FSR_TAUF_C1
 
         self.counts = np.zeros((self.n_kperp, self.n_phi, self.n_omega))
         self.last_mu = np.nan
@@ -1341,7 +1394,6 @@ class ShellAccumulator:
             raise ValueError(f"N0_KT_MIN must be at least {vacuum_shower.KT_FLOOR} GeV.")
         self.kappa = float(s.N0_KAPPA)
         self.tau0 = float(tau0) if tau0 is not None else 0.0
-        self.c1 = config.jet.pythia.FSR_TAUF_C1
         self.birth = (particle.t_0, particle.x_0, particle.y_0, particle.z_0)
         self.is_gluon = bool(particle.isg)
         self.pid = int(particle.id)
@@ -1363,11 +1415,6 @@ class ShellAccumulator:
         self.n0_removed_ao = float(no_ao.sum()) - self.n0_filled
         self.n0_removed_ceiling = float(free.sum() - no_ao.sum())
         self.emptied = (free.sum(axis=0) > 0.0) & (self.n0.sum(axis=0) == 0.0)
-
-        # First window. Shells without N_0 have nothing to interfere with and stay on the release_phase grid.
-        one_minus_x = np.clip(1.0 - self.w / E, 1e-3, None)
-        self.first_window = float(s.N0_RELEASE_PHASE) * self.tauf * one_minus_x[None, :]
-        self.next_release = np.where(self.n0.sum(axis=0) > 0.0, self.first_window, self.next_release)
 
         self.neg_ceiling = 0.0      # |negative N_1| clipped in shells that the limits emptied of N_0
         self.n_ceil_cont = 0        # emissions cut off by the ceiling from this parton's own releases
@@ -1397,9 +1444,13 @@ class ShellAccumulator:
             k2 = np.minimum(np.minimum(k2, self.kt_max ** 2), x * (1.0 - x) * q2_max)
         if angular_ordering:
             k2 = np.minimum(k2, (x * (1.0 - x) * E * self.theta_max) ** 2)
-        mass = vacuum_shower.MASSES
-        m_b, m_c = (0.0, mass.get(abs(self.pid), 0.0)) if channel == "g" else (mass[flavour], mass[flavour])
+        m_b, m_c = self.channel_masses(channel, flavour)
         return np.minimum(k2, formation.seam_kt2_max(omega, E, self.e_z[2], self.birth, self.tau0, self.c1, m_b, m_c))
+
+    def channel_masses(self, channel, flavour):
+        """Masses of the daughter with energy omega and of the other one, as in the seam."""
+        mass = vacuum_shower.MASSES
+        return (0.0, mass.get(abs(self.pid), 0.0)) if channel == "g" else (mass[flavour], mass[flavour])
 
     def vacuum_kt2_min(self, omega, E, channel, flavour):
         """Infrared cutoff, plus the quark pair's mass threshold k_perp^2 / (x (1 - x)) > 4 m^2, as in Pythia."""
@@ -1563,17 +1614,38 @@ class ShellAccumulator:
     ###########
     def release_due(self, particle):
         """Release every shell whose window closed by the particle's current time. Call AFTER propagating."""
+        self.path.update(particle)
         L = particle.t - self.t_birth
         due = L >= self.next_release
         if not due.any():
             return []
-        n_closed = np.floor(L / self.window[due])
-        self.next_release[due] = (n_closed + 1.0) * self.window[due]
-        return self._release(due, particle, at_exit=False)
+        released = self._release(due, particle, at_exit=False)
+        self.opened[due] = np.floor(L / self.window[due]) * self.window[due]
+        self.next_release[due] = self.opened[due] + self.window[due]
+        return released
 
     def release_all(self, particle):
         """Flush every shell at medium exit."""
         return self._release(np.ones((self.n_kperp, self.n_omega), dtype=bool), particle, at_exit=True)
+
+    def _emission_time(self, ik, iw, point=None, channel="g", flavour=21):
+        """
+        Time [fm] at which an emission from the current window of shell (ik, iw) appears: c_1 tau_f after the window opened.
+
+        point = (omega, k_perp) of a vacuum emission: c_1 tau_f is then the formation time of the seam with Pythia, from the
+        same function, so that everything from N_0 appears after tau_0. Medium-induced emissions use the tau_f of the shell,
+        like the window itself. They never appear before the shells start: that region belongs to Pythia.
+        """
+        if point is None:
+            wait = self.c1 * self.tauf[ik, iw] * max(1.0 - self.w[iw] / self.E_birth, 1e-3)
+        else:
+            (omega, kperp), E = point, self.E_birth
+            kz = np.sqrt(omega ** 2 - kperp ** 2)
+            m_b, m_c = self.channel_masses(channel, flavour)
+            b = (np.sqrt(omega ** 2 + m_b ** 2), kperp, 0.0, kz)
+            c = (np.sqrt((E - kz) ** 2 + kperp ** 2 + m_c ** 2), -kperp, 0.0, E - kz)
+            wait = formation.formation_point((0.0, 0.0, 0.0, 0.0), b, c, self.c1)[0]
+        return max(float(self.t_birth + self.opened[ik, iw] + wait), float(self.path.x[0][0]))
 
     def _sample_medium(self, ik, iphi, iw, E_now, budget, mu):
         """
@@ -1599,6 +1671,11 @@ class ShellAccumulator:
         return omega, phi, float(np.sqrt(self.rng.uniform(k2_lo, k2_hi)))
 
     def _release(self, mask2d, particle, at_exit):
+        """
+        Release the given shells. Returns a list of dicts with the gluons' momentum "k" and position "x" = (t, x, y, z). The
+        caller applies the recoil. With vacuum radiation, see _release_vacuum.
+        """
+        self.path.update(particle)
         if self.vacuum:
             return self._release_vacuum(mask2d, particle, at_exit)
         mask3d = np.broadcast_to(mask2d[:, None, :], self.counts.shape)
@@ -1629,11 +1706,6 @@ class ShellAccumulator:
         budget = E_parent - config.jet.thermalization.EMIN
         mu = self.last_mu if np.isfinite(self.last_mu) else mu_DeBye(T=config.jet.T_HRG)
 
-        if self.frame == "current":
-            R = _rotation_between(self.e_z, p / E_parent)
-        else:
-            R = None
-
         emissions = []
         spent = 0.0
         for a, b, c in zip(ik, iphi, iw):
@@ -1645,23 +1717,23 @@ class ShellAccumulator:
 
             kz = np.sqrt(omega ** 2 - kperp ** 2)
             k = kperp * np.cos(phi) * self.e_x + kperp * np.sin(phi) * self.e_y + kz * self.e_z
-            if R is not None:
-                k = R @ k
-            emissions.append(np.asarray(k, dtype=float))
+            t_em = self._emission_time(a, c)
+            x_em, p_em = self.path.at(t_em)
+            if self.frame == "current":
+                k = _rotation_between(self.e_z, p_em / np.linalg.norm(p_em)) @ k
+            self.path.recoil(t_em, -k)
+            emissions.append({"k": np.asarray(k, dtype=float), "x": x_em})
             spent += omega
 
         return emissions
 
-    def _tauf_of(self, point, ik, iw):
-        """Formation time 2 omega (1 - x) / k_perp^2 [fm] of a vacuum draw, or of the shell if there is none."""
-        if point is None:
-            return float(self.tauf[ik, iw] * max(1.0 - self.w[iw] / self.E_birth, 1e-3))
-        return 2.0 * point[0] * (1.0 - point[0] / self.E_birth) / point[1] ** 2 * _HBARC
-
     def _release_vacuum(self, mask2d, particle, at_exit):
         """
-        Release N_0 + N_1 from the given shells, in order of formation time. Unlike _release, this applies the recoils to
+        Release N_0 + N_1 from the given shells, in order of emission time. Unlike _release, this applies the recoils to
         the particle itself, because every emission changes the kinematics and the ceiling of the next one.
+
+        Each branching uses the parton's momentum at the time of the emission. The momentum between then and now is corrected
+        for the recoil (self.path). A g -> q qbar ends the parton in the past: the caller has to drop what it emitted later.
 
         Returns a list of dicts: "k" (3-momentum), "x" (position), "id", "first" (first of the two quarks of a
         splitting), "vacuum" (drawn from N_0), and the new parton's limits "q2_max" and "xi_max".
@@ -1683,7 +1755,7 @@ class ShellAccumulator:
             self.N_released += float(pos.sum())
             self.neg_clipped += float(neg.sum()) - neg_ceiling
 
-        # Draw the emissions: (formation time, ik, iphi, iw, channel index, (omega, k_perp) or None if medium-induced).
+        # Draw the emissions: (emission time, ik, iphi, iw, channel index, (omega, k_perp) or None if medium-induced).
         # sample_vacuum fails only in shells with a vanishing allowed sliver; that emission is lost.
         draws = []
         n = int(self.rng.poisson(pos.sum()))
@@ -1696,7 +1768,7 @@ class ShellAccumulator:
                 if from_vacuum and point is None:
                     self.n_kin_lost += 1
                     continue
-                draws.append((self._tauf_of(point, ik, iw), ik, iphi, iw, 0, point))
+                draws.append((self._emission_time(ik, iw, point), ik, iphi, iw, 0, point))
         qq = n0[1:]
         n = int(self.rng.poisson(qq.sum())) if qq.size else 0
         if n:
@@ -1706,43 +1778,43 @@ class ShellAccumulator:
                 if point is None:
                     self.n_kin_lost += 1
                     continue
-                draws.append((self._tauf_of(point, ik, iw), ik, int(self.rng.integers(self.n_phi)), iw, ic + 1, point))
+                t_em = self._emission_time(ik, iw, point, *self.channels[ic + 1])
+                draws.append((t_em, ik, int(self.rng.integers(self.n_phi)), iw, ic + 1, point))
         draws.sort(key=lambda d: d[0])
 
         mu = self.last_mu if np.isfinite(self.last_mu) else mu_DeBye(T=config.jet.T_HRG)
         emissions = []
-        for tauf, ik, iphi, iw, ic, point in draws:
-            p = np.asarray(particle.p3, dtype=float)
+        for t_em, ik, iphi, iw, ic, point in draws:
+            x_em, p = self.path.at(t_em)
             E = float(np.linalg.norm(p))
             channel, flavour = self.channels[ic]
             from_vacuum = point is not None
+            # The parton has to be able to afford the emission when it happens, and still now, after what was released
+            # before. A parton that ends at t_em has no "now".
+            energies = [E] if channel == "qq" else [E, float(np.linalg.norm(particle.p3))]
             if from_vacuum:
                 # The number of emissions was set by the region allowed at birth. Where recoil or the parton's own
                 # releases have closed part of it since, that part of the number has to go too.
-                if not self.vacuum_allowed(*point, E, channel, flavour, min(self.q2_birth, particle.q2_max)):
-                    if self.vacuum_allowed(*point, E, channel, flavour, self.q2_birth):
+                def allowed(q2_max):
+                    return all(self.vacuum_allowed(*point, e, channel, flavour, q2_max) for e in energies)
+                if not allowed(min(self.q2_birth, particle.q2_max)):
+                    if allowed(self.q2_birth):
                         self.n_ceil_cont += 1
                     else:
                         self.n_kin_lost += 1
                     continue
                 drawn = (point[0], self.rng.uniform(self.phi_edges[iphi], self.phi_edges[iphi + 1]), point[1])
             else:
-                drawn = self._sample_medium(ik, iphi, iw, E, E - config.jet.thermalization.EMIN, mu)
+                drawn = self._sample_medium(ik, iphi, iw, min(energies), min(energies) - config.jet.thermalization.EMIN, mu)
                 if drawn is None:
                     self.n_kin_lost += 1
                     continue
             omega, phi, kperp = drawn
             k = kperp * np.cos(phi) * self.e_x + kperp * np.sin(phi) * self.e_y + np.sqrt(omega ** 2 - kperp ** 2) * self.e_z
-            # N_0 is always emitted around the parent's current direction: its k_perp sets the virtuality of the
+            # N_0 is always emitted around the parent's direction at the emission: its k_perp sets the virtuality of the
             # branching, which an axis from before the last recoil would spoil.
             if from_vacuum or self.frame == "current":
                 k = _rotation_between(self.e_z, p / E) @ k
-
-            # Position: here, or further along the path if the emission forms later than the parton's last step
-            x_now = np.asarray(particle.coords_cart, dtype=float)
-            if from_vacuum:
-                t_form = self.t_birth + float(config.jet.tauf.N0_RELEASE_PHASE) * tauf
-                x_now += max(t_form - particle.t, 0.0) * np.concatenate([[1.0], p / E])
 
             # Limits from the invariant mass of the released pair (massless, on-shell daughters)
             rest = p - k
@@ -1750,7 +1822,7 @@ class ShellAccumulator:
             q2_split = max((omega + E_rest) ** 2 - E ** 2, 0.0)
             xi_split = 1.0 - float(np.dot(k, rest)) / max(omega * E_rest, 1e-12)
             z = omega / E
-            new = {"k": k, "x": x_now, "id": flavour, "first": True, "vacuum": bool(from_vacuum),
+            new = {"k": k, "x": x_em, "id": flavour, "first": True, "vacuum": bool(from_vacuum),
                    "q2_max": self.kappa * z * q2_split, "xi_max": xi_split}
             emissions.append(new)
             if channel == "qq":  # The gluon ends here, with whatever it had left in its shells
@@ -1758,7 +1830,9 @@ class ShellAccumulator:
                 self.split = True
                 break
             particle.q2_max = min(particle.q2_max, self.kappa * (1.0 - z) * q2_split)  # xi_max stays, see the docs
+            before = np.asarray(particle.p3, dtype=float)
             particle.apply_deltap(hard_particles.ParticleDelta(dpx=-k[0], dpy=-k[1], dpz=-k[2]))
+            self.path.recoil(t_em, np.asarray(particle.p3, dtype=float) - before)
         return emissions
 
     def finalize(self, particle, discarded=False):

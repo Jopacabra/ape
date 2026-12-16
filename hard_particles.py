@@ -208,6 +208,7 @@ class Particle:
     rad_n0_removed_ceiling: float = 0.0  # ... excluded at fill by the ceiling (q2_max and kt_max)
     rad_n0_removed_ao: float = 0.0       # ... excluded at fill by angular ordering
     rad_ceil_cont_active: int = 0        # emissions that the ceiling from this parton's own releases cut off (expect few)
+    rad_n_after_split: int = 0           # emissions dropped because the gluon had already ended in g -> q qbar
     rad_neg_ceiling: float = 0.0         # |negative N_1| clipped in shells that the ceiling or AO emptied of N_0
 
     # Elastic diagnostics, filled only by COL_MODEL "flow_sampled" (see plasma_interaction.sampled_collisional_delta)

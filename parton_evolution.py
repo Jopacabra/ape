@@ -1,3 +1,4 @@
+import bisect
 import logging
 import numpy as np
 from scipy.special import keip_zeros, kerp_zeros
@@ -23,22 +24,32 @@ True if the particle was evolved the full t_evolve window requested or false if 
 
 
 def _apply_released(particle, released, emission_momenta_total, emission_coords_total):
-    """Recoil the parent against released gluons and record them at the parent's current position."""
+    """Recoil the parent against released gluons and record them at the point of the path where they appear."""
     if not released:
         return
-    total_k = np.sum(released, axis=0)
+    total_k = np.sum([e["k"] for e in released], axis=0)
     particle.apply_deltap(hard_particles.ParticleDelta(dpx=-total_k[0], dpy=-total_k[1], dpz=-total_k[2]))
-    for k in released:
-        emission_momenta_total.append(k)
-        emission_coords_total.append(particle.coords_cart)
-
-
-def _record_vacuum_released(particle, released, emission_momenta_total, emission_coords_total):
-    """Same for shells that hold vacuum radiation, which have already applied the recoils themselves."""
     for e in released:
         emission_momenta_total.append(e["k"])
         emission_coords_total.append(e["x"])
-        particle.emission_info.append({key: e[key] for key in ("id", "first", "vacuum", "q2_max", "xi_max")})
+
+
+def _record_vacuum_released(particle, released, emission_momenta_total, emission_coords_total):
+    """
+    Same for shells that hold vacuum radiation, which have already applied the recoils themselves. Keeps the emissions in
+    order of time. A g -> q qbar ends the parton when it happens, so whatever the parton emitted later is dropped: the
+    quarks start with the momentum from before those emissions, and radiate themselves from there on.
+    """
+    for e in released:
+        info = {key: e[key] for key in ("id", "first", "vacuum", "q2_max", "xi_max")}
+        n = bisect.bisect_right(emission_coords_total, e["x"][0], key=lambda x: x[0])
+        if e["id"] != 21 and e["first"]:
+            particle.rad_n_after_split += len(emission_coords_total) - n
+            for entries in (emission_momenta_total, emission_coords_total, particle.emission_info):
+                del entries[n:]
+        emission_momenta_total.insert(n, e["k"])
+        emission_coords_total.insert(n, e["x"])
+        particle.emission_info.insert(n, info)
 
 
 def evolve_in_vacuum(particle: hard_particles.Particle, tau0, rng):

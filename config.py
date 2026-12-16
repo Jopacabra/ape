@@ -149,7 +149,6 @@ class jet:
         # Vacuum radiation (N_0) in the shells, refilling what jet.pythia.FSR_TAUF_VETO removes. See
         # docs/tauf_vacuum_shower.md.
         VACUUM = bool(_c.get('VACUUM', False))
-        N0_RELEASE_PHASE = float(_c.get('N0_RELEASE_PHASE', 3.141592653589793))  # N_0 is released after this * tau_f
         N0_KT_MIN = float(_c.get('N0_KT_MIN', 0.5))  # [GeV] infrared cutoff, matched to Pythia's TimeShower:pTmin
         N0_ANGULAR_ORDERING = bool(_c.get('N0_ANGULAR_ORDERING', False))  # soft-gluon coherence for N_0
         N0_KAPPA = float(_c.get('N0_KAPPA', 1.0))  # virtuality ceiling factor: {1/2, 1, 2} is an NLL uncertainty band

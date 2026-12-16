@@ -51,7 +51,7 @@ jet:  # Parameters for the jet production processes to be run
         BIAS_POWER: 4  # Power of the bias function for hard scattering pThat
         SHOWER: True  # If True, take Pythia vacuum jets. If False, take only hard scattering process particles.
         FSR_TAUF_VETO: False  # Veto final-state emissions that form after the medium's tau0. Optional. Use together with tauf.VACUUM, which refills them.
-        FSR_TAUF_C1: 1.0  # Emissions form at (parent's birth) + C1 * tau_f, tau_f = 2 E / Q^2. Optional.
+        FSR_TAUF_C1: 1.0  # Emissions form at (parent's birth) + C1 * tau_f, tau_f = 2 E / Q^2. Also where the shells' gluons appear, after their window opens. Optional.
     TAU_PROD: 0.01  # When the hard process occurs -- hard partons freestream until "TAU_FS". >= 0.01 fm.
     DT: 0.1  # [fm] Timestep in lab frame used for parton propagation -- plasma properties assumed constant over dtau
     T_HRG: 0.151  # [GeV] Temperature in GeV at which to consider the medium hadronized - cuts off medium interactions
@@ -72,7 +72,6 @@ jet:  # Parameters for the jet production processes to be run
         FRAME: "birth"  # Axis for emitted momenta: "birth" (GLV jet axis) or "current" (parent direction at release)
         EXIT_RELEASE: True  # At medium exit, release the positive part of unreleased shells
         VACUUM: False  # Add vacuum radiation (N_0) to the shells. Needs pythia.FSR_TAUF_VETO. See docs/tauf_vacuum_shower.md.
-        N0_RELEASE_PHASE: 3.141592653589793  # Vacuum + medium radiation is first released after this * tau_f, then on the RELEASE_PHASE grid
         N0_KT_MIN: 0.5  # [GeV] Infrared k_perp cutoff of N_0, matched to Pythia's TimeShower:pTmin
         N0_ANGULAR_ORDERING: False  # Limit the vacuum radiation of each new parton to the angle of the branching that made it
         N0_KAPPA: 1.0  # Factor on the inherited virtuality ceiling. Vary over {0.5, 1, 2} for an NLL uncertainty band; NOT a tuning parameter.

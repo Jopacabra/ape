@@ -211,7 +211,7 @@ class TestShellAccumulator(unittest.TestCase):
         acc.counts[:, :, acc.w > 0.2 * E] = 5.0  # absurdly many hard gluons
         for _ in range(50):
             emissions = acc.release_all(particle)
-            spent = sum(np.linalg.norm(k) for k in emissions)
+            spent = sum(np.linalg.norm(e["k"]) for e in emissions)
             self.assertLessEqual(spent, E - config.jet.thermalization.EMIN + 1e-9)
             acc.counts[:, :, acc.w > 0.2 * E] = 5.0
         self.assertGreater(acc.n_kin_lost, 0)
@@ -227,8 +227,62 @@ class TestShellAccumulator(unittest.TestCase):
         acc.counts[ik, :, iw] = 3.0 / acc.n_phi
         emissions = acc.release_all(particle)
         self.assertGreater(len(emissions), 0)
-        for k in emissions:
+        for k in (e["k"] for e in emissions):
             self.assertGreater(np.dot(k / np.linalg.norm(k), new_dir), 0.5)
+
+    def test_emission_point(self):
+        """Gluons appear c_1 tau_f after their window opened, on the parent's path, whenever they are released."""
+        particle = make_gluon(E=100.0)
+        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        acc.last_mu = 0.5
+        ik, iw = self._valid_cell(acc, 100.0, 0.5)
+        tauf, n_seen = acc.tauf[ik, iw], 0
+        dt = 0.37 * tauf
+        for step in range(60):
+            particle.prop(dt=dt)
+            # A kick changes the direction of the path, but not the energy
+            particle.px, particle.py = 100.0 * np.cos(0.01 * step), 100.0 * np.sin(0.01 * step)
+            acc.counts[ik, :, iw] += 1.0 / acc.n_phi
+            for e in acc.release_due(particle):
+                window = np.floor((particle.t - acc.t_birth) / acc.window[ik, iw]) - 1  # the one that just closed
+                expected = window * 2 * np.pi * tauf + acc.c1 * tauf * (1 - acc.w[iw] / acc.E_birth)
+                self.assertAlmostEqual(e["x"][0] - acc.t_birth, expected, places=9)
+                before = [x for x in acc.path.x if x[0] <= e["x"][0] + 1e-12][-1]  # the emission is a point of the path
+                np.testing.assert_allclose(e["x"], before, atol=1e-9)
+                n_seen += 1
+        self.assertGreater(n_seen, 10)
+
+    def test_windows_closed_before_the_medium(self):
+        """Shells that start after birth are in the middle of a window, and emit nothing before they start."""
+        particle = make_gluon(E=100.0)
+        particle.prop(dt=0.36)
+        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        L = particle.t - acc.t_birth
+        self.assertTrue(np.all((acc.opened <= L) & (L < acc.next_release)))
+        ratio = acc.next_release / acc.window
+        np.testing.assert_allclose(ratio, np.round(ratio), atol=1e-9)
+        self.assertTrue((acc.opened > 0).any() and (acc.opened == 0).any())
+        times = [acc._emission_time(i, j) for i in range(acc.n_kperp) for j in range(acc.n_omega)]
+        self.assertGreaterEqual(min(times), particle.t)
+
+
+class TestParentPath(unittest.TestCase):
+    def test_interpolation_and_recoil(self):
+        particle = make_gluon(E=10.0)
+        path = pi.ParentPath(particle)
+        for _ in range(3):
+            particle.prop(dt=0.1)
+            path.update(particle)
+        t0, dp = path.x[0][0], np.array([-1.0, 0.5, 0.0])
+        x, p = path.at(t0 + 0.15)
+        np.testing.assert_allclose(x - path.x[0], [0.15, 0.15, 0.0, 0.0], atol=1e-12)
+        path.recoil(t0 + 0.15, dp)
+        np.testing.assert_allclose(path.at(t0 + 0.14)[1], p, atol=1e-12)
+        for t in (0.15, 0.17, 0.25, 0.3, 5.0):
+            np.testing.assert_allclose(path.at(t0 + t)[1], p + dp, atol=1e-12)
+        path.recoil(t0 + 5.0, dp)  # not yet reached: applied now
+        np.testing.assert_allclose(path.at(t0 + 0.25)[1], p + dp, atol=1e-12)
+        np.testing.assert_allclose(path.at(t0 + 0.3)[1], p + 2 * dp, atol=1e-12)
 
 
 class TestEvolveWithShells(unittest.TestCase):

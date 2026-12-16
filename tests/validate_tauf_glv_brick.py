@@ -346,9 +346,9 @@ def run_events(s, emulator, args, E, pid, medium, rng):
     orig_apply = s.parton_evolution._apply_released
     if not args.recoil:
         def _no_recoil(particle, released, momenta, coords):
-            for k in released:
-                momenta.append(k)
-                coords.append(particle.coords_cart)
+            for e in released:
+                momenta.append(e["k"])
+                coords.append(e["x"])
         s.parton_evolution._apply_released = _no_recoil
     omegas, kperps, n_per_event = [], [], []
     try:

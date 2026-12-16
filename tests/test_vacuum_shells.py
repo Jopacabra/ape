@@ -23,7 +23,7 @@ import vacuum_shower as vs  # noqa: E402
 
 TAU0 = 0.37
 TAUF_DEFAULTS = {k: getattr(config.jet.tauf, k) for k in
-                 ("VACUUM", "N0_RELEASE_PHASE", "N0_KT_MIN", "N0_ANGULAR_ORDERING", "N0_KAPPA")}
+                 ("VACUUM", "N0_KT_MIN", "N0_ANGULAR_ORDERING", "N0_KAPPA")}
 
 
 class ZeroNN:
@@ -46,7 +46,7 @@ class VacuumCase(unittest.TestCase):
         self._saved = {k: getattr(config.jet.tauf, k) for k in TAUF_DEFAULTS}
         self._models = (config.jet.RAD_MODEL, config.jet.COL_MODEL)
         config.jet.RAD_MODEL, config.jet.COL_MODEL = "tauf_aniso_nn", "None"
-        config.jet.tauf.N0_RELEASE_PHASE, config.jet.tauf.N0_KT_MIN = math.pi, 0.5
+        config.jet.tauf.N0_KT_MIN = 0.5
         config.jet.tauf.N0_ANGULAR_ORDERING, config.jet.tauf.N0_KAPPA = False, 1.0
 
     def tearDown(self):
@@ -166,12 +166,15 @@ class TestFill(VacuumCase):
         late = pi.ShellAccumulator(parton(t=0.5), vacuum=True, tau0=TAU0)
         self.assertAlmostEqual(late.n0_filled, n[0], places=10)
 
-    def test_first_window(self):
-        acc = pi.ShellAccumulator(parton(), vacuum=True, tau0=TAU0)
-        has = acc.n0.sum(axis=0) > 0
-        x = acc.w / acc.E_birth
-        np.testing.assert_allclose(acc.next_release[has], (math.pi * acc.tauf * (1 - x))[has])
-        np.testing.assert_array_equal(acc.next_release[~has], acc.window[~has])
+    def test_all_of_it_belongs_to_the_first_window(self):
+        """Shells that start with the medium: windows may have closed before, but never one of a shell that holds N_0."""
+        for E in (10.0, 100.0):
+            p = parton(E=E)
+            while p.tau < TAU0:
+                p.prop(dt=0.01)
+            acc = pi.ShellAccumulator(p, vacuum=True, tau0=TAU0)
+            self.assertTrue((acc.opened > 0).any())
+            self.assertTrue(np.all(acc.opened[acc.n0.sum(axis=0) > 0] == 0.0))
 
 
 class TestRelease(VacuumCase):
@@ -245,6 +248,44 @@ class TestRelease(VacuumCase):
         acc._release(mask, p, at_exit=False)
         self.assertAlmostEqual(acc.neg_clipped, 0.4 * n0[ik, iw], places=10)
 
+    def test_position_is_the_formation_point_of_the_seam(self):
+        """Vacuum gluons appear where formation.py says that they form, computed from their actual momenta."""
+        rng = np.random.default_rng(12)
+        n = 0
+        for pid in (21, 1, 5):
+            for _ in range(100):
+                p = parton(pid, 60.0, (1.0, 0.2, 0.3))
+                birth, p0 = p.coords_cart, p.p3.copy()
+                released = pi.ShellAccumulator(p, rng=rng, vacuum=True, tau0=TAU0).release_all(p)
+                if not released:
+                    continue
+                e = released[0]  # later ones have a parent that has recoiled
+                m_b = vs.MASSES[abs(e["id"])]
+                m_c = vs.MASSES[abs(pid)] if e["id"] == 21 else m_b
+                b, c = ((math.sqrt(q @ q + m ** 2), *q) for q, m in ((e["k"], m_b), (p0 - e["k"], m_c)))
+                point = formation.formation_point(birth, b, c, config.jet.pythia.FSR_TAUF_C1)
+                self.assertAlmostEqual(e["x"][0] / point[0], 1.0, places=6)
+                self.assertGreater(formation.proper_time(point), TAU0)
+                n += 1
+        self.assertGreater(n, 100)
+
+    def test_splitting_ends_the_history(self):
+        """Emissions are kept in order of time, and a g -> q qbar drops those that came after it."""
+        def gluon(t, k=1.0):
+            return {"k": np.array([k, 0.0, 0.0]), "x": np.array([t, t, 0.0, 0.0]), "id": 21, "first": True, "vacuum": False,
+                    "q2_max": t, "xi_max": 1.0}
+        p, momenta, coords = parton(), [], []
+        parton_evolution._record_vacuum_released(p, [gluon(1.0), gluon(3.0)], momenta, coords)
+        parton_evolution._record_vacuum_released(p, [gluon(2.0)], momenta, coords)
+        self.assertEqual([x[0] for x in coords], [1.0, 2.0, 3.0])
+        pair = [dict(gluon(2.5), id=1), dict(gluon(2.5), id=-1, first=False)]
+        parton_evolution._record_vacuum_released(p, pair, momenta, coords)
+        self.assertEqual([x[0] for x in coords], [1.0, 2.0, 2.5, 2.5])
+        self.assertEqual([i["id"] for i in p.emission_info], [21, 21, 1, -1])
+        self.assertEqual([i["q2_max"] for i in p.emission_info], [1.0, 2.0, 2.5, 2.5])
+        self.assertEqual(len(momenta), 4)
+        self.assertEqual(p.rad_n_after_split, 1)
+
     def test_negatives_above_the_ceiling(self):
         p = parton(q2_max=1.5)
         acc = pi.ShellAccumulator(p, rng=np.random.default_rng(1), vacuum=True, tau0=TAU0)
@@ -280,12 +321,17 @@ class TestEvolution(VacuumCase):
     def test_momentum_with_medium_radiation(self):
         config.jet.tauf.VACUUM = True
         rng = np.random.default_rng(9)
-        for _ in range(20):
+        n_after_split = 0
+        for _ in range(40):
             p = parton(E=60.0, direction=(1.0, 0.2, 0.1))
             p0 = p.p3.copy()
-            k, _, _ = parton_evolution.evolve_particle(p, BrickMedium(T=0.4, u=(0, 0.4, 0), rmax=3.0), nn=StubNN(), rng=rng)
+            k, x, _ = parton_evolution.evolve_particle(p, BrickMedium(T=0.4, u=(0, 0.4, 0), rmax=3.0), nn=StubNN(), rng=rng)
+            self.assertTrue(len(k) == len(x) == len(p.emission_info))
+            self.assertTrue(np.all(np.diff([a[0] for a in x]) >= 0.0))
+            n_after_split += p.rad_n_after_split
             split = any(not i["first"] for i in p.emission_info)
             np.testing.assert_allclose(np.sum(k, axis=0) + (0.0 if split else p.p3) if k else p.p3, p0, atol=1e-9)
+        self.assertGreater(n_after_split, 0)  # the case where the history is cut back did occur
 
     def test_event_record(self):
         """A full vacuum cascade conserves momentum and flavour and leaves every color tag with exactly one partner."""
