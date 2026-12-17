@@ -64,7 +64,9 @@ test of section 5.
 
 **Elastic scattering**
 - Static Gyulassy-Wang centres, as in the radiation. No recoil (Braaten-Thoma) energy loss: it would contradict them.
-- Cutoff Q^2 = 3 (p.u) mu in the rest frame, so that elastic and radiative processes see the same medium.
+- Every scattering is exact (2026-12-17): the momentum is rotated in the fluid's rest frame, so p.u is conserved and the flow drift
+  follows from the boost. The expansion in q/E used before heated partons below a few mu (HANDOFF section 3).
+- Limit |q|^2 < 3 (p.u) mu in the rest frame, so that elastic and radiative processes see the same medium, and < 4 (p.u)^2.
 
 **Seam with Pythia**
 - An emission belongs to Pythia if it forms at proper time below tau_0. Proper time is the medium's clock and makes the cut

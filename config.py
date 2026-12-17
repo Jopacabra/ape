@@ -129,11 +129,13 @@ class jet:
     class elastic:
         # Settings for COL_MODEL "flow_sampled". Optional block -- defaults apply if absent from user_config.yml.
         _c = cfg['jet'].get('elastic', None) or {}
-        # Momentum-transfer cutoff Q^2 = Q_FACTOR * E * mu. 3 is the cutoff of the radiation (radiation.py). e^2 would make the
-        # sampled mean drift equal the leading-log drift_integrand, (1/2) ln(E/mu): the exact moment is
-        # (1/2)[ln(xi) - 2 + O(1/xi)], xi = Q^2/mu^2.
+        # Limit of the momentum transfer in the fluid's rest frame, |q|^2 < Q_FACTOR * (p . u) * mu. 3 is the limit of the
+        # radiation (radiation.py). The kinematic limit 4 (p . u)^2 always applies too.
         Q_FACTOR = float(_c.get('Q_FACTOR', 3.0))
-        CUTOFF_FRAME = str(_c.get('CUTOFF_FRAME', 'rest'))  # 'rest': |Q'|^2 < Q_FACTOR E' mu; 'lab': q_perp < Q
+        if str(_c.get('CUTOFF_FRAME', 'rest')) != 'rest':
+            raise ValueError("jet.elastic.CUTOFF_FRAME was removed: the momentum transfer is always limited in the fluid's rest frame.")
+    if COL_MODEL == "flow_sampled" and K_F_DRIFT != 1:
+        raise ValueError("jet.K_F_DRIFT has to be 1 with COL_MODEL 'flow_sampled': there, the flow drift follows from a boost.")
     class tauf:
         # Settings for RAD_MODEL "tauf_aniso_nn". Optional block -- defaults apply if absent from user_config.yml.
         _c = cfg['jet'].get('tauf', None) or {}

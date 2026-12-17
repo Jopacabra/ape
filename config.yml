@@ -55,7 +55,7 @@ jet:  # Parameters for the jet production processes to be run
     TAU_PROD: 0.01  # When the hard process occurs -- hard partons freestream until "TAU_FS". >= 0.01 fm.
     DT: 0.1  # [fm] Timestep in lab frame used for parton propagation -- plasma properties assumed constant over dtau
     T_HRG: 0.151  # [GeV] Temperature in GeV at which to consider the medium hadronized - cuts off medium interactions
-    K_F_DRIFT: 1.0  # Scale factor for flow drift effect - 1 is perturbative prediction in GW
+    K_F_DRIFT: 1.0  # Scale factor for flow drift effect - 1 is perturbative prediction in GW. Only for COL_MODEL "flow" and "flow_lla"; has to be 1 for "flow_sampled".
     RAP_MAX_EVOLVE: 5.0  # Maximum absolute value of initial rapidity or spacetime rapidity for which particles are evolved in the medium.
     thermalization:
         EMIN: 3.0  # Minimum energy for the particle to be evolved in the medium -- else gets a random thermal final momentum.
@@ -77,8 +77,7 @@ jet:  # Parameters for the jet production processes to be run
         N0_KAPPA: 1.0  # Factor on the inherited virtuality ceiling. Vary over {0.5, 1, 2} for an NLL uncertainty band; NOT a tuning parameter.
     COL_MODEL: "flow_sampled"  # Elastic module. "flow" (mean drift), "flow_sampled" (sampled kicks), or "None".
     elastic:  # Settings for COL_MODEL "flow_sampled". Block optional -- these are defaults.
-        Q_FACTOR: 3  # Cutoff Q^2 = Q_FACTOR * E * mu. 3 is the cutoff of the radiation (radiation.py). (e^2 would reproduce the leading-log drift_integrand.)
-        CUTOFF_FRAME: "rest"  # "rest": cut the transfer in the scattering centres' rest frame, |Q'|^2 < Q^2 with E' = gamma (1 - u_z) E. "lab": q_perp < Q.
+        Q_FACTOR: 3  # Limit of the momentum transfer in the fluid's rest frame, |q|^2 < Q_FACTOR * (p.u) * mu. 3 is the limit of the radiation (radiation.py).
     RAD_GENS:  10  # Number of radiation generations to allow -- Subsequent emissions are considered thermalized
     SPAWN_THERMAL:  True  # Whether to spawn subsequent radiation as thermalized particles (no evolution)
     hadronization:

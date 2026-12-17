@@ -250,53 +250,41 @@ def coll_energy_loss_integrand(T, tau, E, hard_pid=21):
         (2 ** (nf / (2 * (6 + nf)))) * 0.920 * (np.sqrt(E * T) / mg))
 
 
-# Exact single-Born moments of the elastic kernel (COL_MODEL "flow")
+# Exact moments of the elastic kernel (COL_MODEL "flow")
 r"""
-Means of the sampled kernel (see the "flow_sampled" block below), per lab-frame length:
+Means of the sampled kernel (see the "flow_sampled" block below), per lab-frame length. With the flux gamma (1 - u_z) / lambda
+and <Delta p^mu> = mu^2 M2 / (2 (p . u)^2) [(p . u) u^mu - p^mu], the (1 - u_z) factors cancel:
 
-    rate                      = gamma (1 - u_z) / lambda                       (scatterings per length)
-    <q_perp along u_perp>     = u_perp mu^2 / ((1 - u_z) E) * D(xi)            (per scattering)
-    <q_perp^2>                = mu^2 * M2(xi)
-    <q^0>                     = u_perp <q_par> / (1 - u_z) - u_z <q_perp^2> / (2 E (1 - u_z))
+    <q_perp>  along u_perp = gamma / lambda * u_perp mu^2 D / E
+    <q^0>                  = gamma / lambda * mu^2 [u_perp^2 D / (1 - u_z) - u_z M2 / 2] / E
 
-    M2(xi)     = ln(1 + xi) - xi / (1 + xi)
-    D_lab(xi)  = (1/2) [ ln(1 + xi) - xi (2 xi + 1) / (1 + xi)^2 ]    cutoff q_perp < Q,                xi = Q_FACTOR E / mu
-    D_rest(xi) = (1/2) [ ln(1 + xi) - xi / (1 + xi) ]                 cutoff q_perp^2 (1 - Delta/E) < Q^2, xi = Q_FACTOR E' / mu
-The rest-frame cutoff edge moves with angle, q_edge = Q (1 + Delta/2E), which adds (1/2) xi^2/(1 + xi)^2 to D.
-Leading log: D -> (1/2) ln(xi), M2 -> ln(xi); drift_integrand / cet_integrand keep (1/2) ln(E/mu) ("flow_lla").
-K_F_DRIFT scales the flow-induced kernel term (D), as in the sampler; the u_z <q_perp^2> term is kinematic.
+    M2(xi) = ln(1 + xi) - xi / (1 + xi),   D = M2 / 2,   xi = min(Q_FACTOR (p . u) mu, 4 (p . u)^2) / mu^2
+
+drift_integrand / cet_integrand ("flow_lla") have the leading logarithm, D -> (1/2) ln(E/mu).
+K_F_DRIFT scales the terms with D, for "flow" and "flow_lla" only: in the sampler, they follow from the boost.
 """
 
 
 def _elastic_moment_factors(T, u_perp, u_par, E, hard_pid=21):
-    """Return (gamma * inv_lambda [1/fm], mu, D, M2) for the configured cutoff."""
+    """Return (gamma * inv_lambda [1/fm], mu, D, M2)."""
     FmGeV = 1 / 0.19732687
     inv_lambda_val = inv_lambda(T, hard_pid=hard_pid, soft_pid=None)
     mu = mu_DeBye(T)
-    u2 = u_par ** 2 + u_perp ** 2
-    gamma = 1 / np.sqrt(1 - u2)
-    s = config.jet.elastic
-    if s.CUTOFF_FRAME == "rest":
-        xi = s.Q_FACTOR * gamma * (1 - u_par) * E / mu
-        D = 0.5 * (np.log1p(xi) - xi / (1 + xi))
-    elif s.CUTOFF_FRAME == "lab":
-        xi = s.Q_FACTOR * E / mu
-        D = 0.5 * (np.log1p(xi) - xi * (2 * xi + 1) / (1 + xi) ** 2)
-    else:
-        raise ValueError(f"Unknown elastic CUTOFF_FRAME '{s.CUTOFF_FRAME}'. Use 'rest' or 'lab'.")
+    gamma = 1 / np.sqrt(1 - u_par ** 2 - u_perp ** 2)
+    xi = elastic_q2_max(gamma * (1 - u_par) * E, mu, config.jet.elastic.Q_FACTOR) / mu ** 2
     M2 = np.log1p(xi) - xi / (1 + xi)
-    return FmGeV * gamma * inv_lambda_val, mu, D, M2
+    return FmGeV * gamma * inv_lambda_val, mu, 0.5 * M2, M2
 
 
 def drift_integrand_exact(T, u_perp, u_par, E, hard_pid=21):
-    """Mean transverse momentum transfer along u_perp per lab-frame length [GeV/fm], exact single-Born moment."""
+    """Mean transverse momentum transfer along u_perp per lab-frame length [GeV/fm], exact moment."""
     rate, mu, D, _ = _elastic_moment_factors(T, u_perp, u_par, E, hard_pid)
     # rate * (1 - u_z) * u_perp mu^2 D / ((1 - u_z) E): the (1 - u_z) Jacobian cancels
     return rate * config.jet.K_F_DRIFT * u_perp * mu ** 2 * D / E
 
 
 def cet_integrand_exact(T, u_perp, u_par, E, hard_pid=21):
-    """Mean energy (longitudinal momentum) transfer per lab-frame length [GeV/fm], exact single-Born moment."""
+    """Mean energy (longitudinal momentum) transfer per lab-frame length [GeV/fm], exact moment."""
     rate, mu, D, M2 = _elastic_moment_factors(T, u_perp, u_par, E, hard_pid)
     flow = config.jet.K_F_DRIFT * u_perp ** 2 * mu ** 2 * D / ((1 - u_par) * E)
     kinematic = u_par * mu ** 2 * M2 / (2 * E)
@@ -371,118 +359,75 @@ def collisional_delta(particle: hard_particles.Particle, medium: plasma.plasma, 
 
 
 ##########################################################################################
-# Sampled elastic broadening in a flowing medium: COL_MODEL "flow_sampled"               #
-# Sadofyev, Sievert, Vitev, arXiv:2104.09513, Eqs. (12), (13a), (B18), (21)              #
+# Sampled elastic scattering in a flowing medium: COL_MODEL "flow_sampled"               #
 ##########################################################################################
 r"""
-Single-Born kernel for a parton with a definite momentum (see "Local Single Particle Drift Rate" notes).
+The scattering centres are static in the fluid's rest frame. There, a scattering rotates the parton's momentum and leaves its
+energy p . u unchanged. The kernel is the Gyulassy-Wang cross section in the momentum transfer,
 
-In a Markov Monte Carlo each step starts from a definite parton momentum. In the parton's own frame (z along p), the
-source is one on-shell particle: dN0/(d^2k dk0) = delta^2(k_perp) delta(k0 - E). Starting from SSV (B18) with the
-source kept unexpanded in energy, and converting the invariant distribution E dN/d^3p to a number distribution
-(the factor E_0 / E_f = 1 - Delta/E), the kick density per scattering is
+    d sigma / d|q|^2  ~  1 / (|q|^2 + mu^2)^2,     |q|^2 = -t = 2 (p . u)^2 (1 - cos theta) < min(Q_FACTOR (p . u) mu, 4 (p . u)^2),
 
-    P(q) d^2q = sigma(q)/sigma_0 [ 1 - Delta/E - (Delta/E) q^2 d ln(sigma)/dq^2 ] d^2q,     Delta = u_perp.q_perp / (1 - u_z)
-              = sigma(q)/sigma_0 [ 1 + a(q) cos(phi_q) ] d^2q,
-    a(q)      = u_perp q (q^2 - mu^2) / ((1 - u_z) E (q^2 + mu^2))          (Gyulassy-Wang)
+with a uniform azimuth. The second limit is backward scattering. The rate per lab length is gamma (1 - u_z) / lambda times the
+part of the cross section below the limit. Every scattering is done exactly: boost to the rest frame, rotate, boost back. So the
+parton stays on shell, p . u is conserved, and nothing is expanded in q / E, which matters below a few mu.
 
-with phi_q measured from u_perp. a(q) changes sign at q = mu: soft kicks lean against the flow, hard kicks along it.
-The cos(phi) term integrates to zero over angle, so the scattering probability is unchanged (unitarity). The
-double-Born term carries no net momentum transfer; it is the no-scattering probability, which the Poisson number of
-scatterings supplies.
+All effects of the flow follow from the boost. The mean momentum transfer per scattering (of any angle) is
 
-Momentum transfer per kick. The scattering centre is static in the fluid rest frame, so q^0 = u . q, and the parton
-stays on shell. To first sub-eikonal order:
-    q^0 = Delta - u_z q_perp^2 / (2 E (1 - u_z))         (energy given to the parton)
-    q_z = Delta - q_perp^2 / (2 E (1 - u_z))             (longitudinal momentum along p)
-At u = 0 the parton's energy is unchanged (q_z = -q_perp^2 / 2E). The mean transverse kick per lab length is
-    (u_perp gamma mu^2 / 2 E lambda) [ln(1 + xi) - xi(2 xi + 1)/(1 + xi)^2]  ->  (u_perp gamma mu^2 / 2 E lambda) ln(xi / e^2),
-xi = Q^2/mu^2 (lab cutoff; see drift_integrand_exact for the rest-frame cutoff). The means of this kernel are
-drift_integrand_exact and cet_integrand_exact (COL_MODEL "flow"). Q_FACTOR = e^2 with the lab cutoff reproduces the
-leading-log drift_integrand ("flow_lla") up to O(mu/E).
+    <Delta p^mu> = mu^2 M2 / (2 (p . u)^2) [(p . u) u^mu - p^mu],         M2 = ln(1 + xi) - xi / (1 + xi),   xi = max|q|^2 / mu^2,
 
-UV cutoff (CUTOFF_FRAME):
-- "rest" (default): applied to the momentum transfer in the rest frame of the scattering centres,
-      |Q'|^2 = -q^2 = q_perp^2 (1 - Delta/E) < Q_FACTOR * E' * mu,     E' = gamma (1 - u_z) E,
-  i.e. -t < s with s evaluated where the centres are static. This is the same frame the radiative kernel uses.
-- "lab": q_perp < sqrt(Q_FACTOR * E * mu), as in SSV.
-The two agree at leading log in E/mu up to the ln(gamma (1 - u_z)) shift of the cutoff.
+and to first order in q / E the kernel is that of Sadofyev, Sievert, Vitev (arXiv:2104.09513, B18) for one on-shell parton,
 
-Sampling (exact for the kernel above): |q| from the Gyulassy-Wang form truncated at an upper bound Q_hi that
-contains the whole cutoff region; phi from 1 + a cos(phi) by rejection; then kicks outside the cutoff region are
-discarded. Discarding thins the Poisson process, so the number of kicks kept stays Poisson with mean
-rate * integral over the region of sigma (1 + a cos phi). Where |a(q)| > 1, the first-order-in-(u q / E) expansion
-has broken down: a is clipped to +-1 and the clip is counted on the particle (el_n_clipped).
+    sigma(q) / sigma_0 [1 + a(q) cos(phi)],     a(q) = u_perp q (q^2 - mu^2) / ((1 - u_z) E (q^2 + mu^2)),
+
+with q transverse to the parton and phi its angle to u_perp: soft kicks lean against the flow, hard ones along it.
+
+There is no energy loss in the rest frame, and no approach to the temperature: static centres only make the momentum isotropic.
+The spin-dependent factors at large angles are not included, as everywhere in the Gyulassy-Wang model.
 """
 
 
-def _elastic_cutoff(E, mu, uperp, uz, gamma, Q_factor, frame):
-    """Return (Q, Q_hi): the cutoff scale and an upper bound on |q_perp| that contains the whole cutoff region."""
-    if frame == "lab":
-        Q = np.sqrt(Q_factor * E * mu)
-        return Q, Q
-    if frame != "rest":
-        raise ValueError(f"Unknown elastic CUTOFF_FRAME '{frame}'. Use 'rest' or 'lab'.")
-    E_rest = gamma * (1.0 - uz) * E
-    Q = np.sqrt(Q_factor * E_rest * mu)
-    # q^2 (1 - Delta/E) < Q^2 with Delta <= u_perp q / (1 - u_z): the largest q_perp is along u_perp.
-    b = uperp * Q / ((1.0 - uz) * E)
-    Q_hi = np.where(b < 0.5, Q * (1.0 + b), 2.0 * Q)
-    return Q, Q_hi
+def boost_momentum(p, u):
+    """Massless 3-momenta p, shape (..., 3), in the frame that moves with velocity u. Use -u to go back."""
+    p, u = np.asarray(p, dtype=float), np.asarray(u, dtype=float)
+    gamma = 1.0 / np.sqrt(1.0 - np.dot(u, u))
+    along = p @ u
+    E = np.linalg.norm(p, axis=-1)
+    return p + (gamma ** 2 / (gamma + 1.0) * along - gamma * E)[..., None] * u
 
 
-def sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=1.0, frame="lab", gamma=1.0, K=1.0):
+def elastic_q2_max(E_rest, mu, Q_factor):
+    """Largest |q|^2 of an elastic scattering of a parton with energy E_rest = p . u in the fluid's rest frame."""
+    return np.minimum(Q_factor * E_rest * mu, 4.0 * E_rest ** 2)
+
+
+def scatter_at_rest(p, mu, rng, Q_factor):
     """
-    Vectorized sampler: n trial scatterings drawn at rate * c(Q_hi); returns the kicks kept inside the cutoff region.
-
-    Parameters: n trials, E (GeV, scalar or array of length n), mu (GeV), uperp = |u_perp| >= 0, uz = u . p_hat (signed),
-    rng, Q_factor, frame ('rest' or 'lab'), gamma (fluid Lorentz factor), K (scale of the flow terms).
-    Returns dict with arrays q (|q_perp|), phi (from u_perp), q_z, q0 for the kept kicks, the boolean mask `keep`
-    over the n trials, counts n_kept and n_clipped, and c_hi = Q_hi^2 / (Q_hi^2 + mu^2), the fraction of the total
-    cross section the trials were drawn from.
+    Scatter each of the momenta p, shape (n, 3), once, in the rest frame of the scattering centres. Returns the new momenta and
+    the |q|^2 of each scattering.
     """
-    E = np.broadcast_to(np.asarray(E, dtype=float), (n,)).copy()
-    Q, Q_hi = _elastic_cutoff(E, mu, uperp, uz, gamma, Q_factor, frame)
-    Q = np.broadcast_to(Q, (n,))
-    Q_hi = np.broadcast_to(Q_hi, (n,))
-    c_hi = Q_hi ** 2 / (Q_hi ** 2 + mu ** 2)
+    E = np.linalg.norm(p, axis=1)
+    q2_max = elastic_q2_max(E, mu, Q_factor)
+    r = rng.uniform(0.0, 1.0, len(p)) * q2_max / (q2_max + mu ** 2)
+    q2 = mu ** 2 * r / (1.0 - r)
+    phi = rng.uniform(0.0, 2.0 * np.pi, len(p))
 
-    r = rng.uniform(0.0, 1.0, n) * c_hi
-    q = mu * np.sqrt(r / (1.0 - r))  # Gyulassy-Wang |q_perp| truncated at Q_hi
-
-    a = K * uperp * q * (q ** 2 - mu ** 2) / ((1.0 - uz) * E * (q ** 2 + mu ** 2))
-    clipped = np.abs(a) > 1.0
-    a = np.clip(a, -1.0, 1.0)
-
-    phi = np.empty(n)
-    todo = np.arange(n)
-    while todo.size:
-        trial = rng.uniform(0.0, 2.0 * np.pi, todo.size)
-        bound = 1.0 + np.abs(a[todo])
-        ok = rng.uniform(0.0, 1.0, todo.size) * bound < 1.0 + a[todo] * np.cos(trial)
-        phi[todo[ok]] = trial[ok]
-        todo = todo[~ok]
-
-    delta = uperp * q * np.cos(phi) / (1.0 - uz)
-    if frame == "rest":
-        keep = q ** 2 * (1.0 - delta / E) < Q ** 2
-    else:
-        keep = q < Q
-
-    q, phi, delta, Ek = q[keep], phi[keep], delta[keep], E[keep]
-    q_z = delta - q ** 2 / (2.0 * Ek * (1.0 - uz))
-    q0 = delta - uz * q ** 2 / (2.0 * Ek * (1.0 - uz))
-    return {"q": q, "phi": phi, "q_z": q_z, "q0": q0, "keep": keep, "n_kept": int(keep.sum()),
-            "n_clipped": int(np.sum(clipped & keep)), "c_hi": c_hi}
+    p_hat = p / E[:, None]
+    seed = np.eye(3)[np.argmin(np.abs(p_hat), axis=1)]
+    e1 = np.cross(p_hat, seed)
+    e1 /= np.linalg.norm(e1, axis=1)[:, None]
+    e2 = np.cross(p_hat, e1)
+    one_minus_cos = np.minimum(q2 / (2.0 * E ** 2), 2.0)
+    sin = np.sqrt(one_minus_cos * (2.0 - one_minus_cos))
+    new = (1.0 - one_minus_cos)[:, None] * p_hat + (sin * np.cos(phi))[:, None] * e1 + (sin * np.sin(phi))[:, None] * e2
+    return new * (E / np.linalg.norm(new, axis=1))[:, None], q2
 
 
 def sampled_collisional_delta(particle: hard_particles.Particle, medium: plasma.plasma, dt: float,
                               rng=None) -> hard_particles.ParticleDelta:
-    """Sum of sampled elastic kicks over one lab-frame step. Records diagnostics on the particle."""
+    """Total momentum transfer of the elastic scatterings sampled in one lab-frame step. Records diagnostics on the particle."""
     rng = rng if rng is not None else utilities.rng
     p = np.asarray(particle.p3, dtype=float)
     E = float(np.linalg.norm(p))
-    p_hat = p / E
     point = particle.coords_milne
     temp = medium.temp(point).item()
     if np.isnan(temp):
@@ -491,42 +436,24 @@ def sampled_collisional_delta(particle: hard_particles.Particle, medium: plasma.
         raise HadronGas()
     u = np.array([float(medium.x_vel(point).item()), float(medium.y_vel(point).item()),
                   float(medium.z_vel(point).item())])
-
-    u_perp_vec = utilities.perp_vec(a=u, b=p)
-    uperp = float(np.linalg.norm(u_perp_vec))
-    uz = float(np.dot(u, p_hat))
-    gamma = 1.0 / np.sqrt(1.0 - float(np.dot(u, u)))
     mu = mu_DeBye(T=temp)
-
-    s = config.jet.elastic
-    _, Q_hi = _elastic_cutoff(E, mu, uperp, uz, gamma, s.Q_FACTOR, s.CUTOFF_FRAME)
-    c_hi = Q_hi ** 2 / (Q_hi ** 2 + mu ** 2)
+    Q_factor = config.jet.elastic.Q_FACTOR
 
     _, dx, dy, dz = particle.next_pathlength(dt, cart=True)
     pathlength = float(np.sqrt(dx ** 2 + dy ** 2 + dz ** 2))  # fm
     inv_lambda_fm = inv_lambda(temp, hard_pid=particle.id, soft_pid=None) / 0.1973269804  # 1/fm
-    mean_trials = gamma * (1.0 - uz) * pathlength * inv_lambda_fm * c_hi
-
-    n = int(rng.poisson(mean_trials))
+    flux = float((E - np.dot(p, u)) / (E * np.sqrt(1.0 - np.dot(u, u))))  # gamma (1 - u_z) = (p . u) / E
+    q2_max = float(elastic_q2_max(flux * E, mu, Q_factor))
+    n = int(rng.poisson(flux * pathlength * inv_lambda_fm * q2_max / (q2_max + mu ** 2)))
     if n == 0:
         return hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
 
-    k = sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=s.Q_FACTOR, frame=s.CUTOFF_FRAME,
-                                  gamma=gamma, K=config.jet.K_F_DRIFT)
-    particle.el_n_scatter += k["n_kept"]
-    particle.el_n_clipped += k["n_clipped"]
-    if k["n_kept"] == 0:
-        return hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
-    q, phi = k["q"], k["phi"]
-    particle.el_sum_q2 += float(np.sum(q ** 2))
-
-    # Transverse basis: e1 along u_perp (phi = 0), e2 completes it around p_hat
-    if uperp > 0.0:
-        e1 = u_perp_vec / uperp
-    else:
-        e1, _ = utilities.transverse_basis(p_hat)
-    e2 = np.cross(p_hat, e1)
-    dp = np.sum(q * np.cos(phi)) * e1 + np.sum(q * np.sin(phi)) * e2 + np.sum(k["q_z"]) * p_hat
+    p_rest = boost_momentum(p, u)[None, :]
+    for _ in range(n):
+        p_rest, q2 = scatter_at_rest(p_rest, mu, rng, Q_factor)
+        particle.el_sum_q2 += float(q2[0])
+    particle.el_n_scatter += n
+    dp = boost_momentum(p_rest[0], -u) - p
     return hard_particles.ParticleDelta(dpx=float(dp[0]), dpy=float(dp[1]), dpz=float(dp[2]))
 
 

@@ -100,26 +100,27 @@ Brick validation findings (100 GeV gluon, T = 0.3 GeV, L = 4 fm, u = 0), with th
 
 ## 3. Elastic: `flow`, `flow_lla`, `flow_sampled`
 
-Kernel per scattering (SSV arXiv:2104.09513 B18, single on-shell parton as source, number distribution, i.e. with
-the E_0/E_f factor):
+Since 2026-12-17 every scattering is done exactly, without an expansion in q/E. A centre is static in the fluid's rest frame, so
+there the momentum is rotated and p.u is conserved:
 
-    sigma(q)/sigma_0 [1 + a(q) cos phi],   a(q) = u_perp q (q^2 - mu^2) / ((1 - u_z) E (q^2 + mu^2))
+    d sigma / d|q|^2 ~ 1 / (|q|^2 + mu^2)^2,   |q|^2 = -t = 2 (p.u)^2 (1 - cos theta) < min(Q_FACTOR (p.u) mu, 4 (p.u)^2)
 
-- Transfer per kick: q_z = Delta - q^2/(2E(1 - u_z)), q^0 = Delta - u_z q^2/(2E(1 - u_z)), Delta = u_perp.q/(1 - u_z).
-  The longitudinal transfer is required: a massless parton taking a transverse kick must change p_z to stay on shell
-  (q^0 = 0 at u = 0). Both terms of <q^0> are O(perp^2/E); keeping both is consistent.
-- Do NOT use the d ln f / dE term of SSV as a weight for a single parton: it is the energy transfer, applied as q_z.
-  The spectrum-dependent drift of SSV Eq. (20) then emerges at fixed final energy, with f the INVARIANT spectrum.
-- Rate per lab length: gamma (1 - u_z) / lambda, times the kept fraction of the cross section.
-- Cutoff: `jet.elastic.CUTOFF_FRAME` "rest" (|Q'|^2 = q^2 (1 - Delta/E) < Q_FACTOR E' mu, E' = gamma (1 - u_z) E) or
-  "lab". Kinematic motivation: -t < s ~ (6-8) E' T, i.e. Q^2 ~ (2.6-3.5) E' mu at g = 2. Chosen: Q_FACTOR = 3, rest
-  frame, matching the radiative kernel's q_max = sqrt(3 E' mu) so elastic and radiative see the same medium.
-  The leading-log drift is reproduced only with Q_FACTOR = e^2 (lab frame), so the test of that limit pins e^2 itself.
-- Exact moments: D_rest = (1/2)[ln(1+xi) - xi/(1+xi)], D_lab = (1/2)[ln(1+xi) - xi(2xi+1)/(1+xi)^2],
-  M2 = ln(1+xi) - xi/(1+xi). With Q_FACTOR = 3 in the rest frame, "flow" is within 0-20% of "flow_lla".
+- Boost to the rest frame, rotate once per scattering (uniform azimuth), boost back (`boost_momentum`, `scatter_at_rest`).
+- Rate per lab length: gamma (1 - u_z) / lambda, times the part of the cross section below the limit.
+- Mean per scattering, at any energy: <Delta p^mu> = mu^2 M2 / (2 (p.u)^2) [(p.u) u^mu - p^mu], M2 = ln(1+xi) - xi/(1+xi),
+  xi = max|q|^2 / mu^2. All flow drift is in this formula.
+- To first order in q/E this is the kernel of SSV arXiv:2104.09513 B18 (single on-shell parton as source, number distribution),
+  sigma(q)/sigma_0 [1 + a(q) cos phi], a(q) = u_perp q (q^2 - mu^2) / ((1 - u_z) E (q^2 + mu^2)). Eq. (20) of SSV, with f the
+  INVARIANT spectrum, follows at fixed final energy. Both are tested.
+- **Why not the expansion:** until 2026-12-17 the kernel of SSV was sampled directly, with q_z = Delta - q^2/(2E(1 - u_z)). Its limit
+  q^2 < 3 (p.u) mu reaches q = p.u at p.u = 3 mu. Below, the kicks put partons off shell and the energy grows: +1.5%, +4.5% and +24% at
+  3, 2 and 1 GeV in 4 fm of static medium at T = 0.3 GeV. Its drift was 14% too large at 5 GeV, 2% at 20 GeV (u = (0.5, 0, 0.3)).
+- Limit Q_FACTOR = 3: kinematic motivation -t < s ~ (6-8) (p.u) T, i.e. Q^2 ~ (2.6-3.5) (p.u) mu at g = 2, and equal to the radiative
+  kernel's q_max, so that elastic and radiative see the same medium. A cutoff in the lab frame (`CUTOFF_FRAME`) no longer exists.
+- Exact moments ("flow"): D = M2 / 2. With Q_FACTOR = 3, "flow" is within 0-20% of "flow_lla" at high energy.
 - No thermal-recoil (Braaten-Thoma) collisional energy loss, by design: it needs recoiling centres, which contradicts
   the static GW potential used in both the drift and the radiation. Its effect is absorbed into the fitted coupling.
-- K_F_DRIFT scales only the flow-induced kernel term (D); it is not tuned separately from the coupling.
+- K_F_DRIFT scales the flow-induced term (D) of "flow" and "flow_lla" only. With "flow_sampled" it has to be 1 (`config.py` checks).
 
 ### Overlap of N_1 with the elastic scattering of vacuum gluons (PINNED INDEFINITELY)
 
