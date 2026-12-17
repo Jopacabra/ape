@@ -137,6 +137,7 @@ class TestShellAccumulator(unittest.TestCase):
             acc.counts[:] = 0.0
             acc.counts[ik, :, iw] = N / acc.n_phi
             counts.append(len(acc.release_all(particle)))
+            particle.px, particle.py, particle.pz = 100.0, 0.0, 0.0  # undo the recoil
         mean = np.mean(counts)
         self.assertLess(abs(mean - N), 4 * np.sqrt(N / trials))
         self.assertEqual(acc.n_kin_lost, 0)
@@ -158,17 +159,19 @@ class TestShellAccumulator(unittest.TestCase):
         self.assertAlmostEqual(acc.neg_exit, 0.05, places=12)
 
     def test_energy_budget(self):
-        """Released gluons in one batch always leave the parent sqrt(2) mu, by the kinematic limits."""
+        """Released gluons always leave the parent sqrt(2) mu, by the kinematic limits, and the parent pays for all of them."""
         E = 20.0
         particle = make_gluon(E=E)
         acc = pi.ShellAccumulator(particle, rng=self.rng)
         acc.last_mu = 0.4
         acc.counts[:, :, acc.w > 0.2 * E] = 5.0  # absurdly many hard gluons
         for _ in range(50):
-            emissions = acc.release_all(particle)
-            spent = sum(np.linalg.norm(e["k"]) for e in emissions)
-            self.assertLessEqual(spent, E - np.sqrt(2.0) * acc.last_mu + 1e-9)
+            spent = sum(np.linalg.norm(e["k"]) for e in acc.release_all(particle))
+            self.assertGreater(spent, 0.0)
+            self.assertAlmostEqual(spent + np.linalg.norm(particle.p3), E, places=9)
+            self.assertGreaterEqual(np.linalg.norm(particle.p3), np.sqrt(2.0) * acc.last_mu - 1e-9)
             acc.counts[:, :, acc.w > 0.2 * E] = 5.0
+            particle.px, particle.py, particle.pz = E, 0.0, 0.0
         self.assertGreater(acc.n_kin_lost, 0)
 
     def test_soft_parent_radiates_up_to_the_kinematic_limit(self):
@@ -181,6 +184,7 @@ class TestShellAccumulator(unittest.TestCase):
         for _ in range(300):
             acc.counts[:, :, acc.w > 0.5 * E] = 0.02
             hardest = max([hardest] + [np.linalg.norm(e["k"]) for e in acc.release_all(particle)])
+            particle.px, particle.py, particle.pz = E, 0.0, 0.0
         self.assertLess(hardest, E - np.sqrt(2.0) * mu)
         self.assertGreater(hardest, 0.9 * (E - np.sqrt(2.0) * mu))
 
@@ -198,6 +202,25 @@ class TestShellAccumulator(unittest.TestCase):
         for k in (e["k"] for e in emissions):
             self.assertGreater(np.dot(k / np.linalg.norm(k), new_dir), 0.5)
 
+    def test_budget_in_a_flowing_medium(self):
+        """The parent keeps sqrt(2) mu in the rest frame of the fluid where the gluon appears, now and at all times since then."""
+        E, mu, u = 20.0, 0.4, np.array([0.5, 0.5, 0.0])
+        n, gamma = 0, 1.0 / np.sqrt(1.0 - u @ u)
+        for _ in range(100):
+            particle = make_gluon(E=E)
+            acc = pi.ShellAccumulator(particle, rng=self.rng)
+            acc.last_mu, acc.max_boost = mu, gamma * (1.0 - u[0])
+            acc.flow.append((particle.t, u))
+            for direction in ((0.8, 0.6, 0.0), (1.0, 0.0, 0.0)):  # for a while the parent has less energy in that frame
+                particle.prop(dt=1.0)
+                particle.px, particle.py, particle.pz = E * np.array(direction)
+                acc.path.update(particle)
+            acc.counts[:, :, acc.w > 0.2 * E] = 0.02
+            n += len(acc.release_all(particle))
+            p = np.array(acc.path.p)
+            self.assertGreaterEqual((gamma * (np.linalg.norm(p, axis=1) - p @ u)).min(), np.sqrt(2.0) * mu * (1 - 1e-8))
+        self.assertGreater(n, 50)
+
     def test_emission_point(self):
         """Gluons appear c_1 tau_f after their window opened, on the parent's path, whenever they are released."""
         particle = make_gluon(E=100.0)
@@ -208,7 +231,7 @@ class TestShellAccumulator(unittest.TestCase):
         dt = 0.37 * tauf
         for step in range(60):
             particle.prop(dt=dt)
-            # A kick changes the direction of the path, but not the energy
+            # A kick changes the direction of the path, but not the energy. This also undoes the recoils.
             particle.px, particle.py = 100.0 * np.cos(0.01 * step), 100.0 * np.sin(0.01 * step)
             acc.counts[ik, :, iw] += 1.0 / acc.n_phi
             for e in acc.release_due(particle):
@@ -244,13 +267,39 @@ class TestParentPath(unittest.TestCase):
         t0, dp = path.x[0][0], np.array([-1.0, 0.5, 0.0])
         x, p = path.at(t0 + 0.15)
         np.testing.assert_allclose(x - path.x[0], [0.15, 0.15, 0.0, 0.0], atol=1e-12)
-        path.recoil(t0 + 0.15, dp)
+        change = lambda q: q + dp
+        path.recoil(t0 + 0.15, change)
         np.testing.assert_allclose(path.at(t0 + 0.14)[1], p, atol=1e-12)
         for t in (0.15, 0.17, 0.25, 0.3, 5.0):
             np.testing.assert_allclose(path.at(t0 + t)[1], p + dp, atol=1e-12)
-        path.recoil(t0 + 5.0, dp)  # not yet reached: applied now
+        self.assertEqual(len(path.momenta_since(t0 + 0.15)), 3)
+        path.recoil(t0 + 5.0, change)  # not yet reached: applied now
         np.testing.assert_allclose(path.at(t0 + 0.25)[1], p + dp, atol=1e-12)
         np.testing.assert_allclose(path.at(t0 + 0.3)[1], p + 2 * dp, atol=1e-12)
+
+
+class TestMediumRecoil(unittest.TestCase):
+    """The scattering centres take up the momentum that a medium-induced emission needs, but no energy in their rest frame."""
+    def test_fluid_at_rest(self):
+        E, x, kperp = 50.0, 0.3, 1.2
+        p = np.array([E, 0.0, 0.0])
+        k = np.array([np.sqrt((x * E) ** 2 - kperp ** 2), kperp, 0.0])
+        new = pi.medium_recoil(p, k, np.zeros(3))
+        self.assertAlmostEqual(np.linalg.norm(new), (1 - x) * E, places=12)
+        np.testing.assert_allclose(np.cross(new, p - k), 0.0, atol=1e-10)
+        q = np.linalg.norm(new + k - p)
+        self.assertAlmostEqual(q / (kperp ** 2 / (2 * x * (1 - x) * E)), 1.0, places=2)  # the longitudinal transfer of GLV
+
+    def test_frame_independent(self):
+        """Seen from any frame, the recoil is the one of the fluid's rest frame, and p.u is conserved."""
+        rng = np.random.default_rng(3)
+        for _ in range(50):
+            p, k, u = rng.normal(size=(4, 3)) * 20.0, rng.normal(size=3), rng.uniform(-0.5, 0.5, 3)
+            at_rest = pi.medium_recoil(p, k, np.zeros(3))
+            moving = pi.medium_recoil(pi.boost_momentum(p, -u), pi.boost_momentum(k, -u), u)
+            np.testing.assert_allclose(moving, pi.boost_momentum(at_rest, -u), rtol=1e-9, atol=1e-9)
+            energy = lambda a: np.linalg.norm(a, axis=-1)
+            np.testing.assert_allclose(energy(at_rest) + energy(k), energy(p), rtol=1e-12)
 
 
 class TestEvolveWithShells(unittest.TestCase):
@@ -264,18 +313,29 @@ class TestEvolveWithShells(unittest.TestCase):
     def tearDown(self):
         config.jet.RAD_MODEL, config.jet.COL_MODEL, config.jet.tauf.VACUUM = self._saved
 
-    def test_momentum_conservation_and_exit_flush(self):
-        """Without collisional transfer, p_initial = p_final + sum(k) exactly; exit flush and diagnostics run."""
+    def test_energy_conservation_and_exit_flush(self):
+        """The energy in the fluid's rest frame is conserved exactly, also with elastic kicks; exit flush and diagnostics run."""
+        self.addCleanup(setattr, config.jet.thermalization, "ENABLED", config.jet.thermalization.ENABLED)
+        config.jet.thermalization.ENABLED = False
         rng = np.random.default_rng(7)
-        medium = BrickMedium(T=0.4, u=(0.0, 0.4, 0.0), rmax=3.0)
-        particle = make_gluon(E=60.0, direction=(1, 0, 0), t=config.jet.TAU_PROD)
-        p0 = particle.p3.copy()
-        momenta, coords, complete = parton_evolution.evolve_particle(particle, medium, rng=rng)
-        self.assertEqual(len(momenta), len(coords))
-        total_k = np.sum(momenta, axis=0) if momenta else np.zeros(3)
-        np.testing.assert_allclose(particle.p3 + total_k, p0, atol=1e-9)
-        self.assertGreater(particle.rad_N_released + particle.rad_N_exit, 0.0)
-        self.assertGreater(particle.rad_N_exit, 0.0)  # long-tau_f shells were still open at r = 3 fm
+        u = np.array([0.1, 0.4, 0.2])
+        medium = BrickMedium(T=0.4, u=u, rmax=3.0)
+        p_dot_u = lambda p: np.linalg.norm(p) - p @ u
+        for config.jet.COL_MODEL in ("None", "flow_sampled_exact"):
+            for frame in ("birth", "current"):
+                n = 0
+                for E in (10.0, 60.0):
+                    for _ in range(5):
+                        particle = make_gluon(E=E, direction=(1, 0, 0), t=config.jet.TAU_PROD)
+                        start = p_dot_u(particle.p3)
+                        with mock.patch.object(config.jet.tauf, "FRAME", frame):
+                            momenta, coords, _ = parton_evolution.evolve_particle(particle, medium, rng=rng)
+                        self.assertEqual(len(momenta), len(coords))
+                        self.assertAlmostEqual(p_dot_u(particle.p3) + sum(p_dot_u(k) for k in momenta), start, places=8)
+                        n += len(momenta)
+                self.assertGreater(n, 0)
+                self.assertGreater(particle.rad_N_released, 0.0)
+                self.assertGreater(particle.rad_N_exit, 0.0)  # long-tau_f shells were still open at r = 3 fm
 
     def test_soft_partons_only_scatter(self):
         """Below p.u = 2 sqrt(2) mu a parton does not radiate, keeps p.u, and is evolved until the end of the medium."""

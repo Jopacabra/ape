@@ -76,6 +76,34 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
   In that brick the scatterings lie on average 3.9 tau_f after the opening in window 1, and 3.1 - 3.4 tau_f in windows 2 - 4.
 - **History:** the branching uses the parent's momentum at the emission point, and the momentum from there to the release is
   corrected for the recoil. The path and the kicks and radiation in between are not, an error of order x.
+- **Recoil** (2026-12-17, `medium_recoil`). An N_1 emission conserves the energy in the rest frame of the fluid where the gluon appears
+  (the last fluid the parent has seen, if that is outside the medium). The parent keeps E - omega and the direction of p - k in that
+  frame. This is boost invariant: p.u is conserved, and the centres take up a purely spatial momentum in their rest frame.
+  - *Why.* All partons are on shell, so energy and three-momentum cannot both be conserved among them. Static centres decide which one:
+    they take up momentum and no energy, as in the elastic scattering. They have to take up |q| = k_perp^2 / (2 x (1 - x) E)
+    = 1 / ((1 - x) tau_f) along the parent, which is the longitudinal transfer of GLV. The choice above is the smallest possible |q|.
+  - *Before,* the parent had p - k, and nobody paid for the difference. With `FRAME` "birth" it was larger still, since the gluon is
+    emitted around an axis from which the parent may have turned away. Same brick as below (gluon, T = 0.3 GeV, 4 fm, u = 0, no N_0,
+    `flow_sampled`, first generation, 500 events, in % of E):
+
+    | E [GeV] | excess energy before: "birth" | "current" | now, both | parent's loss before: "birth" | "current" | now: "birth" |
+    |---|---|---|---|---|---|---|
+    | 3 | 25 +- 4 | 12 +- 1 | 1.5 | 0 | 8 | 10 +- 1 |
+    | 5 | 32 +- 4 | 19 +- 1 | 0.6 | 18 | 23 | 36 +- 1 |
+    | 10 | 29 +- 3 | 18 +- 1 | 0.1 | 34 | 39 | 47 +- 1 |
+    | 30 | 21 +- 3 | 11 +- 1 | 0.01 | 42 | 43 | 52 +- 1 |
+
+    What is left is the energy gain of `flow_sampled` (section 3). With `flow_sampled_exact` p.u is conserved to rounding (tested, with flow).
+    The "now" columns leave out the 0 - 2% of parents that were thermalized.
+  - *History.* The same centres take up the same gluon in the momenta held from the emission to the release, so the balance also
+    holds for the parent at the release.
+  - *Budget.* An emission is dropped (`rad_n_kin_lost`) if it leaves the parent less than sqrt(2) mu in that frame, then or at any time up to
+    the release. The limits of the sampling say the same, but neglect the angles between p, k and u.
+  - *In the stored 30-50% event* (cascades of gluons with N_0, 50 / 10 GeV): the energy of all final partons goes from 0.99 to 0.94 / from
+    0.95 to 0.84 of the initial one, the part within 0.4 of the axis from 0.74 to 0.73 / 0.48 to 0.46 (+- 0.016 each), and the number
+    of partons from 11.4 to 10.7 / 4.4 to 4.0. The sum is not expected to be 1: thermalized partons lose their energy, flow adds and
+    removes some in the lab, and N_0 adds some.
+  - *Not changed:* N_0, which conserves three-momentum (`tauf_vacuum_shower.md`, section 5), and `aniso_NN`.
 - **No clock reset** on emission (independent emission). The parent only recoils. Reset vs no reset is a model choice
   beyond the N=1 calculation; an angular-ordering hybrid (reset shells with theta < theta_emission) was discussed,
   not implemented.

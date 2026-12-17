@@ -67,6 +67,8 @@ integrals are done in closed form, so it is evaluated directly during event gene
 - **Release:** a cell is released every $2\pi\tau_f$ of path (section 4.3 explains why).
 - **Position:** the gluon appears $c_1\tau_f$ after the opening of its window ($c_1 = 1$), on the parent's recorded path. The release
   only decides that there is an emission.
+- **Recoil:** in the fluid's rest frame, the parent loses exactly the gluon's energy. The scattering centres are static, so they absorb the
+  momentum that is left over, about $1/\tau_f$, but no energy. Elastic scattering follows the same rule.
 - **No reset:** an emission changes the parent's momentum but does not restart its interference. Emissions are independent.
 - **Cells are fixed in $\omega$**, not $x$, so recoil does not move gluons between cells.
 - **Flow:** the spectrum is evaluated in the frame where the fluid has no velocity along the parton. Transverse flow makes the
@@ -314,7 +316,8 @@ of GLV's negative region.
   gluons. In a 4 fm brick this is about 19% of $N_1$. It changes the shape in $k_\perp$, not the number of gluons.
   Correcting it is pinned indefinitely: the consistency of the shower comes first. We keep watching its size.
 - **Two couplings.** $N_0$ runs, $N_1$ is fixed, so their interference is not at one consistent coupling.
-- **Energy** is not conserved exactly in a branching, because all partons are on shell. Three-momentum, flavour and colour are.
+- **Energy in vacuum branchings** is not conserved exactly, because all partons are on shell and there is no partner to take up the recoil.
+  A vacuum cascade gains 2% at 50 GeV and 5% at 10 GeV. Medium-induced emissions conserve energy in the fluid's rest frame.
 - **Splitting $g\to q\bar q$** is not modified by the medium.
 
 ### From the implementation
@@ -334,7 +337,7 @@ of GLV's negative region.
 | Vacuum shower | Tested at parton level in pp |
 | Evaluation of $N_1$ | Direct integration, within 0.1% of independent 2D integration in the brick. Replaces a neural network that was about 7% too large there |
 | Speed | 2.4 times faster since 17 December, with the same results (section 3.6) |
-| Realistic medium | A large production in average 30 - 50% PbPb at 5.02 TeV is running. **No analysed results yet.** Anything from before 16 December used a wrong normalization of $N_1$ and has to be redone |
+| Realistic medium | A large production in average 30 - 50% PbPb at 5.02 TeV is running. **No analysed results yet.** It was started before medium-induced emissions conserved energy, so its partons lose too little. Anything from before 16 December used a wrong normalization of $N_1$ and has to be redone |
 
 **Comparison with Pythia in pp.** Parton-level jets (anti-$k_T$, $R = 0.4$, $p_T$ = 40 - 160 GeV) have 1.2 - 1.3 times Pythia's
 multiplicity and about 1.15 - 1.2 times its mean mass. The likely reason is wide-angle radiation: a single GLV emitter fills its whole

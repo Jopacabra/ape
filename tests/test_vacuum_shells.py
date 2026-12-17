@@ -217,6 +217,31 @@ class TestRelease(VacuumCase):
         self.assertGreater(n_gluon, 100)
         self.assertGreater(n_split, 10)
 
+    def test_recoil_of_both_kinds(self):
+        """N_0 conserves the three-momentum, N_1 the energy in the rest frame of the fluid."""
+        rng, u = np.random.default_rng(13), np.array([0.1, 0.5, -0.2])
+        n = {True: 0, False: 0}
+        for _ in range(60):
+            p = parton(E=80.0, direction=(1.0, 0.3, -0.4))
+            acc = pi.ShellAccumulator(p, rng=rng, vacuum=True, tau0=TAU0)
+            acc.last_mu = 0.5
+            acc.flow.append((p.t, u))
+            acc.counts[:, :, acc.w < 20.0] = 0.002
+            before = p.p3.copy()
+            for e in acc.release_all(p):
+                if not e["first"]:
+                    np.testing.assert_allclose(e["k"], before, atol=1e-9)
+                    break
+                after = before - e["k"] if e["vacuum"] else pi.medium_recoil(before, e["k"], u)
+                E, w = np.linalg.norm(after), np.linalg.norm(e["k"])
+                z = w / np.linalg.norm(before)
+                self.assertAlmostEqual(e["q2_max"] / (2 * z * (E * w - after @ e["k"])), 1.0, places=6)  # mass of the pair
+                n[e["vacuum"]] += 1
+                before = after
+            else:
+                np.testing.assert_allclose(p.p3, before, atol=1e-9)
+        self.assertGreater(min(n.values()), 20)
+
     def test_number_of_emissions(self):
         """For soft emissions, where recoil hardly matters, the mean number released is the filled N_0."""
         rng = np.random.default_rng(6)
@@ -318,20 +343,28 @@ class TestEvolution(VacuumCase):
         self.assertLess(abs(a.mean() - b.mean()), 4 * math.sqrt((a.var() + b.var()) / len(a)))
         self.assertGreater(b.mean(), 1.0)
 
-    def test_momentum_with_medium_radiation(self):
+    def test_energy_with_medium_radiation(self):
+        """In the fluid's rest frame, only vacuum emissions change the energy: they conserve momentum, so it grows."""
         use_spectrum(self, stub_spectrum)
         config.jet.tauf.VACUUM = True
         rng = np.random.default_rng(9)
-        n_after_split = 0
-        for _ in range(40):
+        u = np.array([0.0, 0.4, 0.0])
+        p_dot_u = lambda q: np.linalg.norm(q) - q @ u
+        n_after_split = n_medium_only = 0
+        for _ in range(80):
             p = parton(E=60.0, direction=(1.0, 0.2, 0.1))
             p0 = p.p3.copy()
-            k, x, _ = parton_evolution.evolve_particle(p, BrickMedium(T=0.4, u=(0, 0.4, 0), rmax=3.0), rng=rng)
+            k, x, _ = parton_evolution.evolve_particle(p, BrickMedium(T=0.4, u=u, rmax=3.0), rng=rng)
             self.assertTrue(len(k) == len(x) == len(p.emission_info))
             self.assertTrue(np.all(np.diff([a[0] for a in x]) >= 0.0))
             n_after_split += p.rad_n_after_split
             split = any(not i["first"] for i in p.emission_info)
-            np.testing.assert_allclose(np.sum(k, axis=0) + (0.0 if split else p.p3) if k else p.p3, p0, atol=1e-9)
+            gain = sum(p_dot_u(q) for q in k) + (0.0 if split else p_dot_u(p.p3)) - p_dot_u(p0)
+            self.assertGreater(gain, -1e-9)
+            if not any(i["vacuum"] for i in p.emission_info) and p.rad_n_after_split == 0:
+                self.assertLess(gain, 1e-9)
+                n_medium_only += len(k) > 0
+        self.assertGreater(n_medium_only, 0)
         self.assertGreater(n_after_split, 0)  # the case where the history is cut back did occur
 
     def test_event_record(self):

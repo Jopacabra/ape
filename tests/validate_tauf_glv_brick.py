@@ -304,13 +304,9 @@ def run_events(s, args, E, pid, medium, rng):
     saved = (cfg.RAD_MODEL, cfg.COL_MODEL, cfg.tauf.VACUUM)
     cfg.tauf.VACUUM = False  # The target is the medium-induced spectrum alone
     cfg.RAD_MODEL, cfg.COL_MODEL = "tauf_aniso_nn", "None"
-    orig_apply = s.parton_evolution._apply_released
+    orig_recoil = s.pi.ShellAccumulator._recoil
     if not args.recoil:
-        def _no_recoil(particle, released, momenta, coords):
-            for e in released:
-                momenta.append(e["k"])
-                coords.append(e["x"])
-        s.parton_evolution._apply_released = _no_recoil
+        s.pi.ShellAccumulator._recoil = lambda self, particle, t, change: None
     omegas, kperps, n_per_event = [], [], []
     try:
         t0 = time.time()
@@ -327,7 +323,7 @@ def run_events(s, args, E, pid, medium, rng):
                 print(f"    first event took {time.time() - t0:.2f}s")
     finally:
         cfg.RAD_MODEL, cfg.COL_MODEL, cfg.tauf.VACUUM = saved
-        s.parton_evolution._apply_released = orig_apply
+        s.pi.ShellAccumulator._recoil = orig_recoil
     return np.array(omegas), np.array(kperps), np.array(n_per_event)
 
 

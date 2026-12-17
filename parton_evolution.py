@@ -23,12 +23,8 @@ True if the particle was evolved the full t_evolve window requested or false if 
 """
 
 
-def _apply_released(particle, released, emission_momenta_total, emission_coords_total):
-    """Recoil the parent against released gluons and record them at the point of the path where they appear."""
-    if not released:
-        return
-    total_k = np.sum([e["k"] for e in released], axis=0)
-    particle.apply_deltap(hard_particles.ParticleDelta(dpx=-total_k[0], dpy=-total_k[1], dpz=-total_k[2]))
+def _record_released(particle, released, emission_momenta_total, emission_coords_total):
+    """Record released gluons at the point of the path where they appear. The shells have already applied the recoils."""
     for e in released:
         emission_momenta_total.append(e["k"])
         emission_coords_total.append(e["x"])
@@ -36,8 +32,7 @@ def _apply_released(particle, released, emission_momenta_total, emission_coords_
 
 def _record_vacuum_released(particle, released, emission_momenta_total, emission_coords_total):
     """
-    Same for shells that hold vacuum radiation, which have already applied the recoils themselves. Keeps the emissions in
-    order of time. A g -> q qbar ends the parton when it happens, so whatever the parton emitted later is dropped: the
+    Same for shells that hold vacuum radiation. Keeps the emissions in order of time. A g -> q qbar ends the parton when it happens, so whatever the parton emitted later is dropped: the
     quarks start with the momentum from before those emissions, and radiate themselves from there on.
     """
     for e in released:
@@ -161,8 +156,8 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
             shells = None
             if config.jet.RAD_MODEL == "tauf_aniso_nn":
                 shells = pi.ShellAccumulator(particle, rng=rng, vacuum=config.jet.tauf.VACUUM, tau0=plasma_object.tau0)
-            # With vacuum radiation in the shells, the shells apply the recoils and the parton may end in g -> q qbar
-            record = _record_vacuum_released if shells is not None and shells.vacuum else _apply_released
+            # With vacuum radiation in the shells, the parton may end in g -> q qbar
+            record = _record_vacuum_released if shells is not None and shells.vacuum else _record_released
 
             while particle.tau < plasma_object.tauf:
                 ############################

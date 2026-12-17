@@ -161,6 +161,9 @@ gluons, for every phase from 1 to 2 pi.
   the last. An emission has to be affordable when it happens, and still now, after what was released before.
 - **g -> q qbar is released after it happened.** The gluon's later emissions are dropped (`rad_n_after_split`), and the quarks
   start with the momentum the gluon had at the splitting. Otherwise the gluon and its quarks would both radiate.
+- **Recoil.** A vacuum emission leaves its parent p - k. A medium-induced one conserves the energy in the fluid's rest frame instead, because
+  the scattering centres can take up momentum (`HANDOFF_tauf_hybrid.md`, section 2). Which rule applies is decided by the spectrum from which
+  the emission was drawn. Where N_0 and N_1 interfere, this assignment is a choice. The ceilings use the mass of the pair that is left.
 - **What recoil closes is removed.** The number of emissions is set by the region allowed at birth. If recoil or the
   parton's own releases have closed the part where an emission falls, the emission is dropped. *This differs from the first
   specification,* which sampled again inside the remaining window. That keeps the number fixed while the region shrinks,
@@ -236,9 +239,9 @@ changes the mass excess. Damping of beam recoil is not the cause either.
 
 ### Tests
 
-`tests/test_vacuum_shells.py` (17 tests): kernels and coupling; the seam against the hook's functions; filled N_0 against
+`tests/test_vacuum_shells.py` (21 tests): kernels and coupling; the seam against the hook's functions; filled N_0 against
 independent quadrature, with and without angular ordering; limits after every release; suppression by negative N_1;
-stepping through a brick against a single flush; momentum, flavour and colour conservation; limits handed over by Pythia.
+stepping through a brick against a single flush; recoil of N_0 and N_1; momentum, flavour and colour conservation; limits handed over by Pythia.
 
 ## 7. Open decisions
 
@@ -256,8 +259,9 @@ excess over Pythia is accepted as a difference between the models.
 
 - The ceiling and the recoils treat quarks as massless. The seam uses Pythia's masses, to match the veto. Soft gluons off
   heavy quarks therefore always look early and stay with Pythia (for b quarks below about 20 GeV, all of them).
-- Three-momentum is conserved exactly in every branching, but energy is not: on-shell daughters have slightly more than
-  their on-shell parent.
+- Vacuum branchings conserve the three-momentum exactly, but not the energy: on-shell daughters have slightly more than their on-shell
+  parent. A whole cascade of a 10 / 50 / 200 GeV gluon (tau_0 = 0.37 fm) gains 5.1 / 2.0 / 0.7%. In vacuum there is no scattering
+  centre, so a correction would need a recoiling partner, as in a dipole shower. Medium-induced emissions do not have this problem.
 - Wide-angle radiation after g -> q qbar is lost with angular ordering on, because no parton stands in for the gluon.
 - The seam moves the formation point at the pair's velocity p / E, the shells place the gluon at the same time on the parent's
   light-like path. It is ahead by 2 c_1 hbar c / (E + p), at most hbar c / E. About 1% of the shells' gluons therefore appear just

@@ -15,7 +15,8 @@ in opacity, ordered in formation time, with vacuum (N_0) and medium-induced (N_1
   splitting kernels, exact elastic moments)?
 - **No double counting and no holes.** Is every emission made exactly once, by Pythia or by the shells? Results should then
   depend only weakly on where the seam is placed (tau_0).
-- **Conservation.** Three-momentum, flavour and colour in every branching. Known violations (energy) are stated.
+- **Conservation.** Flavour and colour in every branching. Four-momentum too, counting what the static centres take up: momentum, but no
+  energy in their rest frame. Known violations (energy in vacuum branchings) are stated.
 - **Frame independence.** Rates and the seam do not depend on rapidity in a boost-invariant medium.
 - **Validity.** Is each ingredient used only where its approximations hold (strong ordering of virtualities, small
   angles), and is what happens outside explicit?
@@ -50,7 +51,11 @@ test of section 5.
 - The release only decides that there is an emission. The gluon appears c_1 tau_f after its window opened, on the parent's
   recorded path, with the c_1 of the seam. It can appear before a scattering that contributed to it: GLV contains both orders
   and their interference, but the interference averages out beyond one window. That is why later windows do not count from birth.
-- Until the release, the parent is scattered and radiates without the recoil: an error of order x. Momentum is conserved.
+- Until the release, the parent is scattered and radiates without the recoil: an error of order x.
+- **N_1 conserves the energy in the fluid's rest frame** (2026-12-17), like the elastic scatterings: static centres take up momentum, but no
+  energy. The parent keeps E - omega and the direction of p - k there. The centres take up ~ 1 / tau_f, the longitudinal transfer that GLV
+  needs for an emission anyway. Before, the three-momentum was conserved, and the parent of a gluon with k_perp kept
+  ~ k_perp^2 / (2 x (1 - x) E) too much energy (HANDOFF section 2, "Recoil").
 - Emission does not reset the parent's clock. This is a model choice beyond N=1.
 - Shells are fixed in omega = x E and in the parton's birth frame, so recoil does not move them.
 - The scattering rate is that of the radiated gluon on quarks and gluons, the same 1 / lambda_g as in the elastic model.
@@ -112,6 +117,7 @@ test of section 5.
 - Partons from Pythia get the scale where their shower *started*, not `event[i].scale()`, which would lose vetoed emissions.
 - N_1 is never limited: its virtuality comes from the medium after the daughter exists.
 - Emissions that recoil has made impossible are dropped, not sampled again.
+- N_0 conserves three-momentum, not energy: there is no scattering centre that could take up the difference (section 5).
 - Its kinematic edges are taken where the parton has rapidity 0 (E -> p_T), so N_0 does not depend on rapidity.
 - No limit to half of each colour dipole. It improves agreement with Pythia, but goes beyond a single GLV emitter.
 - The pp reference uses the same shells, so that errors of the shower model largely cancel in medium / vacuum ratios.
@@ -133,7 +139,8 @@ results by only a few percent, which is direct evidence that the seam is consist
 ## 5. Open
 
 - **Medium:** runs with the vacuum shells and current code, checking the log, the `rad_*` diagnostics and energy loss. A first
-  test (12 dijets in the stored 30-50% event) ran cleanly. A large production (p_T-hat 1-360 GeV) is running since 2026-12-17.
+  test (12 dijets in the stored 30-50% event) ran cleanly. A large production (p_T-hat 1-360 GeV) is running since 2026-12-17. It was
+  started before the energy-conserving recoil of N_1, so its partons lose too little energy.
 - **Angular ordering of N_0** (off by default): to be decided on physics, see `tauf_vacuum_shower.md` section 7.
 - **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
 - **Overlap of N_1 with elastic scattering (pinned indefinitely, 2026-12-16):** the first elastic kick of a vacuum gluon is also part of
@@ -145,8 +152,9 @@ results by only a few percent, which is direct evidence that the seam is consist
 - **The (k.u)^2 part of term 4** is not Lorentz invariant and makes N_1 vary with rapidity by up to 15%. To be checked in the
   derivation.
 - **pp comparison** (section 4) was made before the change of N_0's edges, which reduces N_0 of forward partons.
-- **Energy in soft emissions:** branchings conserve three-momentum, not energy. In a 4 fm brick at T = 0.3 GeV (no flow, no N_0) the
-  summed energy of a gluon and its emissions grows by 12 / 20 / 22 / 14% at 3 / 5 / 10 / 30 GeV. It was 8 / 18 / 12% at 5 / 10 / 30 GeV
-  with `EMIN`. `FRAME` "current" lowers it by a few points: a soft parent has turned away from its birth axis by the time it emits.
+- **Energy in vacuum branchings:** N_0 conserves three-momentum, and its on-shell partons have more energy than their parent. A cascade of
+  N_0 alone (tau_0 = 0.37 fm) gains 5.1 / 2.0 / 0.7% at 10 / 50 / 200 GeV. In vacuum the parent's virtuality would have to come from a
+  recoiling partner, as in Pythia's dipoles. A single emitter has none. The pp reference has the same gain.
+- **Older radiation models:** `aniso_NN` still conserves three-momentum, not energy. `iso_analytic` has no gluons.
 - **Soft heavy quarks** are evolved with massless kinematics, also near and below their mass, where `EMIN` used to stop them.
 - **Heavy quarks:** soft gluons off them always stay with Pythia. Q^2 - m^2 in the seam would fix it.
