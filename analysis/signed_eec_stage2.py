@@ -1,4 +1,4 @@
-# usage: python stage2_aeec_panel.py
+# usage: python signed_eec_stage2.py
 # Signed EEC (top) + folded toward/away asymmetry A(|xi|) (bottom panel).
 import os
 import numpy as np
@@ -14,8 +14,8 @@ label = "30-50% Cent."
 n_bootstrap_samples = 1000
 
 # Jet cuts (identical to Delta j)
-jet_minpt = 20.0
-jet_maxpt = 200.0
+jet_minpt = 40.0
+jet_maxpt = 160.0
 rap_min_jet_axis = 0.0
 rap_max_jet_axis = 0.3
 phi_fence_jet_axis = 0.4
@@ -45,6 +45,7 @@ top_ylim = None          # e.g. (0.85, 1.65) for ratio; None = auto
 # Asymmetry (lower) panel
 show_asym_panel = True
 diff_norm = "pp"         # "diff" only: "pp" -> (D+ - D-)/(S_pp+ + S_pp-);  "self" -> (D+ - D-)/(D+ + D-)
+                         #              "asym" -> A_PbPb - A_pp (difference of the two asymmetries)
 asym_mirror = False      # also draw the (redundant) antisymmetric copy at -|xi|
 
 # ---------- binning ----------
@@ -227,6 +228,8 @@ def asym_value(R, g, key):
         rp, rn = mp / vp, mn / vn
         return (rp - rn) / (rp + rn)
     if g == "diff":
+        if diff_norm == "asym":
+            return (mp - mn) / (mp + mn) - (vp - vn) / (vp + vn)
         dp, dn = mp - vp, mn - vn
         out = (dp - dn) / ((vp + vn) if diff_norm == "pp" else (dp + dn))
         if diff_norm == "self" and normalization == "area":
@@ -237,6 +240,17 @@ def asym_value(R, g, key):
 def asym_series(R):
     return [(g, asym_value(R, g, "central"), finite_std(asym_value(R, g, "reps")), *style[g])
             for g in groups]
+
+# ---------- integrated summary ----------
+groups_print = ["m", "v", "ratio", "diff"]
+print(f"\nIntegrated asymmetry (all |xi| bins; diff_norm = {diff_norm}):")
+print(f"  {'R':>5} " + " ".join(f"{g:>20}" for g in groups_print))
+for R in R_list:
+    cells = []
+    for g in groups_print:
+        ai, ae = asym_value(R, g, "central")[-1], finite_std(asym_value(R, g, "reps"))[-1]
+        cells.append(f"{ai:+.4f} ± {ae:.4f}")
+    print(f"  {R:>5} " + " ".join(f"{c:>20}" for c in cells))
 
 # ---------- plot ----------
 bin_centers = centers(edges)
@@ -313,7 +327,8 @@ if axr is not None:
     asym_ylabel = {"m": r"$A_\pm$", "v": r"$A_\pm$", "both": r"$A_\pm$",
                    "ratio": r"$A_\pm[\mathcal{R}] = \frac{\mathcal{R}_+ - \mathcal{R}_-}"
                             r"{\mathcal{R}_+ + \mathcal{R}_-}$",
-                   "diff": r"$A_\pm[D]$"}[plot_group]
+                   "diff": r"$A_\pm^{\rm PbPb} - A_\pm^{\rm pp}$" if diff_norm == "asym"
+                           else r"$A_\pm[D]$"}[plot_group]
     axr.set_ylabel(asym_ylabel, fontsize=10)
     axr.set_xlabel(x_label, fontsize=10)
     axr.yaxis.set_major_locator(MaxNLocator(nbins=4, symmetric=True, prune="upper"))
