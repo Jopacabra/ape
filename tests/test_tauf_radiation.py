@@ -487,11 +487,6 @@ class TestRapidityIndependence(unittest.TestCase):
 
     def check(self, function):
         use_spectrum(self, function)
-        for frame in ("rest", "rest_perp"):
-            config.jet.elastic.CUTOFF_FRAME = frame
-            self.check_rapidities()
-
-    def check_rapidities(self):
         for p_T in (10.0, 50.0):
             for u_T in (0.0, 0.5, -0.5):
                 medium = BoostInvariantMedium(u_T=u_T)

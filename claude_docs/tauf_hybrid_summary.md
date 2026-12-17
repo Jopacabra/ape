@@ -66,8 +66,11 @@ test of section 5.
 **Elastic scattering**
 - Static Gyulassy-Wang centres, as in the radiation. No recoil (Braaten-Thoma) energy loss: it would contradict them.
 - **One cutoff of the momentum transfer** for the radiation integral and the elastic scattering, Q^2 = Q_FACTOR * energy * mu, from one
-  function (2026-12-17). `CUTOFF_FRAME` chooses the energy for both: p.u ("rest", default, and "rest_perp"), or E ("lab", depends on rapidity).
-  "rest" limits the invariant transfer in the elastic scattering, the other two the transverse one, as in the radiation.
+  function (2026-12-17). `CUTOFF_FRAME` chooses the energy for both: p.u ("rest", default), or E ("lab", depends on rapidity).
+- **The cutoff limits the invariant transfer -t**, because the potential depends on it ("rest"). In the lab this region is tilted: a disk of
+  q_perp moved along the flow. The few hard kicks that this adds at the edge make up 20 - 40% of the flow drift, so it cannot be neglected.
+  A centred disk in the lab would push partons sideways in the rest frame, where the medium is isotropic. The radiation keeps q_perp < Q,
+  since its q integral converges and the tilt is an effect of about 2% (2026-12-17, HANDOFF section 3).
 - `flow_sampled` (the standard) samples the SSV kernel, of first order in q/E like the flow corrections of the radiation. It is not
   valid below p.u ~ 3 mu, where it heats partons, so thermalization is on by default with it.
 - `flow_sampled_exact` is the alternative to all orders in q/E: the momentum is rotated in the fluid's rest frame, p.u is conserved at
@@ -128,12 +131,6 @@ results by only a few percent, which is direct evidence that the seam is consist
 
 - **Medium:** runs with the vacuum shells and current code, checking the log, the `rad_*` diagnostics and energy loss. A first
   test (12 dijets in the stored 30-50% event) ran cleanly. A large production (p_T-hat 1-360 GeV) is running since 2026-12-17.
-- **Region of the momentum transfer, `CUTOFF_FRAME` "rest" or "rest_perp" (pinned for the whole-model review, 2026-12-17):** "rest" has
-  the same Q in the elastic scattering and the radiation, but not exactly the same region of q. "rest_perp" has both, and 0.60 / 0.67 /
-  0.78 of the elastic flow drift at 5 / 10 / 50 GeV (T = 0.3 GeV, u_perp = 0.5). N_1 is the same. "rest" stays the default until then.
-  Recommendation (2026-12-17): keep "rest". "rest_perp" gives a sideways force in the rest frame of an isotropic medium, and what "rest"
-  leaves out of the radiation is suppressed by mu^2/Q^2 (about 2%).
-  To decide on physics, see HANDOFF section 3.
 - **Angular ordering of N_0** (off by default): to be decided on physics, see `tauf_vacuum_shower.md` section 7.
 - **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
 - **Overlap of N_1 with elastic scattering (pinned indefinitely, 2026-12-16):** the first elastic kick of a vacuum gluon is also part of

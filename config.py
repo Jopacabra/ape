@@ -138,9 +138,9 @@ class jet:
         # Cutoff Q^2 = Q_FACTOR * energy * mu. With "lab", e^2 would make the sampled mean drift equal the leading-log
         # drift_integrand, (1/2) ln(E/mu): the exact moment is (1/2)[ln(xi) - 2 + O(1/xi)], xi = Q^2/mu^2.
         Q_FACTOR = float(_c.get('Q_FACTOR', 3.0))
-        CUTOFF_FRAME = str(_c.get('CUTOFF_FRAME', 'rest'))  # 'rest', 'rest_perp' or 'lab'
-        if CUTOFF_FRAME not in ('rest', 'rest_perp', 'lab'):
-            raise ValueError(f"Unknown jet.elastic.CUTOFF_FRAME '{CUTOFF_FRAME}'. Use 'rest', 'rest_perp' or 'lab'.")
+        CUTOFF_FRAME = str(_c.get('CUTOFF_FRAME', 'rest'))  # energy is 'rest': p . u, 'lab': E
+        if CUTOFF_FRAME not in ('rest', 'lab'):
+            raise ValueError(f"Unknown jet.elastic.CUTOFF_FRAME '{CUTOFF_FRAME}'. Use 'rest' or 'lab'.")
     if COL_MODEL == "flow_sampled_exact" and K_F_DRIFT != 1:
         raise ValueError("jet.K_F_DRIFT has to be 1 with COL_MODEL 'flow_sampled_exact': there, the flow drift follows from a boost.")
     if COL_MODEL == "flow_sampled" and not thermalization.ENABLED:

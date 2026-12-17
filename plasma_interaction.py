@@ -259,19 +259,18 @@ def momentum_transfer_cutoff(E, mu, uperp, uz, Q_factor=None, frame=None):
 
         CUTOFF_FRAME    Q^2 = Q_FACTOR * mu * ...     limits in the elastic scattering       limits in the radiation
         "rest"          p . u (fluid's rest frame)    invariant transfer, sqrt(-t) < Q       transverse transfer, q_perp < Q
-        "rest_perp"     p . u                         q_perp < Q                             q_perp < Q
         "lab"           E (lab)                       q_perp < Q                             q_perp < Q
 
-    "rest" and "rest_perp" do not depend on the rapidity of the parton in a boost-invariant medium, "lab" does. A boost along the
-    parton does not change q_perp, so the value also holds in the frame of the spectrum, u_z = 0. "flow_sampled_exact" always
-    limits sqrt(-t).
+    "rest" does not depend on the rapidity of the parton in a boost-invariant medium, "lab" does. A boost along the parton does not
+    change q_perp, so the value also holds in the frame of the spectrum, u_z = 0. "flow_sampled_exact" always limits sqrt(-t).
+    Why the limits of "rest" are consistent although they differ: see "Tilt of the cutoff region" in the "flow_sampled" block.
     """
     Q_factor = config.jet.elastic.Q_FACTOR if Q_factor is None else Q_factor
     frame = config.jet.elastic.CUTOFF_FRAME if frame is None else frame
-    if frame in ("rest", "rest_perp"):
+    if frame == "rest":
         E = rest_frame_boost(uperp, uz) * E
     elif frame != "lab":
-        raise ValueError(f"Unknown CUTOFF_FRAME '{frame}'. Use 'rest', 'rest_perp' or 'lab'.")
+        raise ValueError(f"Unknown CUTOFF_FRAME '{frame}'. Use 'rest' or 'lab'.")
     return np.sqrt(Q_factor * E * mu)
 
 
@@ -286,9 +285,9 @@ Means of the sampled kernel (see the "flow_sampled" block below), per lab-frame 
 
     M2(xi)     = ln(1 + xi) - xi / (1 + xi)
     D_lab(xi)  = (1/2) [ ln(1 + xi) - xi (2 xi + 1) / (1 + xi)^2 ]    cutoff q_perp < Q,                xi = Q_FACTOR E / mu
-                                                                      ("rest_perp": the same with xi = Q_FACTOR E' / mu)
     D_rest(xi) = (1/2) [ ln(1 + xi) - xi / (1 + xi) ]                 cutoff q_perp^2 (1 - Delta/E) < Q^2, xi = Q_FACTOR E' / mu
-The rest-frame cutoff edge moves with angle, q_edge = Q (1 + Delta/2E), which adds (1/2) xi^2/(1 + xi)^2 to D.
+The rest-frame cutoff edge moves with angle, q_edge = Q (1 + Delta/2E), which adds (1/2) xi^2/(1 + xi)^2 to D
+(see "Tilt of the cutoff region" in the "flow_sampled" block).
 Leading log: D -> (1/2) ln(xi), M2 -> ln(xi); drift_integrand / cet_integrand keep (1/2) ln(E/mu) ("flow_lla").
 K_F_DRIFT scales the flow-induced kernel term (D), as in the sampler; the u_z <q_perp^2> term is kinematic.
 """
@@ -427,13 +426,22 @@ UV cutoff Q (momentum_transfer_cutoff, the same as in the radiation):
       |Q'|^2 = -q^2 = q_perp^2 (1 - Delta/E) < Q^2 = Q_FACTOR * E' * mu,     E' = gamma (1 - u_z) E,
   i.e. -t < s with s evaluated where the centres are static.
 - "lab": q_perp < Q = sqrt(Q_FACTOR * E * mu), as in SSV.
-- "rest_perp": q_perp < Q, with the Q of "rest".
-"rest" and "lab" agree at leading log in E/mu up to the ln(gamma (1 - u_z)) shift of the cutoff.
-The radiation always has q_perp < Q. With "rest" the two regions therefore differ by the factor 1 + Delta/2E at the edge. In the
-drift this is of leading order, (1/2) xi^2/(1 + xi)^2 in D, because <q_perp^2> grows logarithmically up to Q. In the radiation the
-edge moves by a term of order 1/(x E), like the flow corrections in the spectrum, but the q integral converges at q ~ mu, k. So the
-edge contributes only a fraction ~ mu^2/Q^2 of them, and is not included. "rest_perp" has the same region in both, but a disk centred
-in the lab is not centred in the rest frame: it gives a mean sideways kick there, where the medium is isotropic.
+The two agree at leading log in E/mu up to the ln(gamma (1 - u_z)) shift of the cutoff.
+
+Tilt of the cutoff region ("rest"). The potential depends on -t = q_perp^2 + q_z^2 - q_0^2 (arXiv:2104.09513, Eq. 82), not on q_perp
+alone. The cutoff is part of the potential, so it limits -t. In the rest frame of the centres this region is centred on the parton's
+direction. In the lab it is a disk |q_perp| < Q whose centre is moved along the flow by
+    delta = Q^2 u_perp / (2 (1 - u_z) E) = (Q_FACTOR / 2) gamma u_perp mu.
+A disk centred in the lab would instead give a mean sideways kick in the rest frame, where the medium is isotropic.
+Size of the effect on the mean kick along the flow:
+- Without flow the kicks cancel over angle. The mean kick is what is left, u_perp mu^2 / ((1 - u_z) E) * D, of order mu^2/E.
+- Moving the disk adds hard kicks, q ~ Q, along the flow and removes them against it. Such kicks are rare, but large: together they give
+      pi Q^2 sigma(Q)/sigma_0 * delta = delta mu^2/Q^2 = u_perp mu^2 / ((1 - u_z) E) * 1/2.
+  Q cancels. This is of the same order, mu^2/E, as the mean kick itself: 1/2 out of D ~ (1/2) ln(xi) - 1/2, about a third of it at 10 GeV.
+  The tilt is therefore not a small correction to the drift. It does not change <q_perp^2> at this order.
+- In the radiation the region also moves, by a term ~ 1/(x E) like the flow corrections of the spectrum. But there a q ~ Q has no large
+  weight: the q integral converges at q ~ mu, k, and the edge gives only a fraction ~ mu^2/Q^2 of the flow corrections (about 2% of the
+  gluons' mean k_perp). It is left out, and the radiation has q_perp < Q.
 
 Sampling (exact for the kernel above): |q| from the Gyulassy-Wang form truncated at an upper bound Q_hi that
 contains the whole cutoff region; phi from 1 + a cos(phi) by rejection; then kicks outside the cutoff region are
@@ -449,7 +457,7 @@ expanded q_z puts partons off the mass shell and they gain energy, also in a med
 def _elastic_cutoff(E, mu, uperp, uz, Q_factor, frame):
     """Return (Q, Q_hi): the cutoff scale and an upper bound on |q_perp| that contains the whole cutoff region."""
     Q = momentum_transfer_cutoff(E, mu, uperp, uz, Q_factor, frame)
-    if frame != "rest":  # q_perp < Q
+    if frame == "lab":  # q_perp < Q
         return Q, Q
     # q^2 (1 - Delta/E) < Q^2 with Delta <= u_perp q / (1 - u_z): the largest q_perp is along u_perp.
     b = uperp * Q / ((1.0 - uz) * E)
@@ -462,7 +470,7 @@ def sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=1.0, frame="lab
     Vectorized sampler: n trial scatterings drawn at rate * c(Q_hi); returns the kicks kept inside the cutoff region.
 
     Parameters: n trials, E (GeV, scalar or array of length n), mu (GeV), uperp = |u_perp| >= 0, uz = u . p_hat (signed),
-    rng, Q_factor, frame (see momentum_transfer_cutoff), K (scale of the flow terms).
+    rng, Q_factor, frame ('rest' or 'lab'), K (scale of the flow terms).
     Returns dict with arrays q (|q_perp|), phi (from u_perp), q_z, q0 for the kept kicks, the boolean mask `keep`
     over the n trials, counts n_kept and n_clipped, and c_hi = Q_hi^2 / (Q_hi^2 + mu^2), the fraction of the total
     cross section the trials were drawn from.
