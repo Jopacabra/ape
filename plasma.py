@@ -39,6 +39,7 @@ Public API (identical for both modes):
 from __future__ import annotations
 
 import logging
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -275,6 +276,18 @@ def _make_interp_4d(arr4d, tspace, xspace, etas_space):
     )
 
 
+def _locate(grids: tuple, point: list):
+    """Corners of the grid cell around a single point (as slices), and the weight of each corner."""
+    corners, weights = [], [1.0]
+    for grid, x in zip(grids, point):
+        i = min(max(bisect_right(grid, x) - 1, 0), len(grid) - 2)
+        lo = float(grid[i])
+        y = (x - lo) / (float(grid[i + 1]) - lo)
+        corners.append(slice(i, i + 2))
+        weights = [w * f for w in weights for f in (1 - y, y)]
+    return tuple(corners), weights
+
+
 def _eval_3d(arr3d: np.ndarray, tspace: np.ndarray, xspace: np.ndarray,
              pts: np.ndarray) -> np.ndarray:
     """
@@ -387,6 +400,9 @@ class plasma:
     # picklable FreezeoutSurface objects, keyed by (T_switch, soft_pid))
     _freezeout_cache: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
+    # (point, corners, weights) of the last single-point lookup: the fields are usually evaluated at the same point in turn
+    _last_cell: Optional[tuple] = field(default=None, init=False, repr=False, compare=False)
+
     def __post_init__(self) -> None:
         # 1. Source the raw arrays
         if self.hydro_file_path is not None:
@@ -469,7 +485,22 @@ class plasma:
 
         In boost-invariant mode: arr is (NT,NX,NY),  eta_s column is dropped.
         In 3+1D mode:            arr is (NT,NX,NY,NETA), all 4 coords used.
+
+        A single point is interpolated directly. The result is exactly that of RegularGridInterpolator (same operations in the
+        same order, linear extrapolation outside the grid, shape (1,)), without the cost of building one for every lookup.
         """
+        pts = np.asarray(pts, dtype=float)
+        ndim = 3 if self.boost_invariant else 4
+        if pts.ndim == 1 and ndim <= len(pts) <= 4:
+            point = pts[:ndim].tolist()
+            if self._last_cell is None or self._last_cell[0] != point:
+                grids = (self._tspace, self._xspace, self._xspace, self._etas_space)[:ndim]
+                self._last_cell = (point, *_locate(grids, point))
+            _, corners, weights = self._last_cell
+            value = 0.0
+            for v, w in zip(arr[corners].ravel().tolist(), weights):
+                value += v * w
+            return np.array([value])
         if self.boost_invariant:
             return _eval_3d(arr, self._tspace, self._xspace, pts)
         else:

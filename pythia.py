@@ -2,6 +2,7 @@ import logging
 import math
 import weakref
 from collections import Counter
+from functools import lru_cache
 
 import pythia8
 import numpy as np
@@ -365,6 +366,18 @@ def ape_partons(record, hooks, origin):
     return particles
 
 
+@lru_cache(maxsize=None)
+def _initialized_hard_pythia(hook_settings, **settings):
+    """
+    An initialized Pythia for the hard scattering and its hooks. Initialization takes much longer than an event, so there is only
+    one per choice of settings, and scattering() sets the seed of every event. Returned events refer to it: never discard it.
+    """
+    hooks = ApeUserHooks(**dict(hook_settings))
+    pythia_process = make_hard_pythia(hooks, seed=config.mode.SEED, **settings)
+    pythia_process.init()
+    return pythia_process, hooks
+
+
 # Function to generate a pp hard scattering
 def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.PTHATMAX, do_shower=config.jet.pythia.SHOWER,
                type=config.jet.pythia.TYPE, t=config.soft_transport.all.TAU_FS, x=0, y=0, z=0,
@@ -378,13 +391,14 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
     With fsr_tauf_veto, FSR that forms later than the medium's initial proper time tau0 [fm] is vetoed, and each parton
     starts at its own birth point instead of the hard vertex (t, x, y, z). See ApeUserHooks.
     """
-    hooks = ApeUserHooks(y_min=y_min, y_max=y_max, boost_min=boost_min, boost_max=boost_max,
-                         fsr_mode="veto" if fsr_tauf_veto else None, tau0=tau0, c1=fsr_tauf_c1, origin=(t, x, y, z))
-    pythia_process = make_hard_pythia(hooks, pThatmin=pThatmin, pThatmax=pThatmax, do_shower=do_shower, type=type,
-                                      selection_power=selection_power, quiet=quiet, seed=seed)
-
-    # Tell Pythia to "do the thing" (run with the configurations above)
-    pythia_process.init()
+    hook_settings = dict(y_min=y_min, y_max=y_max, boost_min=boost_min, boost_max=boost_max,
+                         fsr_mode="veto" if fsr_tauf_veto else None, tau0=tau0, c1=fsr_tauf_c1)
+    pythia_process, hooks = _initialized_hard_pythia(tuple(hook_settings.items()), pThatmin=pThatmin, pThatmax=pThatmax,
+                                                     do_shower=do_shower, type=type, selection_power=selection_power,
+                                                     quiet=quiet)
+    hooks.origin = tuple(float(a) for a in (t, x, y, z))
+    if seed != 0:  # 0: go on with the random numbers of the last event
+        pythia_process.rndm.init(int(seed))
 
     # Event loop. Iterate until getting a satisfactory hard process.
     success = False
@@ -442,7 +456,7 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
                                            event_tau0=t, event_x0=x, event_y0=y, event_etas0=z)
 
     if pythia_event:
-        return ape_event, weight, record
+        return ape_event, weight, pythia8.Event(record)  # a copy: the next event overwrites the record
     else:
         return ape_event, weight
 
@@ -454,18 +468,9 @@ def phi_sample_embed(particles, weight):
     return particles, weight
 
 
-# Function to hadronize a list of particles already including colors and anticolors and get pythia event
-def ape_to_pythia(ape_event: hard_particles.EventRecord,
-                  seed=0, hadronize=True, quiet=True):
-    logging.info('Preparing final state Pythia event...')
-    # Settings
-    max_had_runs = 1000
-
-    ############################################
-    # Set up Pythia instance for hadronization #
-    ############################################
-
-    # Instantiate Pythia
+@lru_cache(maxsize=None)
+def _initialized_hadronizer(quiet):
+    """A Pythia that only hadronizes. Initialized once, see _initialized_hard_pythia."""
     pythia_had = pythia8.Pythia("", False)  # Print header = False
     if quiet:
         pythia_had.readString("Print:quiet = on")  # Don't print anything but the basics
@@ -474,7 +479,7 @@ def ape_to_pythia(ape_event: hard_particles.EventRecord,
 
     # Use seed based on time
     pythia_had.readString("Random:setSeed = on")
-    pythia_had.readString(f"Random:seed = {seed}")
+    pythia_had.readString("Random:seed = 0")
 
     # Only do the hadron level stuff
     pythia_had.readString("ProcessLevel:all = off")
@@ -495,6 +500,23 @@ def ape_to_pythia(ape_event: hard_particles.EventRecord,
 
     # Tell Pythia to "do the thing" (run with the configurations above)
     pythia_had.init()
+    return pythia_had
+
+
+# Function to hadronize a list of particles already including colors and anticolors and get pythia event
+def ape_to_pythia(ape_event: hard_particles.EventRecord,
+                  seed=0, hadronize=True, quiet=True):
+    logging.info('Preparing final state Pythia event...')
+    # Settings
+    max_had_runs = 1000
+
+    ############################################
+    # Set up Pythia instance for hadronization #
+    ############################################
+
+    pythia_had = _initialized_hadronizer(quiet)  # first seed based on time
+    if seed != 0:  # 0: go on with the random numbers of the last event
+        pythia_had.rndm.init(int(seed))
 
     #############################
     # Assemble the event record #
@@ -554,10 +576,10 @@ def ape_to_pythia(ape_event: hard_particles.EventRecord,
         # pythia_had.event.list()
 
         logging.info('Hadronization complete.')
-        return pythia_had.event, event_success
+        return pythia8.Event(pythia_had.event), event_success  # a copy: the next call overwrites the event
     else:
         logging.info('Skipping Pythia string hadronization...')
-        return pythia_had.event
+        return pythia8.Event(pythia_had.event)
 
 
 def pythia_to_fastjet(pythia_had: pythia8.Event, rap_max: float=1.5, R: float=0.4, pTmin: float=0.0):

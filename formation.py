@@ -6,6 +6,7 @@ Both sides of the seam must use this IDENTICAL criterion (formation_point + prop
 same c1), or the seam double-counts or leaves a gap.
 """
 import math
+from functools import lru_cache
 
 import numpy as np
 
@@ -32,6 +33,26 @@ def proper_time(point):
     return math.sqrt(max((point[0] - point[3]) * (point[0] + point[3]), 0.0))
 
 
+@lru_cache(maxsize=1024)
+def _critical_excess(p_abs, pz_hat, birth, tau0, c1):
+    """
+    The energy excess d = E_pair - p_abs at which a branching forms exactly at tau0, for seam_kt2_max. It depends only on the
+    parton, not on the daughters, so it is remembered for the many calls per parton.
+    """
+    t_b, z_b = birth[0], birth[3]
+    lo, hi = math.log(1e-12 * p_abs), math.log(10.0 * p_abs)  # ln d: late at lo, early at hi
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        d = math.exp(mid)
+        a = 2.0 * c1 * HBARC / (d * (2.0 * p_abs + d))
+        t, z = t_b + a * (p_abs + d), z_b + a * p_abs * pz_hat
+        if (t - z) * (t + z) > tau0 * tau0:
+            lo = mid
+        else:
+            hi = mid
+    return math.exp(lo)
+
+
 def seam_kt2_max(omega, p_abs, pz_hat, birth, tau0, c1=1.0, m_b=0.0, m_c=0.0):
     """
     The seam as an upper limit on k_perp^2: an emission forms after tau0, and so belongs to the shells, if k_perp^2 is
@@ -46,18 +67,7 @@ def seam_kt2_max(omega, p_abs, pz_hat, birth, tau0, c1=1.0, m_b=0.0, m_c=0.0):
     omega = np.asarray(omega, dtype=float)
     if proper_time(birth) > tau0:
         return np.full(omega.shape, np.inf)
-    t_b, z_b = birth[0], birth[3]
-    lo, hi = math.log(1e-12 * p_abs), math.log(10.0 * p_abs)  # ln d: late at lo, early at hi
-    for _ in range(60):
-        mid = 0.5 * (lo + hi)
-        d = math.exp(mid)
-        a = 2.0 * c1 * HBARC / (d * (2.0 * p_abs + d))
-        t, z = t_b + a * (p_abs + d), z_b + a * p_abs * pz_hat
-        if (t - z) * (t + z) > tau0 * tau0:
-            lo = mid
-        else:
-            hi = mid
-    d = math.exp(lo)
+    d = _critical_excess(p_abs, pz_hat, tuple(birth), tau0, c1)
     E_b = np.sqrt(omega ** 2 + m_b ** 2)
     kz = (E_b - d) + (omega ** 2 + m_c ** 2 - (d - E_b) ** 2) / (2.0 * p_abs)  # late if k_z is larger than this
     early = (kz >= omega) | (p_abs + d - E_b < m_c)  # second case: not even enough energy for the masses

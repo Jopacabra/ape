@@ -71,6 +71,9 @@ class ParticleDelta:
     dpz: float = 0.0
 
 
+_FLOAT_MAX, _FLOAT_TINY = float(np.finfo(float).max), float(np.finfo(float).tiny)
+
+
 def _safe_rapidity(numer: float, denom: float, sign_source: float) -> float:
     """
     Robust computation of 0.5*ln(numer/denom) (a generic rapidity-like / hyperbolic-angle
@@ -81,16 +84,16 @@ def _safe_rapidity(numer: float, denom: float, sign_source: float) -> float:
     initial-snapshot spacetime rapidity (`etas_0`), since all three have exactly the
     same numerically delicate 0.5*ln((a+b)/(a-b)) structure.
     """
-    finfo = np.finfo(float)
+    # Plain floats: much faster than numpy scalars, and products overflow to inf without a warning
+    numer, denom = float(numer), float(denom)
 
-    with np.errstate(over='ignore'):  # Intentionally getting overflow values
-        # --- lower bound: division would overflow (result -> +inf) ---
-        lower_threshold = np.abs(numer) / finfo.max
-        overflow_case = np.abs(denom) <= np.maximum(lower_threshold, finfo.tiny)
+    # --- lower bound: division would overflow (result -> +inf) ---
+    lower_threshold = abs(numer) / _FLOAT_MAX
+    overflow_case = abs(denom) <= max(lower_threshold, _FLOAT_TINY)
 
-        # --- upper bound: division would underflow to 0 (result -> -inf) ---
-        upper_threshold = np.abs(numer) * finfo.max  # denom >> numer
-        underflow_case = np.abs(denom) >= np.minimum(upper_threshold, finfo.max)
+    # --- upper bound: division would underflow to 0 (result -> -inf) ---
+    upper_threshold = abs(numer) * _FLOAT_MAX  # denom >> numer
+    underflow_case = abs(denom) >= min(upper_threshold, _FLOAT_MAX)
 
     if numer == 0.0:
         return math.copysign(np.inf, sign_source)
@@ -473,7 +476,12 @@ class Particle:
     #############
 
     def copy(self) -> "Particle":
-        return copy.deepcopy(self)
+        """Independent copy. All attributes are immutable, except for these three lists."""
+        new = copy.copy(self)
+        new.history = list(self.history)
+        new.memory = list(self.memory)
+        new.emission_info = [dict(e) for e in self.emission_info]
+        return new
 
     def set_decayed(self, daughter1=None, daughter2=None):
         """ Set status to negative """
@@ -484,7 +492,7 @@ class Particle:
             self.daughter2 = daughter2
 
     def spawn_child(self, **overrides: Any) -> "Particle":
-        child = copy.deepcopy(self)
+        child = self.copy()
         for k, v in overrides.items():
             setattr(child, k, v)
         return child

@@ -120,6 +120,26 @@ class TestSpectrum(unittest.TestCase):
         np.testing.assert_allclose(reduced, reduced[:1] * 3, rtol=1e-9)
 
 
+class TestFastCosine(unittest.TestCase):
+    def test_equals_plain_version(self):
+        """Short and long steps, down to a phase of zero: both branches, with and without the reduction of the sinc."""
+        rng = np.random.default_rng(1)
+        for scale, dz in ((1e-3, 0.5), (1.0, 0.5), (50.0, 0.5), (50.0, 20.0)):
+            rate = rng.random((7, 96)) * scale
+            rate[0, :3] = 0.0, 1e-30, scale
+            fast = radiation._cos_average(rate, 12.0, dz, np.empty((4,) + rate.shape))
+            np.testing.assert_allclose(fast, radiation._cos_average(rate, 12.0, dz), atol=2e-12, rtol=0)
+
+    def test_order_of_points(self):
+        """The points are done in blocks. Neither the order nor the blocks change the result."""
+        x, k, kw = np.geomspace(0.05, 0.6, 20), np.geomspace(0.6, 8.0, 30), dict(E=40.0, mu=0.5, u_perp=0.3, z0=20.0, dz=0.5)
+        ik, ix = (a.ravel() for a in np.indices((30, 20)))
+        ref = np.array([radiation.t1_harmonics(x, k, ix[i:i + 1], ik[i:i + 1], **kw) for i in range(len(ik))])[:, :, 0].T
+        for order in (np.arange(len(ik)), np.random.default_rng(2).permutation(len(ik))):
+            out = np.array(radiation.t1_harmonics(x, k, ix[order], ik[order], **kw))
+            np.testing.assert_allclose(out, ref[:, order], atol=1e-12 * np.abs(ref).max(), rtol=0)
+
+
 class TestKinematics(unittest.TestCase):
     def test_threshold(self):
         """There is radiation only for p . u > 2 sqrt(2) mu, with any flow."""

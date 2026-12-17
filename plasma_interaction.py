@@ -45,9 +45,10 @@ def sigma(temp, hard_pid=21, soft_pid=21):
     """
     coupling = config.constants.G
 
-    sigma_gg_gg = (9/(32 * np.pi)) * coupling ** 4 / (mu_DeBye(T=temp) ** 2)
-    sigma_qg_qg = (1/(8 * np.pi)) * coupling ** 4 / (mu_DeBye(T=temp) ** 2)
-    sigma_qq_qq = (1/(18 * np.pi)) * coupling ** 4 / (mu_DeBye(T=temp) ** 2)
+    mu2 = mu_DeBye(T=temp) ** 2
+    sigma_gg_gg = (9/(32 * np.pi)) * coupling ** 4 / mu2
+    sigma_qg_qg = (1/(8 * np.pi)) * coupling ** 4 / mu2
+    sigma_qq_qq = (1/(18 * np.pi)) * coupling ** 4 / mu2
 
     if hard_pid == 21 and soft_pid == 21:
         # gg -> gg cross-section
@@ -1292,7 +1293,8 @@ class ShellAccumulator:
         k2e = self.k_edges ** 2
         self.ks_edges = (k2e[:-1, None] + np.diff(k2e)[:, None] * np.linspace(0.0, 1.0, self.n_ksub + 1)[None, :])
         self.ks_edges = np.sqrt(self.ks_edges)  # (n_kperp, n_ksub + 1) slice edges in k_perp
-        self.ks = np.sqrt(0.5 * (self.ks_edges[:, :-1] ** 2 + self.ks_edges[:, 1:] ** 2))  # (n_kperp, n_ksub)
+        self.ks2_lo, self.ks2_hi = self.ks_edges[:, :-1] ** 2, self.ks_edges[:, 1:] ** 2
+        self.ks = np.sqrt(0.5 * (self.ks2_lo + self.ks2_hi))  # (n_kperp, n_ksub)
 
         # omega sub-slices over the allowed part of each shell (density and allowed k_perp fraction per sub-slice)
         self.n_wsub = int(getattr(s, 'N_WSUB', 2))
@@ -1499,14 +1501,12 @@ class ShellAccumulator:
         # allowed k^2 fraction of each k slice, averaged over 4 log-nodes inside each omega slice
         f4 = (np.arange(4) + 0.5) / 4
         le = np.log(edges)
-        w_nodes = np.exp(le[:, :-1, None] + np.diff(le, axis=1)[:, :, None] * f4[None, None, :])  # (n_cols, nw, 4)
+        w_nodes = np.exp(le[None, :, :-1] + np.diff(le, axis=1)[None, :, :] * f4[:, None, None])  # (4, n_cols, nw)
         _, _, _, kmax2, ok = kinematic_domain(w_nodes / E, E_rest, mu, u_perp=0.0)
-        k2_hi_allowed = np.where(ok, np.minimum(kmax2, (w_nodes * self.sin_theta) ** 2), -np.inf)  # (n_cols, nw, 4)
-        ks_lo2 = self.ks_edges[:, :-1] ** 2  # (n_k, n_ksub)
-        ks_hi2 = self.ks_edges[:, 1:] ** 2
-        lo2 = np.maximum(ks_lo2, mu ** 2)[:, :, None, None, None]
-        hi2 = np.minimum(ks_hi2[:, :, None, None, None], k2_hi_allowed[None, None, :, :, :])
-        frac = (np.clip(hi2 - lo2, 0.0, None) / (ks_hi2 - ks_lo2)[:, :, None, None, None]).mean(axis=4)
+        k2_hi_allowed = np.where(ok, np.minimum(kmax2, (w_nodes * self.sin_theta) ** 2), -np.inf)  # (4, n_cols, nw)
+        lo2 = np.maximum(self.ks2_lo, mu ** 2)[:, :, None, None]
+        hi2 = np.minimum(self.ks2_hi[:, :, None, None], k2_hi_allowed[:, None, None, :, :])
+        frac = np.maximum(hi2 - lo2, 0.0).mean(axis=0) / (self.ks2_hi - self.ks2_lo)[:, :, None, None]
         # (n_k, n_ksub, n_cols, nw)
 
         weight = frac * (self.kdk / self.n_ksub)[:, None, None, None] * (dw / E)[None, None, :, :]
@@ -1552,9 +1552,9 @@ class ShellAccumulator:
                               dt=dt, CR=_casimir(particle))  # dN/(dx d^2k) over this step, (k, phi, x)
 
         # Expected number per shell: sum over k_perp and omega sub-slices of density x slice weight, times dphi
-        dist = dist.reshape(self.n_kperp, self.n_ksub, self.n_phi, cols.size, self.n_wsub)
-        w = weight.reshape(self.n_kperp, self.n_ksub, 1, cols.size, self.n_wsub)
-        self.counts[:, :, cols] += (dist * w).sum(axis=(1, 4)) * self.dphi
+        dist = dist.reshape(self.n_kperp, self.n_ksub, self.n_phi, x_eval.size)
+        binned = (dist * weight[:, :, None, :]).sum(axis=1).reshape(self.n_kperp, self.n_phi, cols.size, self.n_wsub)
+        self.counts[:, :, cols] += sum(binned[..., i] for i in range(self.n_wsub)) * self.dphi
 
     ###########
     # Release #

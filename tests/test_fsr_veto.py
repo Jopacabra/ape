@@ -11,6 +11,7 @@ import math
 import os
 import sys
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -173,6 +174,19 @@ class TestInPythia(unittest.TestCase):
                 else:
                     self.assertEqual((p.x, p.y, p.z), (1.0, -2.0, 0.0))
         self.assertGreater(n_moved, 0)
+
+    def test_reused_pythia_gives_the_same_events(self):
+        """Pythia is initialized once. An event depends on its seed, not on the events before it."""
+        seeds, kw = (8, 9, 10, 8), dict(self.KW, fsr_tauf_veto=True, tau0=0.37)
+        reused = [pythia.scattering(seed=seed, **kw) for seed in seeds]
+        hadrons = [pythia.ape_to_pythia(ev, seed=11) for ev, _ in reused]  # returned events are not overwritten
+        for seed, (ev, weight), (had, ok) in zip(seeds, reused, hadrons):
+            with mock.patch.object(pythia, "_initialized_hard_pythia", pythia._initialized_hard_pythia.__wrapped__), \
+                    mock.patch.object(pythia, "_initialized_hadronizer", pythia._initialized_hadronizer.__wrapped__):
+                ref, ref_weight = pythia.scattering(seed=seed, **kw)
+                ref_had, ref_ok = pythia.ape_to_pythia(ref, seed=11)
+            self.assertEqual((self.rows(ev), weight, ok), (self.rows(ref), ref_weight, ref_ok))
+            self.assertEqual(*([(h[i].id(), h[i].px(), h[i].pz()) for i in range(h.size())] for h in (had, ref_had)))
 
 
 if __name__ == "__main__":

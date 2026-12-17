@@ -123,17 +123,10 @@ def tempDir(location=None):
 # Generate a random (x, y, z) coordinate in a 3D box of l = w = boxSize and h = maxProb
 # Origin at cent of bottom of box.
 def cube_random(num=1, boxSize=1, maxProb=1, seed=None):
-    pointArray = np.array([])
-    for i in np.arange(0, num):
-        x = (boxSize * rng.random()) - (boxSize / 2)
-        y = (boxSize * rng.random()) - (boxSize / 2)
-        z = maxProb * rng.random()
-        newPoint = np.array([x,y,z])
-        if i == 0:
-            pointArray = newPoint
-        else:
-            pointArray = np.vstack((pointArray, newPoint))
-    return pointArray
+    pointArray = rng.random((num, 3))
+    pointArray[:, :2] = boxSize * pointArray[:, :2] - boxSize / 2
+    pointArray[:, 2] *= maxProb
+    return pointArray[0] if num == 1 else pointArray
 
 
 # Generate a random (x, y) coordinate in a 2D box of w = boxSize and h = maxProb

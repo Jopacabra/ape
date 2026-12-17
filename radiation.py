@@ -33,6 +33,7 @@ T2 - T4
 Their phase is k^2 z / (2 x E), so the integrals over q and z factorize. Those over q are closed forms (T2, T4) or a smooth 1D
 integral (T3), and depend on neither x nor k.
 """
+import math
 from functools import lru_cache
 
 import numpy as np
@@ -42,6 +43,8 @@ N_NODES = (32, 48, 16)  # Gauss-Legendre nodes in the three segments of the l in
 # Phase between neighbouring nodes from which the cosine fades out, and from which it is dropped. The l integral of a cosine
 # that the nodes do not resolve is negligible, but a sum over such nodes is not.
 PHASE_FADE = (1.6, 3.1)
+_SINC = [(-1) ** n * math.pi ** (2 * n) / math.factorial(2 * n + 1) for n in range(10)]  # sin(pi r) / (pi r) in powers of r^2
+_BLOCK = 128  # Points (x, k_perp) done at a time in T1. Keeps the arrays in the processor's cache; no effect on the result.
 
 
 ####################
@@ -97,7 +100,9 @@ def _angular_integrals(k, l, mu, q_max):
     cos_lim = np.clip(cos_lim, -1.0, 1.0)
     edge = np.where(full, 0.0, 2.0 * b * np.sqrt((1.0 - cos_lim) * (1.0 + cos_lim)))  # boundary terms of the recursion
     D_lim = q_max ** 2 + mu ** 2
-    half = np.where(full, 0.5 * np.pi, np.arctan2(np.sqrt(plus * (1.0 - cos_lim)), np.sqrt(minus * (1.0 + cos_lim))))
+    half = np.full(full.shape, 0.5 * np.pi)
+    cut = ~full
+    half[cut] = np.arctan2(np.sqrt((plus * (1.0 - cos_lim))[cut]), np.sqrt((minus * (1.0 + cos_lim))[cut]))
     J1 = 4.0 * half / np.sqrt(r2)
     J2 = (a * J1 + edge / D_lim) / r2
     J3 = (3.0 * a * J2 - J1 + edge / D_lim ** 2) / (2.0 * r2)
@@ -121,8 +126,9 @@ def _t1_nodes(k, mu, q_max, n_nodes):
         t, w = _gauss_legendre(n)
         a, b = np.arcsinh((start[:, None] - k) / mu), np.arcsinh((end[:, None] - k) / mu)
         t = 0.5 * (a + b) + 0.5 * (b - a) * t
-        nodes.append(k + mu * np.sinh(t))
-        weights.append(0.5 * (b - a) * w * mu * np.cosh(t))
+        e = np.exp(t)
+        nodes.append(k + 0.5 * mu * (e - 1.0 / e))  # k + mu sinh(t)
+        weights.append(0.25 * mu * (b - a) * w * (e + 1.0 / e))  # 0.5 (b - a) w mu cosh(t)
     l, w = np.maximum(np.concatenate(nodes, axis=1), 1e-12), np.concatenate(weights, axis=1)
 
     J1, J2, J3 = _angular_integrals(k, l, mu, q_max)
@@ -134,21 +140,82 @@ def _t1_nodes(k, mu, q_max, n_nodes):
     return l, w, f0, f1
 
 
-def _cos_average(phase_rate, z0, dz):
-    """Average of cos(phase_rate z) over the step."""
-    return np.cos(phase_rate * (z0 + 0.5 * dz)) * np.sinc(phase_rate * dz / (2.0 * np.pi))
+def _sinc_series(r, r_max, out, work):
+    """
+    sin(pi r) / (pi r) for |r| <= r_max <= 1/2, up to rounding, by its Taylor series. Much faster than np.sin on arrays. Writes to
+    `out`, and uses `work` (same shape as r).
+    """
+    n = next((n for n, c in enumerate(_SINC) if abs(c) * r_max ** (2 * n) < 1e-17), len(_SINC))  # first negligible term
+    s = np.multiply(r, r, out=work)
+    out.fill(_SINC[n - 1])
+    for c in _SINC[:n - 1][::-1]:
+        out *= s
+        out += c
+    return out
+
+
+def _cos_average(phase_rate, z0, dz, work=None):
+    """
+    Average of cos(phase_rate z) over the step: cos(phase_rate (z0 + dz/2)) sinc(phase_rate dz/2), for phase_rate, dz >= 0.
+
+    work: array of shape (4, *phase_rate.shape) for the fast version for large arrays, equal up to rounding. The result is in
+    work[0]. Reusing it saves the time to allocate memory.
+    """
+    if work is None:
+        return np.cos(phase_rate * (z0 + 0.5 * dz)) * np.sinc(phase_rate * dz / (2.0 * np.pi))
+    cos, r, sin, tmp = work
+
+    np.multiply(phase_rate, (z0 + 0.5 * dz) / (2.0 * np.pi), out=r)
+    r -= np.rint(r, out=tmp)
+    _sinc_series(r, 0.5, cos, tmp)
+    cos *= r
+    cos *= cos
+    cos *= -2.0 * np.pi ** 2
+    cos += 1.0  # cos(2 pi r) = 1 - 2 sin^2(pi r), and sin^2(pi r) has period 1
+
+    t_scale = dz / (2.0 * np.pi)
+    t_max = float(phase_rate.max(initial=0.0)) * t_scale
+    np.multiply(phase_rate, t_scale, out=r)
+    if t_max <= 0.5:
+        cos *= _sinc_series(r, t_max, sin, tmp)
+        return cos
+    t = np.maximum(r, 1e-300)
+    n = np.rint(t)
+    np.subtract(t, n, out=r)
+    cos *= _sinc_series(r, 0.5, sin, tmp)
+    cos *= r
+    cos *= 1.0 - 4.0 * (0.5 * n - np.floor(0.5 * n))  # sin(pi t) = (-1)^n sin(pi (t - n))
+    cos /= t
+    return cos
 
 
 def t1_harmonics(x, k_perp, ix, ik, E, mu, u_perp, z0, dz, n_nodes=N_NODES):
-    """A0 and A1 of T1 at the points (x[ix], k_perp[ik])."""
+    """A0 and A1 of T1 at the points (x[ix], k_perp[ik]). Fastest if points with similar x are next to each other."""
     l, w, f0, f1 = _t1_nodes(k_perp, mu, q_cut(E, mu, u_perp), n_nodes)
+    ik = np.asarray(ik)
     rate = 1.0 / (2.0 * np.asarray(x, dtype=float)[ix] * E)  # phase = l^2 z * rate
-    cos = _cos_average((l ** 2)[ik] * rate[:, None], z0, dz)
-    spacing = (2.0 * l * w)[ik] * (rate * (z0 + 0.5 * dz))[:, None]
-    s = np.clip((PHASE_FADE[1] - spacing) / (PHASE_FADE[1] - PHASE_FADE[0]), 0.0, 1.0)
-    cos *= s * s * (3.0 - 2.0 * s)
-    A0 = dz * (f0.sum(axis=1)[ik] - np.einsum("ij,ij->i", f0[ik], cos))
-    A1 = dz * (f1.sum(axis=1)[ik] - np.einsum("ij,ij->i", f1[ik], cos)) * u_perp * 2.0 * rate
+    z = z0 + 0.5 * dz
+    l2, dl2 = l ** 2, 2.0 * l * w  # phase, and phase between neighbouring nodes, over rate z
+    faded = dl2.max(axis=1)[ik] * rate * z > PHASE_FADE[0]
+    cos0, cos1 = np.empty(len(ik)), np.empty(len(ik))  # integrals of the cosine term
+    work = np.empty((5, _BLOCK, l.shape[1]))
+    for start in range(0, len(ik), _BLOCK):
+        b = slice(start, start + _BLOCK)
+        i, r = ik[b], rate[b, None]
+        buf = work[:, :len(i)]
+        phase_rate = np.take(l2, i, axis=0, out=buf[4], mode="clip")
+        phase_rate *= r
+        cos = _cos_average(phase_rate, z0, dz, buf[:4])
+        if faded[b].any():
+            spacing = np.take(dl2, i, axis=0, out=buf[4], mode="clip")
+            spacing *= r * z
+            j = np.nonzero(spacing > PHASE_FADE[0])
+            s = np.maximum((PHASE_FADE[1] - spacing[j]) / (PHASE_FADE[1] - PHASE_FADE[0]), 0.0)
+            cos[j] *= s * s * (3.0 - 2.0 * s)
+        for f, out in ((f0, cos0), (f1, cos1)):
+            out[b] = np.einsum("ij,ij->i", np.take(f, i, axis=0, out=buf[4], mode="clip"), cos)
+    A0 = dz * (f0.sum(axis=1)[ik] - cos0)
+    A1 = dz * (f1.sum(axis=1)[ik] - cos1) * u_perp * 2.0 * rate
     return A0, A1
 
 
@@ -213,10 +280,11 @@ def spectrum(x, k_perp, phi, E, mu, u_perp, z0, dz, t234=True):
     A = np.zeros((3, len(k_perp), len(x)))
     if valid.any():
         rows = np.flatnonzero(valid.any(axis=1))
-        ik, ix = np.nonzero(valid[rows])
+        ix, ik = np.nonzero(valid[rows].T)
         points = np.zeros((3, len(ik)))
         points[:2] = t1_harmonics(x, k_perp[rows], ix, ik, E, mu, u_perp, z0, dz)
         if t234:
             points += t234_harmonics(x[ix], k_perp[rows][ik], E, mu, u_perp, z0, dz)
         A[:, rows[ik], ix] = points / (x[ix] * (2.0 * np.pi) ** 2)
-    return A[0][:, None] + A[1][:, None] * np.cos(phi)[:, None] + A[2][:, None] * np.cos(2.0 * phi)[:, None]
+    harmonics = np.stack([np.ones_like(phi), np.cos(phi), np.cos(2.0 * phi)], axis=1)
+    return harmonics @ A.transpose(1, 0, 2)  # one small product per k_perp. A single large one would start BLAS threads.
