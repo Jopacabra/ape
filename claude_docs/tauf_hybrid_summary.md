@@ -71,6 +71,9 @@ test of section 5.
   q_perp moved along the flow. The few hard kicks that this adds at the edge make up 20 - 40% of the flow drift, so it cannot be neglected.
   A centred disk in the lab would push partons sideways in the rest frame, where the medium is isotropic. The radiation keeps q_perp < Q,
   since its q integral converges and the tilt is an effect of about 2% (2026-12-17, HANDOFF section 3).
+- **The edge is expanded to first order in `flow_sampled`, like its kernel** (2026-12-17). Its mean drift is then within 3% of the exact one for
+  p.u > 3 mu (checked up to u_perp = 0.7). Before, the unexpanded edge gave up to 50% too much drift below 10 GeV, so earlier `flow_sampled` results have to be redone
+  where soft partons in strong transverse flow matter.
 - `flow_sampled` (the standard) samples the SSV kernel, of first order in q/E like the flow corrections of the radiation. It is not
   valid below p.u ~ 3 mu, where it heats partons, so thermalization is on by default with it.
 - `flow_sampled_exact` is the alternative to all orders in q/E: the momentum is rotated in the fluid's rest frame, p.u is conserved at

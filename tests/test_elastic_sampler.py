@@ -137,13 +137,13 @@ class TestKernel(unittest.TestCase):
             config.jet.K_F_DRIFT = saved
 
     def test_rest_frame_cutoff(self):
-        """Kept kicks satisfy |Q'|^2 = q^2 (1 - Delta/E) < Q_FACTOR E' mu; at u = 0 it equals the lab cutoff."""
+        """Kept kicks satisfy -t < Q_FACTOR E' mu to first order, q < Q (1 + Delta(Q)/2E); at u = 0 it equals the lab cutoff."""
         uperp, uz = 0.6, -0.3
         gamma = 1 / np.sqrt(1 - uperp ** 2 - uz ** 2)
         k = self.kicks(300000, uperp, uz, frame="rest")
         Q_rest2 = gamma * (1 - uz) * self.E * self.mu
-        delta = uperp * k["q"] * np.cos(k["phi"]) / (1 - uz)
-        self.assertTrue(np.all(k["q"] ** 2 * (1 - delta / self.E) < Q_rest2))
+        Q_rest = np.sqrt(Q_rest2)
+        self.assertTrue(np.all(k["q"] < Q_rest * (1 + uperp * Q_rest * np.cos(k["phi"]) / (2 * (1 - uz) * self.E))))
         # the region reaches beyond the lab-frame Q only along the flow
         beyond = k["q"] ** 2 > Q_rest2
         if beyond.any():
@@ -232,12 +232,10 @@ class TestExactMoments(unittest.TestCase):
         config.jet.elastic.Q_FACTOR, config.jet.elastic.CUTOFF_FRAME, config.jet.K_F_DRIFT = self.saved
 
     def test_rest_frame_drift_bracket(self):
-        """Direct 2D integral of the kernel over q^2 (1 - Delta/E) < Q^2 equals u mu^2 D_rest / ((1 - u_z) E)."""
-        from scipy.optimize import brentq
+        """Direct 2D integral of the kernel over q < Q (1 + Delta(Q)/2E) equals u mu^2 D_rest / ((1 - u_z) E)."""
         mu, E, uperp, uz, Q = 0.7, 200.0, 0.5, 0.2, 8.0
         def edge(phi):
-            f = lambda q: q ** 2 * (1 - uperp * q * np.cos(phi) / ((1 - uz) * E)) - Q ** 2  # noqa: E731
-            return brentq(f, 0.5 * Q, 2.0 * Q)
+            return Q * (1 + uperp * Q * np.cos(phi) / (2 * (1 - uz) * E))
         def radial(phi):
             a = lambda q: uperp * q * (q ** 2 - mu ** 2) / ((1 - uz) * E * (q ** 2 + mu ** 2))  # noqa: E731
             g = lambda q: q * q * np.cos(phi) * mu ** 2 / (np.pi * (q ** 2 + mu ** 2) ** 2) * (1 + a(q) * np.cos(phi))  # noqa: E731
@@ -467,9 +465,9 @@ class TestSharedCutoff(unittest.TestCase):
                 # flow_sampled: the largest transfers, invariant ("rest") or transverse ("lab")
                 k = pi.sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=Q_factor, frame=frame)
                 q2 = k["q"] ** 2
-                if frame == "rest":
-                    q2 = q2 * (1 - uperp * k["q"] * np.cos(k["phi"]) / ((1 - uz) * E))
-                self.assertLessEqual(q2.max(), Q ** 2)
+                if frame == "rest":  # to first order: q < Q (1 + Delta(Q)/2E)
+                    q2 = q2 / (1 + uperp * Q * np.cos(k["phi"]) / (2 * (1 - uz) * E)) ** 2
+                self.assertLessEqual(q2.max(), Q ** 2 * (1 + 1e-12))
                 self.assertGreater(q2.max(), 0.9 * Q ** 2)
 
                 # flow_sampled_exact: -t
@@ -506,6 +504,30 @@ class TestSharedCutoff(unittest.TestCase):
             _, mu, D, M2 = pi._elastic_moment_factors(0.3, uperp, uz, E)
             xi = 3.0 * E / mu
             self.assertAlmostEqual(0.5 * M2 - D, 0.5 * xi ** 2 / (1 + xi) ** 2, places=12)
+
+    def test_drift_is_the_exact_one(self):
+        """
+        The mean kick along the flow of "flow_sampled" is that of "flow_sampled_exact" within 3% for p.u > 3 mu, where the model is used,
+        and the exact one is the moment "flow". The unexpanded edge, q^2 (1 - Delta/E) < Q^2, gives 10 - 40% more in these cases.
+        """
+        config.jet.elastic.Q_FACTOR, config.jet.elastic.CUTOFF_FRAME = 3.0, "rest"
+        rng, T, n = np.random.default_rng(8), 0.3, 3_000_000
+        for E, uperp, uz in ((3.0, 0.5, 0.0), (5.0, 0.7, 0.0), (10.0, 0.5, 0.5)):
+            _, mu, D, _ = pi._elastic_moment_factors(T, uperp, uz, E)
+            moment = uperp * mu ** 2 * D / ((1 - uz) * E)  # per scattering, with the total cross section
+            Q2 = pi.momentum_transfer_cutoff(E, mu, uperp, uz) ** 2
+            self.assertGreater(E * pi.rest_frame_boost(uperp, uz), 3 * mu)
+
+            k = pi.sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=3.0, frame="rest", K=1.0)
+            q_par = np.zeros(n)
+            q_par[k["keep"]] = k["q"] * np.cos(k["phi"])
+            q_par *= float(np.ravel(k["c_hi"])[0])
+            exact = scatter(n, E, (uperp, 0.0, uz), mu, rng)[1] * Q2 / (Q2 + mu ** 2)
+
+            err, err_exact = q_par.std() / np.sqrt(n), exact.std() / np.sqrt(n)
+            self.assertLess(abs(exact.mean() - moment), 4 * err_exact, f"E = {E}: {exact.mean()} +- {err_exact} vs {moment}")
+            self.assertLess(abs(q_par.mean() - exact.mean()), 4 * np.hypot(err, err_exact) + 0.03 * moment,
+                            f"E = {E}: {q_par.mean()} +- {err} vs {exact.mean()} +- {err_exact}")
 
     def test_unknown_frame(self):
         config.jet.elastic.CUTOFF_FRAME = "nope"

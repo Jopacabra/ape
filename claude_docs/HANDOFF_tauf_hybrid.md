@@ -125,6 +125,21 @@ the E_0/E_f factor):
     expression with D -> 1/2. They are rare, but large, and Q cancels. So the tilt is as large in powers of mu/E as the drift itself, and
     only lacks its logarithm: without it, the drift would be 0.60, 0.67 and 0.78 of its value at 5, 10 and 50 GeV (T = 0.3 GeV, u_perp = 0.5).
     <q_perp^2> does not change at this order.
+  - *Expansion of the edge (corrected 2026-12-17).* `flow_sampled` uses q < Q (1 + Delta(Q)/2E), of first order like its kernel. Before, it used
+    q^2 (1 - Delta/E) < Q^2 as if this were exact. Delta/E grows with q, so for b = u_perp Q / ((1 - u_z) E) > 0.38 that region has no upper
+    end along the flow. The sampler ended it at an arbitrary bound, with a jump at b = 0.5. The exact mean drift is (1/2) M2, the moment
+    "flow", at any energy (a boost of the mean kick in the rest frame). Drift of `flow_sampled` divided by it, at T = 0.3 GeV, u_z = 0:
+
+    | E [GeV] | u_perp = 0.5, before | now | u_perp = 0.7, before | now |
+    |---|---|---|---|---|
+    | 2 | 1.49 | 1.01 | 1.25 | 1.03 |
+    | 3 | 1.16 | 1.01 | 1.30 | 1.01 |
+    | 5 | 1.10 | 1.00 | 1.32 | 1.00 |
+    | 10 | 1.04 | 1.00 | 1.09 | 1.00 |
+    | 20 | 1.01 | 1.00 | 1.03 | 1.00 |
+
+    The excess of <q_perp^2> over mu^2 M2 at u_perp = 0.5 went from 36% to 5% at 2 GeV, and from 6% to 2% at 5 GeV. Results of `flow_sampled` from
+    before this change have too much drift for partons below about 10 GeV in strong transverse flow. `flow` and `flow_sampled_exact` did not change.
   - *Why a centred disk in the lab is wrong.* In the rest frame the medium is isotropic, so the mean kick has no sideways part. With q < Q in
     the lab it has one, against the flow: 30% of the lab drift at 20 GeV (u_perp = 0.5, u_z = 0.3), compared with 1 +- 1% for "rest".
     An option "rest_perp" (the Q of "rest", but q < Q) existed for a short time and was removed for this reason. "lab" has the same defect.

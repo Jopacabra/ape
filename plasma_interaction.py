@@ -285,8 +285,8 @@ Means of the sampled kernel (see the "flow_sampled" block below), per lab-frame 
 
     M2(xi)     = ln(1 + xi) - xi / (1 + xi)
     D_lab(xi)  = (1/2) [ ln(1 + xi) - xi (2 xi + 1) / (1 + xi)^2 ]    cutoff q_perp < Q,                xi = Q_FACTOR E / mu
-    D_rest(xi) = (1/2) [ ln(1 + xi) - xi / (1 + xi) ]                 cutoff q_perp^2 (1 - Delta/E) < Q^2, xi = Q_FACTOR E' / mu
-The rest-frame cutoff edge moves with angle, q_edge = Q (1 + Delta/2E), which adds (1/2) xi^2/(1 + xi)^2 to D
+    D_rest(xi) = (1/2) [ ln(1 + xi) - xi / (1 + xi) ]                 cutoff -t < Q^2 to first order,     xi = Q_FACTOR E' / mu
+The rest-frame cutoff edge moves with angle, q_edge = Q (1 + Delta(Q)/2E), which adds (1/2) xi^2/(1 + xi)^2 to D
 (see "Tilt of the cutoff region" in the "flow_sampled" block).
 Leading log: D -> (1/2) ln(xi), M2 -> ln(xi); drift_integrand / cet_integrand keep (1/2) ln(E/mu) ("flow_lla").
 K_F_DRIFT scales the flow-induced kernel term (D), as in the sampler; the u_z <q_perp^2> term is kinematic.
@@ -423,8 +423,12 @@ leading-log drift_integrand ("flow_lla") up to O(mu/E).
 
 UV cutoff Q (momentum_transfer_cutoff, the same as in the radiation):
 - CUTOFF_FRAME "rest" (default): applied to the momentum transfer in the rest frame of the scattering centres,
-      |Q'|^2 = -q^2 = q_perp^2 (1 - Delta/E) < Q^2 = Q_FACTOR * E' * mu,     E' = gamma (1 - u_z) E,
-  i.e. -t < s with s evaluated where the centres are static.
+      |Q'|^2 = -t = q_perp^2 (1 - Delta/E) < Q^2 = Q_FACTOR * E' * mu,     E' = gamma (1 - u_z) E,
+  i.e. -t < s with s evaluated where the centres are static. Like the kernel, the edge is expanded to first order:
+      q_perp < Q (1 + Delta(Q)/2E) = Q (1 + (b/2) cos(phi_q)),     b = u_perp Q / ((1 - u_z) E).
+  Do not use the unexpanded condition: Delta/E grows with q, so for b > 2/(3 sqrt(3)) = 0.38 it has no upper end along the flow, and
+  the mean kick gets too large (until 2026-12-17, by 10 - 50% at p . u = 3 - 10 mu and u_perp = 0.5 - 0.7). With the expanded edge it is
+  within 3% of the exact one for p . u > 3 mu (checked up to u_perp = 0.7). The exact one, "flow_sampled_exact", is equal to the moment "flow" at any energy.
 - "lab": q_perp < Q = sqrt(Q_FACTOR * E * mu), as in SSV.
 The two agree at leading log in E/mu up to the ln(gamma (1 - u_z)) shift of the cutoff.
 
@@ -459,10 +463,9 @@ def _elastic_cutoff(E, mu, uperp, uz, Q_factor, frame):
     Q = momentum_transfer_cutoff(E, mu, uperp, uz, Q_factor, frame)
     if frame == "lab":  # q_perp < Q
         return Q, Q
-    # q^2 (1 - Delta/E) < Q^2 with Delta <= u_perp q / (1 - u_z): the largest q_perp is along u_perp.
+    # q_perp < Q (1 + (b/2) cos(phi)): the largest q_perp is along u_perp.
     b = uperp * Q / ((1.0 - uz) * E)
-    Q_hi = np.where(b < 0.5, Q * (1.0 + b), 2.0 * Q)
-    return Q, Q_hi
+    return Q, Q * (1.0 + 0.5 * b)
 
 
 def sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=1.0, frame="lab", K=1.0):
@@ -499,7 +502,7 @@ def sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=1.0, frame="lab
 
     delta = uperp * q * np.cos(phi) / (1.0 - uz)
     if frame == "rest":
-        keep = q ** 2 * (1.0 - delta / E) < Q ** 2
+        keep = q < Q * (1.0 + 0.5 * uperp * Q * np.cos(phi) / ((1.0 - uz) * E))  # -t < Q^2 to first order
     else:
         keep = q < Q
 
