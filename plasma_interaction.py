@@ -257,18 +257,21 @@ def momentum_transfer_cutoff(E, mu, uperp, uz, Q_factor=None, frame=None):
     velocity (uperp, uz) relative to the parton. This is the only place where it is defined: the integral over q in the radiation
     (aniso_rad_dist) and all elastic models except "flow_lla" take it from here, so that both see the same medium.
 
-        Q^2 = Q_FACTOR * energy * mu,      energy = p . u, in the fluid's rest frame   (CUTOFF_FRAME "rest")
-                                                    E, in the lab                      (CUTOFF_FRAME "lab")
+        CUTOFF_FRAME    Q^2 = Q_FACTOR * mu * ...     limits in the elastic scattering       limits in the radiation
+        "rest"          p . u (fluid's rest frame)    invariant transfer, sqrt(-t) < Q       transverse transfer, q_perp < Q
+        "rest_perp"     p . u                         q_perp < Q                             q_perp < Q
+        "lab"           E (lab)                       q_perp < Q                             q_perp < Q
 
-    "rest" does not depend on the rapidity of the parton in a boost-invariant medium, "lab" does. Both are transverse to the
-    parton's direction, where a boost along it changes nothing, so the value also holds in the frame of the spectrum, u_z = 0.
+    "rest" and "rest_perp" do not depend on the rapidity of the parton in a boost-invariant medium, "lab" does. A boost along the
+    parton does not change q_perp, so the value also holds in the frame of the spectrum, u_z = 0. "flow_sampled_exact" always
+    limits sqrt(-t).
     """
     Q_factor = config.jet.elastic.Q_FACTOR if Q_factor is None else Q_factor
     frame = config.jet.elastic.CUTOFF_FRAME if frame is None else frame
-    if frame == "rest":
+    if frame in ("rest", "rest_perp"):
         E = rest_frame_boost(uperp, uz) * E
     elif frame != "lab":
-        raise ValueError(f"Unknown CUTOFF_FRAME '{frame}'. Use 'rest' or 'lab'.")
+        raise ValueError(f"Unknown CUTOFF_FRAME '{frame}'. Use 'rest', 'rest_perp' or 'lab'.")
     return np.sqrt(Q_factor * E * mu)
 
 
@@ -283,6 +286,7 @@ Means of the sampled kernel (see the "flow_sampled" block below), per lab-frame 
 
     M2(xi)     = ln(1 + xi) - xi / (1 + xi)
     D_lab(xi)  = (1/2) [ ln(1 + xi) - xi (2 xi + 1) / (1 + xi)^2 ]    cutoff q_perp < Q,                xi = Q_FACTOR E / mu
+                                                                      ("rest_perp": the same with xi = Q_FACTOR E' / mu)
     D_rest(xi) = (1/2) [ ln(1 + xi) - xi / (1 + xi) ]                 cutoff q_perp^2 (1 - Delta/E) < Q^2, xi = Q_FACTOR E' / mu
 The rest-frame cutoff edge moves with angle, q_edge = Q (1 + Delta/2E), which adds (1/2) xi^2/(1 + xi)^2 to D.
 Leading log: D -> (1/2) ln(xi), M2 -> ln(xi); drift_integrand / cet_integrand keep (1/2) ln(E/mu) ("flow_lla").
@@ -423,10 +427,11 @@ UV cutoff Q (momentum_transfer_cutoff, the same as in the radiation):
       |Q'|^2 = -q^2 = q_perp^2 (1 - Delta/E) < Q^2 = Q_FACTOR * E' * mu,     E' = gamma (1 - u_z) E,
   i.e. -t < s with s evaluated where the centres are static.
 - "lab": q_perp < Q = sqrt(Q_FACTOR * E * mu), as in SSV.
-The two agree at leading log in E/mu up to the ln(gamma (1 - u_z)) shift of the cutoff.
+- "rest_perp": q_perp < Q, with the Q of "rest".
+"rest" and "lab" agree at leading log in E/mu up to the ln(gamma (1 - u_z)) shift of the cutoff.
 The radiation always has q_perp < Q. With "rest" the two regions therefore differ by the factor 1 + Delta/2E at the edge. In the
 drift this is of leading order, (1/2) xi^2/(1 + xi)^2 in D. In the radiation it is of order q/E, without the 1/x of the flow
-corrections that the soft-gluon spectrum contains, and is not included.
+corrections that the soft-gluon spectrum contains, and is not included. "rest_perp" has the same region in both.
 
 Sampling (exact for the kernel above): |q| from the Gyulassy-Wang form truncated at an upper bound Q_hi that
 contains the whole cutoff region; phi from 1 + a cos(phi) by rejection; then kicks outside the cutoff region are
@@ -442,7 +447,7 @@ expanded q_z puts partons off the mass shell and they gain energy, also in a med
 def _elastic_cutoff(E, mu, uperp, uz, Q_factor, frame):
     """Return (Q, Q_hi): the cutoff scale and an upper bound on |q_perp| that contains the whole cutoff region."""
     Q = momentum_transfer_cutoff(E, mu, uperp, uz, Q_factor, frame)
-    if frame == "lab":
+    if frame != "rest":  # q_perp < Q
         return Q, Q
     # q^2 (1 - Delta/E) < Q^2 with Delta <= u_perp q / (1 - u_z): the largest q_perp is along u_perp.
     b = uperp * Q / ((1.0 - uz) * E)
@@ -455,7 +460,7 @@ def sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=1.0, frame="lab
     Vectorized sampler: n trial scatterings drawn at rate * c(Q_hi); returns the kicks kept inside the cutoff region.
 
     Parameters: n trials, E (GeV, scalar or array of length n), mu (GeV), uperp = |u_perp| >= 0, uz = u . p_hat (signed),
-    rng, Q_factor, frame ('rest' or 'lab'), K (scale of the flow terms).
+    rng, Q_factor, frame (see momentum_transfer_cutoff), K (scale of the flow terms).
     Returns dict with arrays q (|q_perp|), phi (from u_perp), q_z, q0 for the kept kicks, the boolean mask `keep`
     over the n trials, counts n_kept and n_clipped, and c_hi = Q_hi^2 / (Q_hi^2 + mu^2), the fraction of the total
     cross section the trials were drawn from.

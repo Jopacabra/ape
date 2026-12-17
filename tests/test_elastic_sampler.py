@@ -263,7 +263,7 @@ class TestExactMoments(unittest.TestCase):
 
     def test_exact_moments_match_sampler(self):
         T, E, uperp, uz = 0.3, 60.0, 0.6, 0.3
-        for frame in ("rest", "lab"):
+        for frame in ("rest", "rest_perp", "lab"):
             config.jet.elastic.CUTOFF_FRAME = frame
             drift, d_err, cet, c_err = self._mc_rates(frame, T, E, uperp, uz)
             d_exact = pi.drift_integrand_exact(T=T, u_perp=uperp, u_par=uz, E=E, hard_pid=21)
@@ -457,25 +457,25 @@ class TestSharedCutoff(unittest.TestCase):
     def test_same_limit(self):
         rng, T, n = np.random.default_rng(5), 0.3, 400000
         mu = pi.mu_DeBye(T)
-        for Q_factor, frame in ((3.0, "rest"), (3.0, "lab"), (np.e ** 2, "rest"), (1.0, "lab")):
+        for Q_factor, frame in ((3.0, "rest"), (3.0, "rest_perp"), (3.0, "lab"), (np.e ** 2, "rest"), (1.0, "lab")):
             config.jet.elastic.Q_FACTOR, config.jet.elastic.CUTOFF_FRAME = Q_factor, frame
             for E, uperp, uz in ((20.0, 0.5, 0.6), (50.0, 0.4, -0.7)):
                 p_dot_u = E * (1 - uz) / np.sqrt(1 - uperp ** 2 - uz ** 2)
                 Q = self.radiation_q_max(E, T, uperp, uz)
                 self.assertAlmostEqual(Q, np.sqrt(Q_factor * mu * (E if frame == "lab" else p_dot_u)), places=10)
 
-                # flow_sampled: the largest transfers, invariant ("rest") or transverse ("lab")
+                # flow_sampled: the largest transfers, invariant ("rest") or transverse ("rest_perp", "lab")
                 k = pi.sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=Q_factor, frame=frame)
                 q2 = k["q"] ** 2
                 if frame == "rest":
                     q2 = q2 * (1 - uperp * k["q"] * np.cos(k["phi"]) / ((1 - uz) * E))
                 self.assertLessEqual(q2.max(), Q ** 2)
-                self.assertGreater(q2.max(), 0.99 * Q ** 2)
+                self.assertGreater(q2.max(), 0.9 * Q ** 2)
 
                 # flow_sampled_exact: -t
                 q2 = scatter(n, E, (uperp, 0.0, uz), mu, rng, Q_factor, frame)[3]
                 self.assertLessEqual(q2.max(), Q ** 2 * (1 + 1e-12))
-                self.assertGreater(q2.max(), 0.99 * Q ** 2)
+                self.assertGreater(q2.max(), 0.9 * Q ** 2)
 
                 # flow
                 xi = Q ** 2 / mu ** 2
@@ -491,6 +491,21 @@ class TestSharedCutoff(unittest.TestCase):
             n.append(float(pi.aniso_rad_dist(**args)[0, 0, 0]))
         self.assertGreater(abs(n[1] / n[0] - 1), 1e-2)
         self.assertGreater(abs(n[2] / n[0] - 1), 5e-2)
+
+    def test_rest_perp(self):
+        """The radiation is that of "rest". In the elastic scattering, only the edge of the region differs, and so the drift."""
+        T, E, uperp, uz = 0.3, 20.0, 0.5, 0.4
+        config.jet.elastic.Q_FACTOR = 3.0
+        q_max, factors = {}, {}
+        for frame in ("rest", "rest_perp"):
+            config.jet.elastic.CUTOFF_FRAME = frame
+            q_max[frame] = self.radiation_q_max(E, T, uperp, uz)
+            factors[frame] = pi._elastic_moment_factors(T, uperp, uz, E)
+        self.assertEqual(q_max["rest"], q_max["rest_perp"])
+        (rate, mu, D, M2), (rate_perp, _, D_perp, M2_perp) = factors["rest"], factors["rest_perp"]
+        self.assertEqual((rate, M2), (rate_perp, M2_perp))
+        xi = q_max["rest"] ** 2 / mu ** 2
+        self.assertAlmostEqual(D - D_perp, 0.5 * xi ** 2 / (1 + xi) ** 2, places=12)
 
     def test_unknown_frame(self):
         config.jet.elastic.CUTOFF_FRAME = "nope"

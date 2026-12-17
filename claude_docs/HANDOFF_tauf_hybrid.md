@@ -112,13 +112,16 @@ the E_0/E_f factor):
   The spectrum-dependent drift of SSV Eq. (20) then emerges at fixed final energy, with f the INVARIANT spectrum.
 - Rate per lab length: gamma (1 - u_z) / lambda, times the kept fraction of the cross section.
 - **Cutoff, shared with the radiation** (2026-12-17): Q^2 = Q_FACTOR * energy * mu from `momentum_transfer_cutoff`, which also sets q_max
-  of `radiation.spectrum`. `jet.elastic.CUTOFF_FRAME` sets the energy for both: "rest", E' = gamma (1 - u_z) E = p.u, or "lab", E.
+  of `radiation.spectrum`. `jet.elastic.CUTOFF_FRAME` sets the energy for both: "rest" and "rest_perp", E' = gamma (1 - u_z) E = p.u, or "lab", E.
   Kinematic motivation: -t < s ~ (6-8) E' T, i.e. Q^2 ~ (2.6-3.5) E' mu at g = 2. Chosen: Q_FACTOR = 3, rest frame. Before, the
   radiation had 3 (p.u) mu hard-coded. "lab" makes N_1 4% larger at y = 2 than "rest" (p_T = 10 GeV, no transverse flow).
-- **Shape of the region:** the elastic limit is |Q'|^2 = q^2 (1 - Delta/E) < Q^2 with "rest", and q < Q with "lab". The radiation
-  always has q < Q. At the same Q, the moved edge of "rest" makes the elastic drift larger: with q < Q it would be 0.60, 0.67 and 0.78
+- **Shape of the region (pinned for the whole-model review):** the elastic limit is |Q'|^2 = q^2 (1 - Delta/E) < Q^2 with "rest", and
+  q < Q with "rest_perp" and "lab". The radiation always has q < Q, so only these two have the same region in both. At the same Q, the moved edge of "rest" makes the elastic drift larger: with q < Q it would be 0.60, 0.67 and 0.78
   of it at 5, 10 and 50 GeV (T = 0.3 GeV, u_perp = 0.5). In N_1 the moved edge is a correction of order q/E without 1/x: below 1.1%
   of N_1 (x = 0.1 - 0.4, 10 and 50 GeV).
+  For "rest": -t < s is the physical limit, it is Lorentz invariant, and the mean kick is the covariant one of `flow_sampled_exact`.
+  For "rest_perp": exactly the same q in radiation and elastic scattering, as in the derivation of SSV, at a Q that does not depend on
+  rapidity. The difference is of leading order in the drift, so a change probably means fitting the coupling again.
 - The leading-log drift is reproduced only with Q_FACTOR = e^2 (lab frame), so the test of that limit pins e^2 itself.
 - Exact moments ("flow"): D_rest = (1/2)[ln(1+xi) - xi/(1+xi)], D_lab = (1/2)[ln(1+xi) - xi(2xi+1)/(1+xi)^2],
   M2 = ln(1+xi) - xi/(1+xi). With Q_FACTOR = 3 in the rest frame, "flow" is within 0-20% of "flow_lla".
