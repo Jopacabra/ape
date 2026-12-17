@@ -158,7 +158,7 @@ class TestShellAccumulator(unittest.TestCase):
         self.assertAlmostEqual(acc.neg_exit, 0.05, places=12)
 
     def test_energy_budget(self):
-        """Released gluons in one batch never take the parent below EMIN."""
+        """Released gluons in one batch always leave the parent sqrt(2) mu, by the kinematic limits."""
         E = 20.0
         particle = make_gluon(E=E)
         acc = pi.ShellAccumulator(particle, rng=self.rng)
@@ -167,9 +167,22 @@ class TestShellAccumulator(unittest.TestCase):
         for _ in range(50):
             emissions = acc.release_all(particle)
             spent = sum(np.linalg.norm(e["k"]) for e in emissions)
-            self.assertLessEqual(spent, E - config.jet.thermalization.EMIN + 1e-9)
+            self.assertLessEqual(spent, E - np.sqrt(2.0) * acc.last_mu + 1e-9)
             acc.counts[:, :, acc.w > 0.2 * E] = 5.0
         self.assertGreater(acc.n_kin_lost, 0)
+
+    def test_soft_parent_radiates_up_to_the_kinematic_limit(self):
+        """There is no lower limit to the parent's energy besides the one in kinematic_domain."""
+        E, mu = 4.0, 0.4
+        particle = make_gluon(E=E)
+        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        acc.last_mu = mu
+        hardest = 0.0
+        for _ in range(300):
+            acc.counts[:, :, acc.w > 0.5 * E] = 0.02
+            hardest = max([hardest] + [np.linalg.norm(e["k"]) for e in acc.release_all(particle)])
+        self.assertLess(hardest, E - np.sqrt(2.0) * mu)
+        self.assertGreater(hardest, 0.9 * (E - np.sqrt(2.0) * mu))
 
     def test_current_frame_follows_parent(self):
         """With FRAME='current', emissions are collinear-ish to the parent's direction at release."""
@@ -263,6 +276,46 @@ class TestEvolveWithShells(unittest.TestCase):
         np.testing.assert_allclose(particle.p3 + total_k, p0, atol=1e-9)
         self.assertGreater(particle.rad_N_released + particle.rad_N_exit, 0.0)
         self.assertGreater(particle.rad_N_exit, 0.0)  # long-tau_f shells were still open at r = 3 fm
+
+    def test_soft_partons_only_scatter(self):
+        """Below p.u = 2 sqrt(2) mu a parton does not radiate, keeps p.u, and is evolved until the end of the medium."""
+        config.jet.COL_MODEL = "flow_sampled"
+        rng = np.random.default_rng(8)
+        u = np.array([0.0, 0.4, 0.2])
+        medium = BrickMedium(T=0.3, u=u, rmax=50.0, tauf=6.0)
+        n = 0
+        for E in (0.5, 1.5):
+            for _ in range(10):
+                particle = make_gluon(E=E, direction=(1, 0, 0), t=0.4)
+                momenta, _, complete = parton_evolution.evolve_particle(particle, medium, rng=rng)
+                self.assertTrue(complete)
+                self.assertEqual(len(momenta), 0)
+                self.assertFalse(particle.thermalized)
+                self.assertGreaterEqual(particle.tau, medium.tauf)
+                self.assertAlmostEqual(np.linalg.norm(particle.p3) - particle.p3 @ u, E, places=9)
+                n += particle.el_n_scatter
+        self.assertGreater(n, 20)
+
+    def test_iso_analytic_stops_at_mu(self):
+        """The loss ~ ln(E / mu) has no meaning below mu: no gain there, and no step past it."""
+        medium = BrickMedium(T=0.3, rmax=50.0)
+        mu = pi.mu_DeBye(0.3)
+        for E in (0.3, 0.8, 5.0):
+            particle = make_gluon(E=E, t=8.0)
+            delta = pi.rad_delta(particle, medium, 2.0)
+            self.assertLessEqual(delta.dpx, 0.0)
+            self.assertGreaterEqual(E + delta.dpx, min(E, mu) - 1e-12)
+
+    def test_aniso_nn_leaves_energy(self):
+        """The emissions of one step leave the parent at least sqrt(2) mu."""
+        mu, rng = pi.mu_DeBye(0.35), np.random.default_rng(9)
+        for E in (3.0, 6.0):
+            for _ in range(30):
+                particle = make_gluon(E=E, t=3.0)
+                with mock.patch.object(pi, "rng", rng, create=True):
+                    momenta = pi.aniso_nn(particle, BrickMedium(u=(0.0, 0.1, 0.0)), dt=1.0)
+                boost = 1 / np.sqrt(1 - 0.1 ** 2)
+                self.assertLessEqual(sum(np.linalg.norm(k) for k in momenta), E - np.sqrt(2.0) * mu / boost + 1e-9)
 
     def test_radiation_resumes_above_threshold(self):
         """Where p . u is too small for any radiation the spectrum is zero, but the shells keep working."""

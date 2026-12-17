@@ -157,36 +157,6 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                     logging.debug("Particle escaped plasma.")
                     break
 
-                ########################
-                # Thermalization Check #
-                ########################
-                # Particles too close to the medium scale can't be treated perturbatively...
-                # We resample a momentum from a thermal distribution and freestream.
-                if particle.E < config.jet.thermalization.EMIN:
-                    logging.debug(
-                        "Particle energy approaching medium scale. Sampling final momentum from thermal dist...")
-                    if config.jet.thermalization.MED:
-                        thermal_p = plasma_object.sample_thermal_parton(T_switch=config.soft_transport.hydro.T_SWITCH,
-                              pid=particle.id,
-                              n_samples=1,
-                              y_range=(-2*config.jet.RAP_MAX_EVOLVE, 2*config.jet.RAP_MAX_EVOLVE),
-                              rng=rng)
-
-                        if thermal_p is None:
-                            particle.thermal_sample()  # Failed. Get Isotropic.
-                        else:
-                            particle.px = thermal_p[0]
-                            particle.py = thermal_p[1]
-                            particle.pz = thermal_p[2]
-                            particle.thermalized = True
-                    else:
-                        particle.thermal_sample()  # Samples and sets in-place an isotropic mom. from a thermal dist.
-
-                    if shells is not None:
-                        shells.finalize(particle, discarded=True)  # Unreleased probability is lost with the parton
-
-                    return emission_momenta_total, emission_coords_total, False  # Don't bother to freestream -- save time
-
                 #############
                 # Radiative #
                 #############

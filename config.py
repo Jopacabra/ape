@@ -1,6 +1,7 @@
 import yaml
 import os
 import logging
+import warnings
 
 ############################################################
 # See config.yml for descriptions of configuration options #
@@ -119,10 +120,8 @@ class jet:
     K_F_DRIFT = float(cfg['jet']['K_F_DRIFT'])
     K_BBMG = 1  #float(cfg['jet']['K_BBMG'])
     RAP_MAX_EVOLVE = float(cfg['jet']['RAP_MAX_EVOLVE'])
-    class thermalization:
-        EMIN = float(cfg['jet']['thermalization']['EMIN'])
-        MED = bool(cfg['jet']['thermalization']['MED'])
-    EMIN = 0
+    if 'EMIN' in (cfg['jet'].get('thermalization', None) or {}):
+        warnings.warn("jet.thermalization.EMIN and MED were removed and are ignored: partons of any energy are evolved.")
     RAD_MODEL = str(cfg['jet']['RAD_MODEL'])
     COL_MODEL = str(cfg['jet']['COL_MODEL'])
     RAD_GENS = int(cfg['jet']['RAD_GENS'])

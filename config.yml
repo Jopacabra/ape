@@ -57,9 +57,6 @@ jet:  # Parameters for the jet production processes to be run
     T_HRG: 0.151  # [GeV] Temperature in GeV at which to consider the medium hadronized - cuts off medium interactions
     K_F_DRIFT: 1.0  # Scale factor for flow drift effect - 1 is perturbative prediction in GW. Only for COL_MODEL "flow" and "flow_lla"; has to be 1 for "flow_sampled".
     RAP_MAX_EVOLVE: 5.0  # Maximum absolute value of initial rapidity or spacetime rapidity for which particles are evolved in the medium.
-    thermalization:
-        EMIN: 3.0  # Minimum energy for the particle to be evolved in the medium -- else gets a random thermal final momentum.
-        MED: True  # Whether the thermal momentum sampled should have a direction correlated to the medium.
     RAD_MODEL: "aniso_NN"  # Choice of radiation module. "iso_analytic", "aniso_NN", "tauf_aniso_nn", or "None".
     tauf:  # Settings for RAD_MODEL "tauf_aniso_nn" (formation-time ordered release). Block optional -- these are defaults.
         RELEASE_PHASE: 6.283185307179586  # Shells release every RELEASE_PHASE * tau_f of path. 2 pi keeps windows positive at leading log.

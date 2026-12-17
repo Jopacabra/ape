@@ -68,6 +68,15 @@ test of section 5.
   follows from the boost. The expansion in q/E used before heated partons below a few mu (HANDOFF section 3).
 - Limit |q|^2 < 3 (p.u) mu in the rest frame, so that elastic and radiative processes see the same medium, and < 4 (p.u)^2.
 
+**Soft partons**
+- There is no minimum energy (2026-12-17). Partons radiate down to p.u = 2 sqrt(2) mu, the limit in `radiation.kinematic_domain`, and
+  below they only scatter. With static centres this keeps p.u, makes the direction isotropic in the fluid's frame, and lets the flow
+  drag the parton and the expansion cool it. There is no approach to the temperature: that needs recoiling centres.
+- Until then, partons with a lab energy below `EMIN` = 3 GeV got a thermal momentum. This removed their energy from the event, stopped
+  radiation far above its threshold (3 GeV is 2 sqrt(2) mu at T = 0.46 GeV), and depended on rapidity.
+- **Validity:** below about 3 mu, neither the eikonal approximation nor static centres hold. Real partons lose energy to recoil there
+  (with the Braaten-Thoma estimate, E / (dE/dx) ~ 2.6 fm at 2 GeV and T = 0.3 GeV), so the model keeps too many of them.
+
 **Seam with Pythia**
 - An emission belongs to Pythia if it forms at proper time below tau_0. Proper time is the medium's clock and makes the cut
   boost invariant.
@@ -118,4 +127,8 @@ results by only a few percent, which is direct evidence that the seam is consist
 - **The (k.u)^2 part of term 4** is not Lorentz invariant and makes N_1 vary with rapidity by up to 15%. To be checked in the
   derivation.
 - **pp comparison** (section 4) was made before the change of N_0's edges, which reduces N_0 of forward partons.
+- **Energy in soft emissions:** branchings conserve three-momentum, not energy. In a 4 fm brick at T = 0.3 GeV (no flow, no N_0) the
+  summed energy of a gluon and its emissions grows by 12 / 20 / 22 / 14% at 3 / 5 / 10 / 30 GeV. It was 8 / 18 / 12% at 5 / 10 / 30 GeV
+  with `EMIN`. `FRAME` "current" lowers it by a few points: a soft parent has turned away from its birth axis by the time it emits.
+- **Soft heavy quarks** are evolved with massless kinematics, also near and below their mass, where `EMIN` used to stop them.
 - **Heavy quarks:** soft gluons off them always stay with Pythia. Q^2 - m^2 in the seam would fix it.

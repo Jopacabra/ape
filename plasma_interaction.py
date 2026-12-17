@@ -139,7 +139,7 @@ def drift_integrand(T, u_perp, u_par, E, hard_pid=21):
     single particle average broadening rate per unit lab frame time.
     """
     return ((FmGeV) * (1 / E) * config.jet.K_F_DRIFT
-            * ((1/2) * flux * np.log(E/mu)
+            * ((1/2) * flux * np.maximum(np.log(E/mu), 0.0)  # Leading log: nothing left of it below mu
                * (u_perp)  # 1 / (1 - uz) cancelled by Jacobian
                * (mu**2)
                * inv_lambda_val))  # Units of (GeV / fm)
@@ -165,7 +165,7 @@ def cet_integrand(T, u_perp, u_par, E, hard_pid=21):
 
     # Converts factor of fermi from integral to factor of GeV^{-1}
     return ((FmGeV) * (1 / E) * config.jet.K_F_DRIFT
-            * (1/2) * flux * np.log(E/mu)
+            * (1/2) * flux * np.maximum(np.log(E/mu), 0.0)
                * (((u ** 2) - u_par) / (1 - u_par))
                * (mu**2)
                * inv_lambda_val)  # Units of (GeV / fm)
@@ -218,7 +218,7 @@ def rad_energy_integrand(T, L, E, u_par=0.0, hard_pid=21, model='GLV'):
                                          * L
                                          * (mu**2)
                                          * inv_lambda_val
-                                         * np.log(E / mu))
+                                         * np.maximum(np.log(E / mu), 0.0))  # No energy loss below mu
     else:
         return 0
 
@@ -483,6 +483,7 @@ def rad_delta(particle: hard_particles.Particle, medium: plasma.plasma, dtau: fl
     # Compute radiative longitudinal energy loss -- Note particle LOSES the energy radiated, so we have (-1) factor
     E_change = float((-1) * rad_energy_integrand(temp, pathlength, particle.E, hard_pid=particle.id,
                                       model='GLV') * delta_pathlength)
+    E_change = max(E_change, -max(particle.E - mu_DeBye(temp), 0.0))  # The loss ~ ln(E / mu) ends at mu. Don't step past it.
 
     # Add energy change to momentum parallel to particle motion (unit vector in direction of p)
     # Radiated energy does only comes from momentum of particle, not from mass.
@@ -1000,7 +1001,11 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
     t = t_0
     total_kz = 0
     particle_p_norm = np.linalg.norm(particle.p3)
-    while total_kz < particle_p_norm - config.jet.thermalization.EMIN:
+    u = np.array([float(plasma_object.x_vel(point).item()), float(plasma_object.y_vel(point).item()),
+                  float(plasma_object.z_vel(point).item())])
+    boost = float((1.0 - np.dot(u, particle.p3) / particle_p_norm) / np.sqrt(1.0 - np.dot(u, u)))  # (p . u) / E
+    E_left = np.sqrt(2.0) * mu_DeBye(T=temp) / boost  # What the parton keeps at least, as in radiation.kinematic_domain
+    while particle_p_norm - total_kz > 2.0 * E_left:  # Enough for another emission
         # Compute radiation distribution from this macrostep, integrated number of expected gluons, and a sampled k
         # distribution returned in (k_perp, phi, x) in parton frame,
         t_since_em = t - particle.t_em
@@ -1034,6 +1039,10 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
 
         # If the next emission lies outside this macro timestep, break and stop emitting in this step
         if next_t > t_f:
+            break
+
+        # The distribution is that of the energy at the start of the step: the parton may not have enough left
+        if total_kz + np.linalg.norm(k) > particle_p_norm - E_left:
             break
 
         # Otherwise, accept the emission
@@ -1248,7 +1257,7 @@ class ShellAccumulator:
         self.N_exit = 0.0       # expected number released (positive part) at medium exit
         self.neg_clipped = 0.0  # |negative part| of in-medium released windows (should be small)
         self.neg_exit = 0.0     # |negative part| left at exit: coherent suppression of vacuum radiation
-        self.n_kin_lost = 0     # sampled gluons rejected by kinematics / energy budget at release
+        self.n_kin_lost = 0     # sampled gluons rejected by kinematics at release
         self.turn_angle = 0.0   # max angle between current parent direction and birth axis (rad)
 
         self.split = False      # True once the parton has ended in g -> q qbar (vacuum radiation only)
@@ -1521,11 +1530,12 @@ class ShellAccumulator:
             wait = formation.formation_point((0.0, 0.0, 0.0, 0.0), b, c, self.c1)[0]
         return max(float(self.t_birth + self.opened[ik, iw] + wait), float(self.path.x[0][0]))
 
-    def _sample_medium(self, ik, iphi, iw, E_now, budget, mu):
+    def _sample_medium(self, ik, iphi, iw, E_now, mu):
         """
         Sample (omega, phi, k_perp) within a shell of the medium-induced spectrum: log-uniform in omega, then uniform in
         k_perp^2 (d^2k measure) over the part of the shell's k_perp range that is kinematically allowed at this omega,
-        uniform in phi. E_now: parent energy after earlier recoils. Returns None if nothing is allowed.
+        uniform in phi. E_now: parent energy after earlier recoils. Returns None if nothing is allowed. The kinematic limits
+        leave the parent at least sqrt(2) mu in the fluid's rest frame.
         """
         E_rest = E_now * (self.max_boost if self.max_boost > 0.0 else 1.0)
         x_lo, x_hi, _, _, ok_E = kinematic_domain(0.5, E_rest, mu, u_perp=0.0)
@@ -1535,8 +1545,6 @@ class ShellAccumulator:
             return None
         omega = float(np.exp(self.rng.uniform(np.log(w_lo), np.log(w_hi))))
         phi = float(self.rng.uniform(self.phi_edges[iphi], self.phi_edges[iphi + 1]))
-        if omega > budget:
-            return None
         _, _, kperp_min, kperp_max_sq, ok = kinematic_domain(omega / E_now, E_rest, mu, u_perp=0.0)
         k2_lo = max(self.k_edges[ik] ** 2, float(kperp_min) ** 2)
         k2_hi = min(self.k_edges[ik + 1] ** 2, float(kperp_max_sq), (omega * self.sin_theta) ** 2)
@@ -1577,13 +1585,12 @@ class ShellAccumulator:
 
         p = np.asarray(particle.p3, dtype=float)
         E_parent = float(np.linalg.norm(p))
-        budget = E_parent - config.jet.thermalization.EMIN
         mu = self.last_mu if np.isfinite(self.last_mu) else mu_DeBye(T=config.jet.T_HRG)
 
         emissions = []
         spent = 0.0
         for a, b, c in zip(ik, iphi, iw):
-            drawn = self._sample_medium(a, b, c, E_parent - spent, budget - spent, mu)
+            drawn = self._sample_medium(a, b, c, E_parent - spent, mu)
             if drawn is None:
                 self.n_kin_lost += 1
                 continue
@@ -1679,7 +1686,7 @@ class ShellAccumulator:
                     continue
                 drawn = (point[0], self.rng.uniform(self.phi_edges[iphi], self.phi_edges[iphi + 1]), point[1])
             else:
-                drawn = self._sample_medium(ik, iphi, iw, min(energies), min(energies) - config.jet.thermalization.EMIN, mu)
+                drawn = self._sample_medium(ik, iphi, iw, min(energies), mu)
                 if drawn is None:
                     self.n_kin_lost += 1
                     continue

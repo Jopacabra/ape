@@ -289,7 +289,7 @@ def cell_acceptance(s, grid, E, mu, rng, n=4000):
         for a in range(grid.n_kperp):
             lo = np.maximum(grid.k_edges[a] ** 2, kmin ** 2)
             hi = np.minimum(np.minimum(grid.k_edges[a + 1] ** 2, kmax2), w ** 2)
-            good = ok & (hi > lo) & (w < E - s.config.jet.thermalization.EMIN)
+            good = ok & (hi > lo)
             acc[a, c] = good.mean()
     return acc
 
