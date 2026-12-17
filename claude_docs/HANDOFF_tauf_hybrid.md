@@ -36,7 +36,7 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
   normalization fix above.)
 - **Kinematic cuts at p.u** (2026-12-16). The limits on q, k_perp and x used E', which depends on the parton's rapidity: N_1 was
   23 - 30% too small at y = 2. They are now set by p.u = E' / sqrt(1 - u_perp'^2), the energy in the fluid's rest frame, as in the
-  elastic model. The cuts live in `radiation.py` (`cut_energy`, `q_cut`, `kinematic_domain`), which is called with E',
+  elastic model. Those on k_perp and x live in `radiation.py` (`cut_energy`, `kinematic_domain`), which is called with E',
   z' and u_perp'. All energies in the formula itself stay E'. k_perp < x p_T in the shells keeps the gluon on shell at
   rapidity 0, and so in the lab.
   With term 1 alone, N_1 varies by 4% with rapidity. With all terms it is up to 15% (p_T = 10 GeV), from the (k.u)^2 part of
@@ -98,29 +98,47 @@ Brick validation findings (100 GeV gluon, T = 0.3 GeV, L = 4 fm, u = 0), with th
   for every z. Negativity of the per-step rate in the old `aniso_NN` comes from the kinematic k_perp truncation at
   small L (made worse by the clock reset), not from medium suppression.
 
-## 3. Elastic: `flow`, `flow_lla`, `flow_sampled`
+## 3. Elastic: `flow`, `flow_lla`, `flow_sampled`, `flow_sampled_exact`
 
-Since 2026-12-17 every scattering is done exactly, without an expansion in q/E. A centre is static in the fluid's rest frame, so
-there the momentum is rotated and p.u is conserved:
+Kernel of `flow_sampled` per scattering (SSV arXiv:2104.09513 B18, single on-shell parton as source, number distribution, i.e. with
+the E_0/E_f factor):
 
-    d sigma / d|q|^2 ~ 1 / (|q|^2 + mu^2)^2,   |q|^2 = -t = 2 (p.u)^2 (1 - cos theta) < min(Q_FACTOR (p.u) mu, 4 (p.u)^2)
+    sigma(q)/sigma_0 [1 + a(q) cos phi],   a(q) = u_perp q (q^2 - mu^2) / ((1 - u_z) E (q^2 + mu^2))
+
+- Transfer per kick: q_z = Delta - q^2/(2E(1 - u_z)), q^0 = Delta - u_z q^2/(2E(1 - u_z)), Delta = u_perp.q/(1 - u_z).
+  The longitudinal transfer is required: a massless parton taking a transverse kick must change p_z to stay on shell
+  (q^0 = 0 at u = 0). Both terms of <q^0> are O(perp^2/E); keeping both is consistent.
+- Do NOT use the d ln f / dE term of SSV as a weight for a single parton: it is the energy transfer, applied as q_z.
+  The spectrum-dependent drift of SSV Eq. (20) then emerges at fixed final energy, with f the INVARIANT spectrum.
+- Rate per lab length: gamma (1 - u_z) / lambda, times the kept fraction of the cross section.
+- **Cutoff, shared with the radiation** (2026-12-17): Q^2 = Q_FACTOR * energy * mu from `momentum_transfer_cutoff`, which also sets q_max
+  of `radiation.spectrum`. `jet.elastic.CUTOFF_FRAME` sets the energy for both: "rest", E' = gamma (1 - u_z) E = p.u, or "lab", E.
+  Kinematic motivation: -t < s ~ (6-8) E' T, i.e. Q^2 ~ (2.6-3.5) E' mu at g = 2. Chosen: Q_FACTOR = 3, rest frame. Before, the
+  radiation had 3 (p.u) mu hard-coded. "lab" makes N_1 4% larger at y = 2 than "rest" (p_T = 10 GeV, no transverse flow).
+- **Shape of the region:** the elastic limit is |Q'|^2 = q^2 (1 - Delta/E) < Q^2 with "rest", and q < Q with "lab". The radiation
+  always has q < Q. At the same Q, the moved edge of "rest" makes the elastic drift larger: with q < Q it would be 0.60, 0.67 and 0.78
+  of it at 5, 10 and 50 GeV (T = 0.3 GeV, u_perp = 0.5). In N_1 the moved edge is a correction of order q/E without 1/x: below 1.1%
+  of N_1 (x = 0.1 - 0.4, 10 and 50 GeV).
+- The leading-log drift is reproduced only with Q_FACTOR = e^2 (lab frame), so the test of that limit pins e^2 itself.
+- Exact moments ("flow"): D_rest = (1/2)[ln(1+xi) - xi/(1+xi)], D_lab = (1/2)[ln(1+xi) - xi(2xi+1)/(1+xi)^2],
+  M2 = ln(1+xi) - xi/(1+xi). With Q_FACTOR = 3 in the rest frame, "flow" is within 0-20% of "flow_lla".
+- **Validity:** with "rest" and Q_FACTOR = 3, Q reaches p.u at p.u = 3 mu. Below, kicks put partons off shell and the energy grows: +1.5%,
+  +4.5% and +24% at 3, 2 and 1 GeV in 4 fm of static medium at T = 0.3 GeV. Use it with `jet.thermalization` (the default).
+
+**`flow_sampled_exact`** has the same centres and cutoff, to all orders in q/E. In the fluid's rest frame the momentum is rotated and p.u
+is conserved: d sigma / d|q|^2 ~ 1 / (|q|^2 + mu^2)^2, |q|^2 = -t = 2 (p.u)^2 (1 - cos theta) < min(Q^2, 4 (p.u)^2).
 
 - Boost to the rest frame, rotate once per scattering (uniform azimuth), boost back (`boost_momentum`, `scatter_at_rest`).
-- Rate per lab length: gamma (1 - u_z) / lambda, times the part of the cross section below the limit.
-- Mean per scattering, at any energy: <Delta p^mu> = mu^2 M2 / (2 (p.u)^2) [(p.u) u^mu - p^mu], M2 = ln(1+xi) - xi/(1+xi),
-  xi = max|q|^2 / mu^2. All flow drift is in this formula.
-- To first order in q/E this is the kernel of SSV arXiv:2104.09513 B18 (single on-shell parton as source, number distribution),
-  sigma(q)/sigma_0 [1 + a(q) cos phi], a(q) = u_perp q (q^2 - mu^2) / ((1 - u_z) E (q^2 + mu^2)). Eq. (20) of SSV, with f the
-  INVARIANT spectrum, follows at fixed final energy. Both are tested.
-- **Why not the expansion:** until 2026-12-17 the kernel of SSV was sampled directly, with q_z = Delta - q^2/(2E(1 - u_z)). Its limit
-  q^2 < 3 (p.u) mu reaches q = p.u at p.u = 3 mu. Below, the kicks put partons off shell and the energy grows: +1.5%, +4.5% and +24% at
-  3, 2 and 1 GeV in 4 fm of static medium at T = 0.3 GeV. Its drift was 14% too large at 5 GeV, 2% at 20 GeV (u = (0.5, 0, 0.3)).
-- Limit Q_FACTOR = 3: kinematic motivation -t < s ~ (6-8) (p.u) T, i.e. Q^2 ~ (2.6-3.5) (p.u) mu at g = 2, and equal to the radiative
-  kernel's q_max, so that elastic and radiative see the same medium. A cutoff in the lab frame (`CUTOFF_FRAME`) no longer exists.
-- Exact moments ("flow"): D = M2 / 2. With Q_FACTOR = 3, "flow" is within 0-20% of "flow_lla" at high energy.
+- Mean per scattering, at any energy: <Delta p^mu> = mu^2 M2 / (2 (p.u)^2) [(p.u) u^mu - p^mu]. This is the mean of "flow" with "rest".
+- Its first order in q/E is the kernel above, including Eq. (20) of SSV (tested). The sampled drift of `flow_sampled` is 14% larger at
+  5 GeV and 2% at 20 GeV, from its second order (u = (0.5, 0, 0.3)).
+- It goes beyond the accuracy of the radiation, which is expanded to first sub-eikonal order.
+
+Common to all:
 - No thermal-recoil (Braaten-Thoma) collisional energy loss, by design: it needs recoiling centres, which contradicts
   the static GW potential used in both the drift and the radiation. Its effect is absorbed into the fitted coupling.
-- K_F_DRIFT scales the flow-induced term (D) of "flow" and "flow_lla" only. With "flow_sampled" it has to be 1 (`config.py` checks).
+- K_F_DRIFT scales only the flow-induced kernel term (D); it is not tuned separately from the coupling. With "flow_sampled_exact" it
+  has to be 1 (`config.py` checks).
 
 ### Overlap of N_1 with the elastic scattering of vacuum gluons (PINNED INDEFINITELY)
 

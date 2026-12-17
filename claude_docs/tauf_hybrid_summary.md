@@ -55,7 +55,8 @@ test of section 5.
 - Shells are fixed in omega = x E and in the parton's birth frame, so recoil does not move them.
 - The scattering rate is that of the radiated gluon on quarks and gluons, the same 1 / lambda_g as in the elastic model.
 - The sub-eikonal sin(omega_k z) terms (T3 + T4, 21% of N_1 at u = 0) are part of the paper's result and are kept.
-- The cuts on k_perp, x and q use the invariant energy p.u and live in `radiation.py`. Every energy in the formula itself is E',
+- The cuts on k_perp and x use the invariant energy p.u and live in `radiation.py`. The one on q is shared with the elastic
+  scattering (`plasma_interaction.momentum_transfer_cutoff`). Every energy in the formula itself is E',
   the one in the frame with u_z = 0 (`subeikonal_terms_and_frames.md`).
 
 - The spectrum is integrated directly, without a network (2026-12-17). In T1 the angle between k and k - q can be integrated in
@@ -64,23 +65,28 @@ test of section 5.
 
 **Elastic scattering**
 - Static Gyulassy-Wang centres, as in the radiation. No recoil (Braaten-Thoma) energy loss: it would contradict them.
-- Every scattering is exact (2026-12-17): the momentum is rotated in the fluid's rest frame, so p.u is conserved and the flow drift
-  follows from the boost. The expansion in q/E used before heated partons below a few mu (HANDOFF section 3).
-- Limit |q|^2 < 3 (p.u) mu in the rest frame, so that elastic and radiative processes see the same medium, and < 4 (p.u)^2.
+- **One cutoff of the momentum transfer** for the radiation integral and the elastic scattering, Q^2 = Q_FACTOR * energy * mu, from one
+  function (2026-12-17). `CUTOFF_FRAME` chooses the energy for both: p.u ("rest", default), or E ("lab", depends on rapidity).
+- `flow_sampled` (the standard) samples the SSV kernel, of first order in q/E like the flow corrections of the radiation. It is not
+  valid below p.u ~ 3 mu, where it heats partons, so thermalization is on by default with it.
+- `flow_sampled_exact` is the alternative to all orders in q/E: the momentum is rotated in the fluid's rest frame, p.u is conserved at
+  any energy, and the flow drift follows from the boost. It goes beyond the accuracy of the radiation.
 
 **Soft partons**
-- There is no minimum energy (2026-12-17). Partons radiate down to p.u = 2 sqrt(2) mu, the limit in `radiation.kinematic_domain`, and
-  below they only scatter. With static centres this keeps p.u, makes the direction isotropic in the fluid's frame, and lets the flow
-  drag the parton and the expansion cool it. There is no approach to the temperature: that needs recoiling centres.
-- Until then, partons with a lab energy below `EMIN` = 3 GeV got a thermal momentum. This removed their energy from the event, stopped
-  radiation far above its threshold (3 GeV is 2 sqrt(2) mu at T = 0.46 GeV), and depended on rapidity.
-- **Validity:** below about 3 mu, neither the eikonal approximation nor static centres hold. Real partons lose energy to recoil there
-  (with the Braaten-Thoma estimate, E / (dE/dx) ~ 2.6 fm at 2 GeV and T = 0.3 GeV), so the model keeps too many of them.
-- **Uncertainty:** `jet.thermalization.ENABLED` (off by default) thermalizes partons below p.u = 3 mu at once, which removes too
-  many. Observables that differ much between the two are not predictions of this model. Such a parton follows its fluid cell to the
-  end of the medium and gets a thermal momentum in the cell's frame there. `RAD_GENS` uses the same function. Its energy is lost.
-- In the stored 30-50% event (gluon cascades with N_0), partons below 3 GeV carry 17% of a 50 GeV gluon's energy at the end, 10% with
-  the switch, and 4% with the old `EMIN`. The energy within 0.4 of its axis is the same within the statistics (0.73 - 0.75).
+- There is no fixed minimum energy (2026-12-17). Radiation ends at p.u = 2 sqrt(2) mu, the limit in `radiation.kinematic_domain`.
+  Before, partons with a lab energy below `EMIN` = 3 GeV got a thermal momentum. This stopped radiation far above its threshold
+  (3 GeV is 2 sqrt(2) mu at T = 0.46 GeV) and depended on rapidity.
+- **Validity:** at p.u = 3 mu the cutoff Q reaches p.u. Below, neither the expansion in q/E nor static centres hold.
+- `jet.thermalization` takes partons below p.u = 3 mu out of the shower. They follow their fluid cell to the end of the medium and get
+  a thermal momentum in its frame there. Their energy is lost. `RAD_GENS` uses the same function. It is on by default with `flow`,
+  `flow_lla` and `flow_sampled`, and off with `flow_sampled_exact`.
+- **Uncertainty:** static centres never thermalize a parton. They only make its direction isotropic in the fluid's frame, so
+  `flow_sampled_exact` without thermalization keeps too many soft partons (with the Braaten-Thoma estimate, real ones have
+  E / (dE/dx) ~ 2.6 fm at 2 GeV and T = 0.3 GeV). Thermalizing at once removes too many. Observables that differ much between the two
+  are not predictions of this model.
+- In the stored 30-50% event (120 cascades of 50 GeV gluons with N_0), partons below 3 GeV carry 13% of the energy at the end with
+  `flow_sampled`, 18% with `flow_sampled_exact` (10% with thermalization), and 5% with the old `EMIN`. The energy within 0.4 of the
+  axis is 0.70, 0.73 (0.74) and 0.69 of the initial one.
 
 **Seam with Pythia**
 - An emission belongs to Pythia if it forms at proper time below tau_0. Proper time is the medium's clock and makes the cut

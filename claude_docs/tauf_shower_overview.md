@@ -101,7 +101,7 @@ rapidity. Pythia's veto and our fill use the same code, because any difference w
 
 ### 3.5 Elastic scattering
 
-Partons receive sampled kicks from static screened (Gyulassy-Wang) centres, including the effect of flow. Centres,
+Partons receive sampled kicks from static screened (Gyulassy-Wang) centres, including the first-order effect of flow. Centres,
 cross sections and upper limit on the momentum transfer match the radiation. Because the centres are static, there is no collisional energy
 loss to recoiling medium partons.
 

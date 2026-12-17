@@ -123,7 +123,8 @@ class jet:
     class thermalization:
         # Optional block -- defaults apply if absent from user_config.yml.
         _c = cfg['jet'].get('thermalization', None) or {}
-        ENABLED = bool(_c.get('ENABLED', False))
+        # On by default with the elastic models that are expanded in q / E, which are not valid for soft partons
+        ENABLED = bool(_c.get('ENABLED', str(cfg['jet']['COL_MODEL']) in ('flow', 'flow_lla', 'flow_sampled')))
         PU_OVER_MU = float(_c.get('PU_OVER_MU', 3.0))
         if 'EMIN' in _c:
             warnings.warn("jet.thermalization.EMIN and MED were removed and are ignored. See config.yml for the new options.")
@@ -131,15 +132,19 @@ class jet:
     COL_MODEL = str(cfg['jet']['COL_MODEL'])
     RAD_GENS = int(cfg['jet']['RAD_GENS'])
     class elastic:
-        # Settings for COL_MODEL "flow_sampled". Optional block -- defaults apply if absent from user_config.yml.
+        # Optional block -- defaults apply if absent from user_config.yml. Both options apply to the integral over the momentum
+        # transfer in the radiation too, see plasma_interaction.momentum_transfer_cutoff.
         _c = cfg['jet'].get('elastic', None) or {}
-        # Limit of the momentum transfer in the fluid's rest frame, |q|^2 < Q_FACTOR * (p . u) * mu. 3 is the limit of the
-        # radiation (radiation.py). The kinematic limit 4 (p . u)^2 always applies too.
+        # Cutoff Q^2 = Q_FACTOR * energy * mu. With "lab", e^2 would make the sampled mean drift equal the leading-log
+        # drift_integrand, (1/2) ln(E/mu): the exact moment is (1/2)[ln(xi) - 2 + O(1/xi)], xi = Q^2/mu^2.
         Q_FACTOR = float(_c.get('Q_FACTOR', 3.0))
-        if str(_c.get('CUTOFF_FRAME', 'rest')) != 'rest':
-            raise ValueError("jet.elastic.CUTOFF_FRAME was removed: the momentum transfer is always limited in the fluid's rest frame.")
-    if COL_MODEL == "flow_sampled" and K_F_DRIFT != 1:
-        raise ValueError("jet.K_F_DRIFT has to be 1 with COL_MODEL 'flow_sampled': there, the flow drift follows from a boost.")
+        CUTOFF_FRAME = str(_c.get('CUTOFF_FRAME', 'rest'))  # energy is 'rest': p . u, 'lab': E
+        if CUTOFF_FRAME not in ('rest', 'lab'):
+            raise ValueError(f"Unknown jet.elastic.CUTOFF_FRAME '{CUTOFF_FRAME}'. Use 'rest' or 'lab'.")
+    if COL_MODEL == "flow_sampled_exact" and K_F_DRIFT != 1:
+        raise ValueError("jet.K_F_DRIFT has to be 1 with COL_MODEL 'flow_sampled_exact': there, the flow drift follows from a boost.")
+    if COL_MODEL == "flow_sampled" and not thermalization.ENABLED:
+        warnings.warn("COL_MODEL 'flow_sampled' without jet.thermalization.ENABLED: its expansion in q / E heats partons below ~3 mu.")
     class tauf:
         # Settings for RAD_MODEL "tauf_aniso_nn". Optional block -- defaults apply if absent from user_config.yml.
         _c = cfg['jet'].get('tauf', None) or {}

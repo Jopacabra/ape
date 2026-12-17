@@ -53,14 +53,11 @@ _BLOCK = 128  # Points (x, k_perp) done at a time in T1. Keeps the arrays in the
 def cut_energy(E, u_perp):
     """
     p . u = E / sqrt(1 - u_perp^2), the parton's energy in the fluid's rest frame. The limits on q, k_perp and x are not part of
-    the derivation. They are set by this energy, so that they do not depend on the frame. Phases and amplitudes contain E.
+    the derivation. Those on k_perp and x are set by this energy, so that they do not depend on the frame. The one on q is an
+    argument, because the elastic scattering has to have the same one: plasma_interaction.momentum_transfer_cutoff. Phases and
+    amplitudes contain E.
     """
     return E / np.sqrt(1.0 - np.asarray(u_perp, dtype=float) ** 2)
-
-
-def q_cut(E, mu, u_perp):
-    """Upper limit of the momentum transfer q."""
-    return np.sqrt(3.0 * cut_energy(E, u_perp) * mu)
 
 
 def kinematic_domain(x, E, mu, u_perp):
@@ -189,9 +186,9 @@ def _cos_average(phase_rate, z0, dz, work=None):
     return cos
 
 
-def t1_harmonics(x, k_perp, ix, ik, E, mu, u_perp, z0, dz, n_nodes=N_NODES):
+def t1_harmonics(x, k_perp, ix, ik, E, mu, u_perp, z0, dz, q_max, n_nodes=N_NODES):
     """A0 and A1 of T1 at the points (x[ix], k_perp[ik]). Fastest if points with similar x are next to each other."""
-    l, w, f0, f1 = _t1_nodes(k_perp, mu, q_cut(E, mu, u_perp), n_nodes)
+    l, w, f0, f1 = _t1_nodes(k_perp, mu, q_max, n_nodes)
     ik = np.asarray(ik)
     rate = 1.0 / (2.0 * np.asarray(x, dtype=float)[ix] * E)  # phase = l^2 z * rate
     z = z0 + 0.5 * dz
@@ -247,10 +244,9 @@ def _t4_qint(mu, u_perp, q_max):
     return 2.0 * np.pi / (mu * np.sqrt(1.0 - uu)) - 4.0 * _ellippi(uu, uu * q_max ** 2 / B) / np.sqrt(B)
 
 
-def t234_harmonics(x, k_perp, E, mu, u_perp, z0, dz):
+def t234_harmonics(x, k_perp, E, mu, u_perp, z0, dz, q_max):
     """A0 (T3 + T4), A1 (T2) and A2 (T4). x and k_perp broadcast against each other."""
     x, k_perp = np.asarray(x, dtype=float), np.asarray(k_perp, dtype=float)
-    q_max = q_cut(E, mu, u_perp)
     t2, t3, t4 = _t2_qint(mu, q_max), _t3_qint(mu, u_perp, q_max), _t4_qint(mu, u_perp, q_max)
 
     kk, uu = k_perp ** 2, u_perp ** 2
@@ -266,12 +262,13 @@ def t234_harmonics(x, k_perp, E, mu, u_perp, z0, dz):
 ############
 # Spectrum #
 ############
-def spectrum(x, k_perp, phi, E, mu, u_perp, z0, dz, t234=True):
+def spectrum(x, k_perp, phi, E, mu, u_perp, z0, dz, q_max, t234=True):
     """
     Spectrum of one step on the grid of k_perp [GeV], phi and x, shape (n_k, n_phi, n_x). Zero outside the kinematic limits.
 
     E [GeV], u_perp: energy of the parton and transverse velocity of the fluid, in the frame with u_z = 0
     z0, dz [1/GeV]: start of the step since the parton's birth, and its length, in the same frame
+    q_max [GeV]: upper limit of the momentum transfer |q| transverse to the parton, which is the same in the lab
     t234: include the sub-eikonal terms T2 - T4. Without them, T1 still has its own sub-eikonal flow part, A1.
     """
     x, k_perp, phi = (np.asarray(v, dtype=float) for v in (x, k_perp, phi))
@@ -282,9 +279,9 @@ def spectrum(x, k_perp, phi, E, mu, u_perp, z0, dz, t234=True):
         rows = np.flatnonzero(valid.any(axis=1))
         ix, ik = np.nonzero(valid[rows].T)
         points = np.zeros((3, len(ik)))
-        points[:2] = t1_harmonics(x, k_perp[rows], ix, ik, E, mu, u_perp, z0, dz)
+        points[:2] = t1_harmonics(x, k_perp[rows], ix, ik, E, mu, u_perp, z0, dz, q_max)
         if t234:
-            points += t234_harmonics(x[ix], k_perp[rows][ik], E, mu, u_perp, z0, dz)
+            points += t234_harmonics(x[ix], k_perp[rows][ik], E, mu, u_perp, z0, dz, q_max)
         A[:, rows[ik], ix] = points / (x[ix] * (2.0 * np.pi) ** 2)
     harmonics = np.stack([np.ones_like(phi), np.cos(phi), np.cos(2.0 * phi)], axis=1)
     return harmonics @ A.transpose(1, 0, 2)  # one small product per k_perp. A single large one would start BLAS threads.

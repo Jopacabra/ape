@@ -37,9 +37,13 @@ def integrand(qx, qy, kx, ky, x, E, mu, u, z0, dz):
                  + (t3 + t4) * z_integral(np.sin, rate_k))
 
 
-def direct(x, k, phi, E, mu, u_perp, z0, dz, n=300, n_angle=900):
+def cutoff(E, mu, u_perp, factor=3.0):
+    """Limit of q as in production (CUTOFF_FRAME "rest")."""
+    return np.sqrt(factor * E / np.sqrt(1 - u_perp ** 2) * mu)
+
+
+def direct(x, k, phi, E, mu, u_perp, z0, dz, q_max, n=300, n_angle=900):
     """Integral over q in polar coordinates: Gauss-Legendre in |q|, split at |q| = k, and uniform in the angle."""
-    q_max = np.sqrt(3 * E / np.sqrt(1 - u_perp ** 2) * mu)
     angle = 2 * np.pi * (np.arange(n_angle) + 0.5) / n_angle
     t, w = np.polynomial.legendre.leggauss(n)
     total = 0.0
@@ -77,18 +81,24 @@ class TestSpectrum(unittest.TestCase):
                 (0.60, 1.5, dict(E=5.0, mu=0.4, u_perp=0.9, z0=3.0, dz=0.2)),
                 (0.05, 2.0, dict(E=300.0, mu=0.5, u_perp=0.2, z0=0.0, dz=20.0)),  # the whole path as one step
                 (0.30, 1.0, dict(E=20.0, mu=0.35, u_perp=0.3, z0=0.0, dz=0.5))):
-            self.compare(x, k, **kw)
+            self.compare(x, k, q_max=cutoff(kw["E"], kw["mu"], kw["u_perp"]), **kw)
+
+    def test_any_cutoff(self):
+        """The limit of q is an input: below and above k_perp, and without any relation to E."""
+        for q_max in (0.5, 1.4, 1.6, 30.0):
+            self.compare(0.2, 1.5, E=40.0, mu=0.5, u_perp=0.4, z0=8.0, dz=0.5, q_max=q_max)
 
     def test_large_k(self):
         """k_perp above the limit of q: the angle is cut everywhere."""
         x, k, kw = 0.5, 15.0, dict(E=50.0, mu=0.5, u_perp=0.3, z0=0.5, dz=0.5)
-        self.assertGreater(k, radiation.q_cut(kw["E"], kw["mu"], kw["u_perp"]))
+        kw["q_max"] = cutoff(kw["E"], kw["mu"], kw["u_perp"])
+        self.assertGreater(k, kw["q_max"])
         self.compare(x, k, **kw)
 
     def test_steps_add_up(self):
         """Many steps give the same as one: the z integral is exact. Summed over k_perp and x like an emission probability."""
         x, k = np.geomspace(0.02, 0.6, 12), np.geomspace(0.7, 20.0, 15)
-        kw = dict(E=100.0, mu=0.6, u_perp=0.3)
+        kw = dict(E=100.0, mu=0.6, u_perp=0.3, q_max=cutoff(100.0, 0.6, 0.3))
         steps = [radiation.spectrum(x, k, self.PHI, z0=0.5 * i, dz=0.5, **kw) for i in range(40)]
         once = radiation.spectrum(x, k, self.PHI, z0=0.0, dz=20.0, **kw)
         weight = k[:, None, None] ** 2 * x
@@ -101,7 +111,7 @@ class TestSpectrum(unittest.TestCase):
             x, k = np.geomspace(1.5 * mu / E_cut, 0.9, 25), np.geomspace(mu, E_cut / 2, 25)
             _, _, lo, hi, ok = radiation.kinematic_domain(x, E, mu, u)
             ik, ix = np.nonzero(ok & (k[:, None] > lo) & (k[:, None] ** 2 < hi))
-            few, many = (np.array(radiation.t1_harmonics(x, k, ix, ik, E, mu, u, z0, 0.5, n_nodes=n))
+            few, many = (np.array(radiation.t1_harmonics(x, k, ix, ik, E, mu, u, z0, 0.5, cutoff(E, mu, u), n_nodes=n))
                          for n in (radiation.N_NODES, (400, 500, 100)))
             weight = k[ik] ** 2
             for a, b in zip(few, many):
@@ -109,13 +119,14 @@ class TestSpectrum(unittest.TestCase):
                 self.assertLessEqual((np.abs(a - b) * weight).sum(), 1e-2 * np.abs(b * weight).sum())
 
     def test_three_variables(self):
-        """T1 depends only on k / mu, p . u / mu and z mu^2 / (x E), up to prefactors. Thin step."""
+        """T1 depends only on k / mu, q_max / mu and z mu^2 / (x E), up to prefactors. Thin step."""
         kappa, eps, zeta = 2.5, 60.0, 1.3
         reduced = []
         for x, mu, u in ((0.1, 0.3, 0.2), (0.3, 0.9, 0.5), (0.2, 0.5, 0.97)):
             E = eps * mu * np.sqrt(1 - u ** 2)
             z = zeta * x * E / mu ** 2
-            A0, A1 = radiation.t1_harmonics(np.array([x]), np.array([kappa * mu]), [0], [0], E, mu, u, z, 1e-4 * z)
+            A0, A1 = radiation.t1_harmonics(np.array([x]), np.array([kappa * mu]), [0], [0], E, mu, u, z, 1e-4 * z,
+                                            cutoff(E, mu, u))
             reduced.append([A0[0] * mu ** 4 / (1e-4 * z), A1[0] * x * E * mu ** 3 / (u * 1e-4 * z)])
         np.testing.assert_allclose(reduced, reduced[:1] * 3, rtol=1e-9)
 
@@ -132,7 +143,7 @@ class TestFastCosine(unittest.TestCase):
 
     def test_order_of_points(self):
         """The points are done in blocks. Neither the order nor the blocks change the result."""
-        x, k, kw = np.geomspace(0.05, 0.6, 20), np.geomspace(0.6, 8.0, 30), dict(E=40.0, mu=0.5, u_perp=0.3, z0=20.0, dz=0.5)
+        x, k, kw = np.geomspace(0.05, 0.6, 20), np.geomspace(0.6, 8.0, 30), dict(E=40.0, mu=0.5, u_perp=0.3, z0=20.0, dz=0.5, q_max=8.0)
         ik, ix = (a.ravel() for a in np.indices((30, 20)))
         ref = np.array([radiation.t1_harmonics(x, k, ix[i:i + 1], ik[i:i + 1], **kw) for i in range(len(ik))])[:, :, 0].T
         for order in (np.arange(len(ik)), np.random.default_rng(2).permutation(len(ik))):
@@ -147,7 +158,7 @@ class TestKinematics(unittest.TestCase):
         for u in (0.0, 0.8):
             for factor, radiates in ((0.5, False), (0.99, False), (1.05, True)):
                 E = factor * 2 * np.sqrt(2) * 0.5 * np.sqrt(1 - u ** 2)
-                s = radiation.spectrum(x, k, np.array([0.3]), E=E, mu=0.5, u_perp=u, z0=5.0, dz=0.5)
+                s = radiation.spectrum(x, k, np.array([0.3]), E=E, mu=0.5, u_perp=u, z0=5.0, dz=0.5, q_max=1.5)
                 self.assertEqual(bool(np.any(s)), radiates)
                 self.assertTrue(np.all(np.isfinite(s)))
 

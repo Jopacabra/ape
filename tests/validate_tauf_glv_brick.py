@@ -93,7 +93,7 @@ class ExplicitKernel:
     Raw u = 0 kernel in the convention of radiation.spectrum: (T1 + T234) / (x (2 pi)^2), with z integrated over [z0, zf] in GeV^-1.
 
     T1(u=0) = int_0^{q_max} dq int_0^{2pi} dphi  q / (q^2 + mu^2)^2  *  4 k.q / (k^2 |k - q|^2)  *  int dz (1 - cos(omega_{k-q} z)),
-    omega_{k-q} = |k - q|^2 / (2 x E), q_max = sqrt(3 E mu).
+    omega_{k-q} = |k - q|^2 / (2 x E), q_max = sqrt(Q_FACTOR E mu).
     Quadrature: Gauss-Legendre in q, split at q = k (log-mapped above k), and Gauss-Legendre in phi on [0, pi]
     (the integrand is even in phi).
     """
@@ -105,10 +105,14 @@ class ExplicitKernel:
         self._gp = np.polynomial.legendre.leggauss(nphi)
         self._cache = {}
 
+    def q_max(self, E, mu):
+        """Cutoff of the momentum transfer in a fluid at rest, where CUTOFF_FRAME makes no difference."""
+        return np.sqrt(self.s.config.jet.elastic.Q_FACTOR * E * mu)
+
     def t1(self, x_values, k_values, E, mu, z0, zf):
         """T1 at u = 0, shape (n_k, n_x)."""
         x = np.asarray(x_values, dtype=float)[:, None, None]
-        q_max = np.sqrt(3.0 * E * mu)
+        q_max = self.q_max(E, mu)
         tp, wp = self._gp
         phi = 0.5 * np.pi * (tp + 1.0)
         wphi = 0.5 * np.pi * wp * 2.0  # [0, pi] nodes, doubled by symmetry
@@ -136,7 +140,7 @@ class ExplicitKernel:
     def t234(self, x_values, k_values, E, mu, z0, zf):
         """A0 of T2 + T3 + T4 at u = 0 (A1 = A2 = 0 there), shape (n_k, n_x)."""
         return self.s.radiation.t234_harmonics(np.asarray(x_values, float)[None, :], np.asarray(k_values, float)[:, None],
-                                               E, mu, 0.0, z0, zf - z0)[0]
+                                               E, mu, 0.0, z0, zf - z0, self.q_max(E, mu))[0]
 
     def raw(self, x_values, k_values, E, mu, z0, zf, terms="all", mask=True):
         """(T1 [+ T234]) / (x (2 pi)^2), shape (n_k, n_x), optionally masked like radiation.spectrum."""
@@ -160,7 +164,7 @@ class ExplicitKernel:
 
 def reference_spectrum(kernel):
     """Drop-in for radiation.spectrum, using the explicit u = 0 kernel."""
-    def spectrum(x, k_perp, phi, E, mu, u_perp, z0, dz, t234=True):
+    def spectrum(x, k_perp, phi, E, mu, u_perp, z0, dz, q_max, t234=True):
         if u_perp > 1e-12:
             raise ValueError("The explicit kernel implements u = 0 only.")
         raw = kernel.raw(x, k_perp, E, mu, z0, z0 + dz, terms="all" if t234 else "t1")
@@ -335,7 +339,7 @@ def selfcheck(s, args):
     for x, k, L in [(0.05, 0.7, 1.0), (0.05, 2.0, 4.0), (0.2, 0.7, 4.0), (0.2, 3.0, 1.0)]:
         zf = L / HBARC
         reference = kernel.t1([x], [k], E, mu, 0.0, zf)[0, 0]
-        A0 = s.radiation.t1_harmonics(np.array([x]), np.array([k]), [0], [0], E, mu, 0.0, 0.0, zf)[0][0]
+        A0 = s.radiation.t1_harmonics(np.array([x]), np.array([k]), [0], [0], E, mu, 0.0, 0.0, zf, kernel.q_max(E, mu))[0][0]
         print(f"  x={x:<5} k={k:<4} L={L} fm: reference={reference:+.5e}  radiation.py={A0:+.5e}  ratio={A0 / reference:.5f}")
 
 

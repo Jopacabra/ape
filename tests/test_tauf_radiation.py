@@ -26,7 +26,7 @@ import parton_evolution  # noqa: E402
 from radiation import kinematic_domain, spectrum  # noqa: E402
 
 
-def stub_spectrum(x, k_perp, phi, E, mu, u_perp, z0, dz, t234=True):
+def stub_spectrum(x, k_perp, phi, E, mu, u_perp, z0, dz, q_max, t234=True):
     """
     Analytic stand-in for radiation.spectrum. Positive, anisotropic:
     A0 * (1 + 0.8 * u_perp * cos(phi)), with A0 ~ dz (1 - cos(omega_k z)) / (x k^2).
@@ -279,7 +279,9 @@ class TestEvolveWithShells(unittest.TestCase):
 
     def test_soft_partons_only_scatter(self):
         """Below p.u = 2 sqrt(2) mu a parton does not radiate, keeps p.u, and is evolved until the end of the medium."""
-        config.jet.COL_MODEL = "flow_sampled"
+        config.jet.COL_MODEL = "flow_sampled_exact"
+        self.addCleanup(setattr, config.jet.thermalization, "ENABLED", config.jet.thermalization.ENABLED)
+        config.jet.thermalization.ENABLED = False
         rng = np.random.default_rng(8)
         u = np.array([0.0, 0.4, 0.2])
         medium = BrickMedium(T=0.3, u=u, rmax=50.0, tauf=6.0)
@@ -438,7 +440,7 @@ class TestThermalize(unittest.TestCase):
         np.testing.assert_array_equal(particle.p3, p0)
 
     def test_switch_and_threshold(self):
-        """Off by default. The threshold is in p.u, so that flow along or against the parton decides, not its lab energy."""
+        """The threshold is in p.u, so that flow along or against the parton decides, not its lab energy."""
         t = config.jet.thermalization
         E, T = 2.5, 0.3  # 3 mu = 2.08 GeV
         for enabled, u_par, expected in ((False, 0.5, False), (True, 0.5, True), (True, 0.0, False), (True, -0.5, False)):
@@ -467,7 +469,11 @@ class BoostInvariantMedium:
 
 
 class TestRapidityIndependence(unittest.TestCase):
-    """In a boost-invariant medium N_1 depends on p_T, but not on rapidity."""
+    """In a boost-invariant medium N_1 depends on p_T, but not on rapidity, if the cutoff of q does not either."""
+    def setUp(self):
+        self.addCleanup(setattr, config.jet.elastic, "CUTOFF_FRAME", config.jet.elastic.CUTOFF_FRAME)
+        config.jet.elastic.CUTOFF_FRAME = "rest"
+
     def n1(self, p_T, y, medium, dtau=0.1):
         cosh, sinh = np.cosh(y), np.sinh(y)
         p = hard_particles.Particle(id=21, px=p_T, py=0.0, pz=p_T * sinh, t=0.01 * cosh, z=0.01 * sinh, tag=0, status=23)
@@ -510,7 +516,7 @@ class TestNormalization(unittest.TestCase):
     def reference(self, omega, k, t, CR=3.0, n=1000):
         mu, x = pi.mu_DeBye(self.T), omega / self.E
         z0, z1 = t / self.HBARC, (t + self.DT) / self.HBARC
-        q_max = np.sqrt(3.0 * self.E * mu)  # the spectrum's range of q
+        q_max = np.sqrt(config.jet.elastic.Q_FACTOR * self.E * mu)  # the spectrum's range of q
         q, phi = np.meshgrid((np.arange(n) + 0.5) / n * q_max, (np.arange(n) + 0.5) / n * 2.0 * np.pi, indexing="ij")
         d2q = q * (q_max / n) * (2.0 * np.pi / n)
         lx, ly = k - q * np.cos(phi), -q * np.sin(phi)  # k - q

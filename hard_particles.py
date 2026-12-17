@@ -214,9 +214,10 @@ class Particle:
     rad_n_after_split: int = 0           # emissions dropped because the gluon had already ended in g -> q qbar
     rad_neg_ceiling: float = 0.0         # |negative N_1| clipped in shells that the ceiling or AO emptied of N_0
 
-    # Elastic diagnostics, filled only by COL_MODEL "flow_sampled" (see plasma_interaction.sampled_collisional_delta)
+    # Elastic diagnostics, filled only by COL_MODEL "flow_sampled" and "flow_sampled_exact" (see plasma_interaction.sampled_collisional_delta)
     el_n_scatter: int = 0      # number of sampled elastic scatterings
-    el_sum_q2: float = 0.0     # sum of |q|^2 = -t over those scatterings [GeV^2] -- accumulated broadening
+    el_sum_q2: float = 0.0     # sum of |q_perp|^2 (exact: -t) over those scatterings [GeV^2] -- accumulated broadening
+    el_n_clipped: int = 0      # kicks where the first-order flow skew a(q) exceeded 1 and was clipped ("flow_sampled" only)
 
     def __post_init__(self) -> None:
         # validate parton species and set derived identity fields

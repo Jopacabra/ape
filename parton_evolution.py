@@ -189,7 +189,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                     logging.debug("Particle escaped plasma.")
                     break
 
-                # Optional, as an upper limit of what recoiling scattering centres would do to soft partons. See config.yml.
+                # Optional. Below a few mu, the fixed-order elastic models are not valid, and static centres neither. See config.yml.
                 if config.jet.thermalization.ENABLED:
                     p_dot_u = (np.linalg.norm(p) - np.dot(p, u)) / np.sqrt(1.0 - np.dot(u, u))
                     if p_dot_u < config.jet.thermalization.PU_OVER_MU * mu:
@@ -266,6 +266,8 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                         coll_delta = pi.collisional_delta(particle, plasma_object, dt, moments="lla")
                     elif config.jet.COL_MODEL == "flow_sampled":
                         coll_delta = pi.sampled_collisional_delta(particle, plasma_object, dt, rng=rng)
+                    elif config.jet.COL_MODEL == "flow_sampled_exact":
+                        coll_delta = pi.sampled_collisional_delta(particle, plasma_object, dt, rng=rng, exact=True)
                     elif config.jet.COL_MODEL == "None":
                         coll_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
                     else:
