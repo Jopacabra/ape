@@ -12,14 +12,17 @@ project_path = os.path.dirname(os.path.realpath(__file__))
 class StopConfiguring(Exception):
     """ Raise to stop configuring """
 
-# Read config file and parse settings
+# Read config file and parse settings. The environment variable APE_CONFIG overrides the usual places, for workflows that bring their
+# own fixed configuration (coupling_fit/).
 try:
-    with open('/srv/scratch/user_config.yml', 'r') as ymlfile:  # New location where htcondor will put input files
+    with open(os.environ.get('APE_CONFIG') or '/srv/scratch/user_config.yml', 'r') as ymlfile:  # New location where htcondor will put input files
         logging.info('Using user edited config file')
         # Note the usage of yaml.safe_load()
         # Using yaml.load() exposes the system to running any Python commands in the config file.
         cfg = yaml.safe_load(ymlfile)
 except:
+    if os.environ.get('APE_CONFIG'):
+        raise  # Never fall back to another configuration than the one asked for
     try:
         with open(project_path + '/user_config.yml', 'r') as ymlfile:
             logging.info('Using user edited config file')
