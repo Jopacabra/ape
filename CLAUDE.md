@@ -24,8 +24,8 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (100 tests, ~1-2 min)
-python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells -v
+# Maintained tests (115 tests, ~2-3 min)
+python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
 
@@ -39,6 +39,9 @@ python tests/validate_fsr_veto_pp.py report --out DIR --mpi off
 
 # Full run: medium + NUM_HARD hard events. Ask first.
 python evolve_jet.py
+
+# Automatic fit of the coupling g to R_AA (coupling_fit/README.md): resumable, takes hours. Ask first.
+python coupling_fit/run.py
 ```
 
 `tests/test_parton_propagation.py` and `tests/test_energy_loss.py` fail with `TypeError`: they still use the old Milne API (`Particle(tau=...)`, `prop(dtau=...)`). These failures are not regressions.
@@ -48,6 +51,7 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 ## Configuration
 
 - `config.py` loads YAML at import time into nested classes (`config.jet.RAD_MODEL`, ...) and raises if there is none. It tries `/srv/scratch/user_config.yml` (OSG) first, then `user_config.yml` in the repo root. `config.yml` is only the documented template and is never read.
+  The environment variable `APE_CONFIG` overrides both, and `coupling_fit/` uses it for its own fixed `ape_config.yml`.
 - A new option needs an entry in `config.py` and `config.yml`. The `jet.tauf` and `jet.elastic` blocks are optional in the user's file, with defaults in `config.py`.
 - Many function defaults bind `config` values at definition time, so changing `config` afterwards does not affect them.
 - `mode.EVENT` picks the medium: a path to a saved hydro file (`stored_events/.../viscous_14_moments_evo.dat`), `Duke` / `Duke_avg` (generates a new hydro event, slow), or an analytic medium (`brick`, `BI-brick`, `slab`, ...) with parameters hardcoded in `evolve_jet.py`.

@@ -1,0 +1,31 @@
+# Fixed settings of the coupling fit. The model itself is configured in ape_config.yml.
+
+generation:  # Changing any of these needs a new output directory (--out). The workflow checks this.
+    SEED: 20261217  # Every random number follows from this and the number of the event
+    EVENTS_PER_CHUNK: 10  # Events per file. An interruption loses the unfinished files, at most one per worker.
+    PARTON_PT_MIN: 5.0  # [GeV] Softer partons do not see the medium and only shower in vacuum. 10 biases the lowest bins by ~6%.
+    PARTON_PT_MIN_OVER_PTHAT: 0.05  # The same, relative to pTHat. Hadrons below 0.2 pTHat are only ~5% of the yield in any bin.
+    SHOWERS_PP: 5  # Vacuum showers for every hard event. They are cheap, and their fluctuations are a large part of the error.
+    HADRONIZATIONS_PP: 200  # How often the partons of every shower are hadronized. Hadronization otherwise dominates the
+    HADRONIZATIONS_AA: 300  # statistical error, and repeating it (~1 ms) is much cheaper than new events.
+    ETA_MAX: 1.0  # Charged hadrons with |eta| < ETA_MAX, as in the data
+
+fit:  # Can be changed at any time. Repeat the fit with --fit-only. Only a wider PT_RANGE needs a new output directory.
+    DATA: data/CMS_PbPb_5020_30_50_RAA_Table11.csv  # arXiv:1611.01664, https://doi.org/10.17182/hepdata.77101.v2/t11
+    PT_RANGE: [19.2, 165.0]  # [GeV] Edges of bins in the data
+    PT_RANGE_CROSS_CHECK: [48.0, 165.0]  # [GeV] Reported, not used for anything
+    SYS_CORRELATION_LENGTH: 1.0  # of the systematic errors, in ln pT. An assumption, see fit.py.
+    OTHER_CORRELATION_LENGTHS: [0, 0.3, 3.0, .inf]  # To see how much the assumption matters. 0: uncorrelated, .inf: fully
+    BOOTSTRAP_REPLICAS: 500
+
+run:  # Can be changed at any time
+    WORKERS: 6  # Fewer if there is not enough memory
+    GB_PER_WORKER: 0.15  # Measured: ~0.1. Workers share the hydro event (0.5 GB).
+    GB_RESERVE: 1.5  # Memory to leave free for other programs, and for the hydro event
+    COUPLINGS: [1.4, 1.7, 2.0]  # g at the start, equally spaced. They move by one step if the fit ends up outside.
+    COUPLING_LIMITS: [0.8, 3.2]
+    FIRST_FIT_AT: 600  # [events]
+    TARGET_ERROR: 0.03  # Stop when the simulation contributes less than this to the error of g
+    MAX_EVENTS: 60000
+    CHUNK_TIMEOUT: 1800  # [s] Kill a chunk that takes longer: it hangs
+    MESSAGE_EVERY: 60  # [s]
