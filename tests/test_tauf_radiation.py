@@ -390,6 +390,64 @@ def leading_term(**kw):
     return spectrum(**{**kw, "t234": False})
 
 
+class TestThermalize(unittest.TestCase):
+    """The optional thermalization of soft partons."""
+    def setUp(self):
+        self.rng = np.random.default_rng(21)
+        t = config.jet.thermalization
+        saved = (t.ENABLED, t.PU_OVER_MU, config.jet.RAD_MODEL, config.jet.COL_MODEL)
+
+        def restore():
+            t.ENABLED, t.PU_OVER_MU, config.jet.RAD_MODEL, config.jet.COL_MODEL = saved
+        self.addCleanup(restore)
+        config.jet.RAD_MODEL, config.jet.COL_MODEL = "None", "None"
+
+    def test_thermal_in_the_frame_of_the_fluid(self):
+        """Isotropic there, with the mean energy of a massless gas: 2.701 T for gluons, 3.151 T for quarks."""
+        T, u = 0.3, np.array([0.5, 0.0, 0.4])
+        medium = BrickMedium(T=T, u=u, rmax=50.0, tauf=1.0)
+        for pid, mean in ((21, 2.7012), (1, 3.1514)):
+            p = []
+            for _ in range(4000):
+                particle = make_gluon(E=2.0, t=0.9)
+                particle.id = pid
+                self.assertTrue(parton_evolution.thermalize(particle, medium, self.rng))
+                self.assertTrue(particle.thermalized)
+                p.append(particle.p3)
+            p = pi.boost_momentum(np.array(p), u)
+            E = np.linalg.norm(p, axis=1)
+            self.assertLess(abs(E.mean() - mean * T), 4 * E.std() / np.sqrt(E.size))
+            self.assertTrue(np.all(np.abs((p / E[:, None]).mean(axis=0)) < 4 / np.sqrt(3 * E.size)))
+
+    def test_follows_the_fluid_to_freeze_out(self):
+        """The parton ends in the cell where it became soft, at the last temperature above T_HRG."""
+        medium = BrickMedium(u=(0.3, 0.0, 0.0), rmax=100.0, tauf=100.0)
+        medium.temp = lambda point: np.array([0.4 * (0.37 / point[0]) ** (1 / 3)])
+        with mock.patch.object(plasma, "sample_thermal_momentum", wraps=plasma.sample_thermal_momentum) as sampler:
+            particle = make_gluon(E=1.0, direction=(0, 1, 0), t=1.0)
+            parton_evolution.thermalize(particle, medium, self.rng)
+        np.testing.assert_allclose([particle.x, particle.y, particle.z], [0.3 * (particle.t - 1.0), 0.0, 0.0], atol=1e-9)
+        T = sampler.call_args[0][0]
+        self.assertTrue(config.jet.T_HRG <= T < 1.02 * config.jet.T_HRG)
+
+    def test_outside_the_medium(self):
+        particle = make_gluon(E=1.0, t=1.0)
+        p0 = particle.p3.copy()
+        self.assertFalse(parton_evolution.thermalize(particle, BrickMedium(rmax=-1.0), self.rng))
+        self.assertFalse(particle.thermalized)
+        np.testing.assert_array_equal(particle.p3, p0)
+
+    def test_switch_and_threshold(self):
+        """Off by default. The threshold is in p.u, so that flow along or against the parton decides, not its lab energy."""
+        t = config.jet.thermalization
+        E, T = 2.5, 0.3  # 3 mu = 2.08 GeV
+        for enabled, u_par, expected in ((False, 0.5, False), (True, 0.5, True), (True, 0.0, False), (True, -0.5, False)):
+            t.ENABLED, t.PU_OVER_MU = enabled, 3.0
+            particle = make_gluon(E=E)
+            parton_evolution.evolve_particle(particle, BrickMedium(T=T, u=(u_par, 0.0, 0.0), rmax=50.0, tauf=3.0), rng=self.rng)
+            self.assertEqual(particle.thermalized, expected)
+
+
 class BoostInvariantMedium:
     """Constant temperature, longitudinal Bjorken flow, and transverse flow u_T at eta_s = 0 along x."""
     def __init__(self, T=0.3, u_T=0.0):

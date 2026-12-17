@@ -628,50 +628,6 @@ class Particle:
         self.py = float(self.py + delta.dpy)
         self.pz = float(self.pz + delta.dpz)
 
-    def thermal_sample(self):
-        """
-        Sample a Fermi-Dirac (fermions) or Bose-Einstein (bosons) distribution at the freezeout temperature for some
-        3 momentum, given pid of parton. Uses rejection sample.
-        """
-        # Get random points
-        for j in range(100):
-            num_samples = 1000
-            E_samps = utilities.rng.uniform(0, 1, num_samples)  # Random energies, maximum 1 GeV.
-            P_samps = utilities.rng.uniform(0, 1, num_samples)
-
-            # Compute distribution values for energy values
-            if self.isq:  # Use fermion dist. -- Fermi-Dirac distribution
-                dist = (1 / (np.exp(E_samps / config.soft_transport.hydro.T_SWITCH) + 1))
-            elif self.isg or self.isEWB:  # Use boson dist. -- Bose-Einstein distribution
-                dist = (1 / (np.exp(E_samps / config.soft_transport.hydro.T_SWITCH) - 1))
-            else:
-                raise ValueError(f"Unknown parton statistics {self.id}")
-            dist = dist / np.amax(dist)  # Normalize largest value to 1.
-
-            i = 0
-            for i in range(num_samples):
-                if P_samps[i] <= dist[i]:  # Accept below or at curve
-                    energy = E_samps[i]
-                    break
-                i += 1
-
-            # Get num_points random unit 3-vectors for the direction
-            new_p = utilities.rng.uniform(-1, 1, 3)  # Sample a random direction
-            new_p = new_p / np.linalg.norm(new_p)  # Normalize
-            new_p = energy * new_p  # Scale momenta -- this is exclusively the kinetic energy associated w/ 3-momenta
-
-            # Set momentum to new momentum.
-            self.px = new_p[0]
-            self.py = new_p[1]
-            self.pz = new_p[2]
-
-            # Mark particle thermalized
-            self.thermalized = True
-
-            return True
-
-        raise Exception("Failed to sample particle momentum.")
-
     ###########################
     # Convenient constructors #
     ###########################

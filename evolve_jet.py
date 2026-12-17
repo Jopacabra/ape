@@ -529,7 +529,7 @@ try:  # Try-except to handle issues during the parallel processing
                     if round_no >= max_rad_gens:
                         for p_new, i_new in zip(spawned, info):
                             if not i_new["vacuum"]:
-                                p_new.thermal_sample()
+                                parton_evolution.thermalize(p_new, plasma_object, utilities.rng)
                 elif round_no < max_rad_gens:
                     # For these rounds, create new particles and evolve them in the next round
                     for j in range(0, len(emission_momenta)):
@@ -540,7 +540,7 @@ try:  # Try-except to handle issues during the parallel processing
                         for j in range(0, len(emission_momenta)):
                             hard_event.spawn_radiation(og_tag, color_target_tag, emission_momenta[j],
                                                        emission_coords[j])
-                            hard_event.particles[-1].thermal_sample()
+                            parton_evolution.thermalize(hard_event.particles[-1], plasma_object, utilities.rng)
                             passed_particles += 1
                         logging.debug(f"Spawned {len(emission_momenta)} thermalized particles.")
 

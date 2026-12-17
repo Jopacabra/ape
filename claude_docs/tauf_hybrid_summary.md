@@ -76,6 +76,11 @@ test of section 5.
   radiation far above its threshold (3 GeV is 2 sqrt(2) mu at T = 0.46 GeV), and depended on rapidity.
 - **Validity:** below about 3 mu, neither the eikonal approximation nor static centres hold. Real partons lose energy to recoil there
   (with the Braaten-Thoma estimate, E / (dE/dx) ~ 2.6 fm at 2 GeV and T = 0.3 GeV), so the model keeps too many of them.
+- **Uncertainty:** `jet.thermalization.ENABLED` (off by default) thermalizes partons below p.u = 3 mu at once, which removes too
+  many. Observables that differ much between the two are not predictions of this model. Such a parton follows its fluid cell to the
+  end of the medium and gets a thermal momentum in the cell's frame there. `RAD_GENS` uses the same function. Its energy is lost.
+- In the stored 30-50% event (gluon cascades with N_0), partons below 3 GeV carry 17% of a 50 GeV gluon's energy at the end, 10% with
+  the switch, and 4% with the old `EMIN`. The energy within 0.4 of its axis is the same within the statistics (0.73 - 0.75).
 
 **Seam with Pythia**
 - An emission belongs to Pythia if it forms at proper time below tau_0. Proper time is the medium's clock and makes the cut

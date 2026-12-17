@@ -83,6 +83,38 @@ def evolve_event_in_vacuum(event: hard_particles.EventRecord, tau0, rng):
         i += 1
 
 
+def thermalize(particle, medium, rng):
+    """
+    Make a parton part of the fluid: it moves with its fluid cell until the medium ends there (T < T_HRG, or the end of the
+    stored evolution), and gets a thermal momentum in the rest frame of the cell. The momentum it had is lost with it.
+
+    Returns whether it was done. A parton outside the medium keeps its momentum.
+    """
+    while particle.tau < medium.tau0:  # As in evolve_particle
+        particle.prop(dt=config.jet.TAU_PROD)
+
+    x, end = particle.coords_cart, None
+    while True:
+        t, z = x[0], x[3]
+        point = np.array([np.sqrt(max(t ** 2 - z ** 2, 0.0)), x[1], x[2], np.arctanh(z / t)])
+        T = medium.temp(point).item()
+        if point[0] >= medium.tauf or not T >= config.jet.T_HRG:  # Also ends where T is nan
+            break
+        u = np.array([float(v(point).item()) for v in (medium.x_vel, medium.y_vel, medium.z_vel)])
+        end = (x, T, u)
+        x = x + config.jet.DT * np.concatenate([[1.0], u])
+    if end is None:
+        return False
+
+    x, T, u = end
+    particle.t, particle.x, particle.y, particle.z = (float(v) for v in x)
+    p = pi.boost_momentum(plasma.sample_thermal_momentum(T, particle.id, rng), -u)
+    particle.px, particle.py, particle.pz = (float(v) for v in p)
+    particle.thermalized = True
+    particle._log_state()
+    return True
+
+
 def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.plasma,
                     rng=np.random.default_rng()):
     # Create list of emitted particles to be tracked later
@@ -156,6 +188,16 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 if temp < config.jet.T_HRG:
                     logging.debug("Particle escaped plasma.")
                     break
+
+                # Optional, as an upper limit of what recoiling scattering centres would do to soft partons. See config.yml.
+                if config.jet.thermalization.ENABLED:
+                    p_dot_u = (np.linalg.norm(p) - np.dot(p, u)) / np.sqrt(1.0 - np.dot(u, u))
+                    if p_dot_u < config.jet.thermalization.PU_OVER_MU * mu:
+                        logging.debug("Parton became soft in the fluid's rest frame. Thermalizing...")
+                        thermalize(particle, plasma_object, rng)
+                        if shells is not None:
+                            shells.finalize(particle, discarded=True)  # Unreleased probability is lost with the parton
+                        return emission_momenta_total, emission_coords_total, False
 
                 #############
                 # Radiative #

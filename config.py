@@ -120,8 +120,13 @@ class jet:
     K_F_DRIFT = float(cfg['jet']['K_F_DRIFT'])
     K_BBMG = 1  #float(cfg['jet']['K_BBMG'])
     RAP_MAX_EVOLVE = float(cfg['jet']['RAP_MAX_EVOLVE'])
-    if 'EMIN' in (cfg['jet'].get('thermalization', None) or {}):
-        warnings.warn("jet.thermalization.EMIN and MED were removed and are ignored: partons of any energy are evolved.")
+    class thermalization:
+        # Optional block -- defaults apply if absent from user_config.yml.
+        _c = cfg['jet'].get('thermalization', None) or {}
+        ENABLED = bool(_c.get('ENABLED', False))
+        PU_OVER_MU = float(_c.get('PU_OVER_MU', 3.0))
+        if 'EMIN' in _c:
+            warnings.warn("jet.thermalization.EMIN and MED were removed and are ignored. See config.yml for the new options.")
     RAD_MODEL = str(cfg['jet']['RAD_MODEL'])
     COL_MODEL = str(cfg['jet']['COL_MODEL'])
     RAD_GENS = int(cfg['jet']['RAD_GENS'])

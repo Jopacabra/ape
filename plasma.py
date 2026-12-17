@@ -46,7 +46,6 @@ from typing import Any, Optional
 import numpy as np
 import pandas as pd
 from scipy.interpolate import RegularGridInterpolator
-from types import NoneType
 
 import config
 
@@ -190,6 +189,18 @@ def _sample_be_momentum(T: float, n: int, rng: np.random.Generator,
     weights /= weights.sum()
     k_sample = rng.choice(k, size=n, p=weights)
     return rng.gamma(shape=3.0, scale=T / k_sample)
+
+
+def sample_thermal_momentum(T: float, pid: int, rng: np.random.Generator) -> np.ndarray:
+    """Momentum (px, py, pz) [GeV] of a massless thermal gluon (pid 21) or quark in the rest frame of a fluid with temperature T."""
+    if pid == 21:
+        p = _sample_be_momentum(T, 1, rng)[0]
+    elif 1 <= abs(pid) <= 6:
+        p = _sample_fd_momentum(T, 1, rng)[0]
+    else:
+        raise ValueError(f"No thermal distribution for pid {pid}: only for 21 (gluon) and |pid| in 1..6 (quarks).")
+    direction = rng.normal(size=3)
+    return p * direction / np.linalg.norm(direction)
 
 
 #########################
@@ -837,7 +848,7 @@ class plasma:
         Locate (and cache) the freeze-out hypersurface T(tau,x,y,eta_s) = T_switch.
 
         The result is cached on this plasma object, keyed by T_switch,
-        so repeated calls (e.g. many sample_thermal_parton() draws) are cheap.
+        so repeated calls are cheap.
         The cache is a plain dict of picklable FreezeoutSurface objects, so the
         plasma object remains fully pickle-able for parallelization.
 
@@ -872,8 +883,7 @@ class plasma:
             # crossing is found once on the native (x,y) grid. phi_fo uses
             # ux,uy directly: the shared 1/cosh(eta_s) factor on vx,vy cancels
             # in atan2, so phi is eta_s-independent too. y_fo is not computed
-            # here: it equals eta_s exactly, and is handled analytically
-            # (sampled flat) in sample_thermal_parton.
+            # here: it equals eta_s exactly.
             tau_fo, i_lo, frac, valid = _find_temperature_crossing(
                 self._T, self._tspace, T_switch
             )
@@ -921,107 +931,6 @@ class plasma:
                 phi_fo=phi_fo, y_fo=y_fo,
                 weight=weight, valid=valid,
             )
-
-    ###########################
-    # Thermal parton sampling #
-    ###########################
-    def sample_thermal_parton(self, T_switch: float = config.soft_transport.hydro.T_SWITCH,
-                              pid: int = 21,
-                              n_samples: int = 1,
-                              y_range: Optional[tuple] = None,
-                              rng: Optional[np.random.Generator] = None) -> np.ndarray | NoneType:
-        """
-        Sample the 3-momentum (px, py, pz) [GeV] of one or more "thermal partons"
-        emitted from the freeze-out hypersurface at T_switch.
-
-        - Momentum magnitude is drawn from a massless Bose-Einstein distribution
-          (pid == 21, gluon) or Fermi-Dirac distribution (|pid| in 1..6, light
-          quark), both at temperature T_switch.
-        - Direction (phi, y) is drawn from a distribution over the freeze-out
-          hypersurface cells, weighted by estimated particle density
-          (~T_switch^3, via rho()) times each cell's proper volume. This makes
-          the sampled direction follow the medium's flow field: cells are more
-          likely to be picked where more freeze-out volume points.
-        - In 2+1D (boost-invariant) mode, phi comes from the transverse flow at
-          the sampled cell, while y (no finite-rapidity info exists in boost-
-          invariant hydro) is drawn uniformly from y_range, which is required
-          in that case.
-        - In 3+1D mode, both phi and y are read directly from the sampled cell's
-          local flow (y = arctanh(vz)).
-
-        The underlying freeze-out hypersurface is computed once and cached on
-        this plasma object (see find_freezeout_surface), so repeated calls are
-        cheap.
-
-        Parameters
-        ----------
-        T_switch  : float            Switching/freeze-out temperature [GeV].
-        pid       : int              21 for gluon (Bose-Einstein),
-                                      ±1,±2,±3,±4,±5,±6 for light quarks (Fermi-Dirac).
-        n_samples : int              Number of partons to sample.
-        y_range : (float, float)
-            Required in boost-invariant mode. In Bjorken flow, fluid rapidity
-            equals eta_s exactly, and the proper freeze-out volume element
-            tau_fo*dx*dy*deta_s does not depend on eta_s — so phi and y are
-            statistically independent, and y can be sampled flat over
-            y_range without needing to grid eta_s at all. Ignored in 3+1D
-            mode, where y is read directly from the sampled surface cell.
-        rng       : np.random.Generator, optional
-
-        Returns
-        -------
-        p : ndarray, shape (3,) if n_samples == 1 else (n_samples, 3)
-            [px, py, pz] in GeV.
-        """
-        if rng is None:
-            rng = np.random.default_rng()
-
-        if pid == 21:
-            stats = 'be'
-        elif abs(pid) in (1, 2, 3, 4, 5, 6):
-            stats = 'fd'
-        else:
-            raise ValueError(f"sample_thermal_parton: unsupported pid={pid}; "
-                             f"use 21 (gluon) or |pid| in 1..6 (light quark).")
-
-        surface = self.find_freezeout_surface(T_switch)
-        phi_all, y_all, w_all, valid_all = surface.flat()
-
-        total_w = w_all[valid_all].sum() if valid_all.any() else 0.0
-        if not valid_all.any() or total_w <= 0:
-            logging.warning(f"No valid freeze-out surface found for T_switch={T_switch}.")
-            return None
-
-        probs = np.where(valid_all, w_all, 0.0)
-        probs = probs / probs.sum()
-
-        cell_idx = rng.choice(len(probs), size=n_samples, p=probs)
-        phi = phi_all[cell_idx]
-
-        if surface.boost_invariant:
-            if y_range is None:
-                raise ValueError(
-                    "sample_thermal_parton: boost-invariant mode requires "
-                    "y_range=(ymin, ymax) (fluid rapidity == eta_s, sampled "
-                    "flat since the freeze-out weight is eta_s-independent)."
-                )
-            y = rng.uniform(y_range[0], y_range[1], size=n_samples)
-        else:
-            y = y_all[cell_idx]
-
-        if stats == 'be':
-            p_mag = _sample_be_momentum(T_switch, n_samples, rng)
-        else:
-            p_mag = _sample_fd_momentum(T_switch, n_samples, rng)
-
-        E = p_mag
-        pz = E * np.tanh(y)
-        pT = E / np.cosh(y)
-        px = pT * np.cos(phi)
-        py = pT * np.sin(phi)
-
-        p = np.stack([px, py, pz], axis=-1)
-        return p[0] if n_samples == 1 else p
 
 
 ##########################################
@@ -1169,7 +1078,7 @@ class FreezeoutSurface:
         y_fo == eta_s exactly, and the proper cell volume tau_fo*dx*dy*deta_s
         is independent of eta_s, so the (phi, y) distribution factorizes as
         [this surface's phi distribution] x [[a flat distribution in y]].
-        No eta_s grid is needed — see sample_thermal_parton.
+        No eta_s grid is needed.
 
     boost_invariant=False:
         A (NX,NY,NETA) sheet. All arrays (incl. vz_fo, y_fo) are shape (NX,NY,NETA).
