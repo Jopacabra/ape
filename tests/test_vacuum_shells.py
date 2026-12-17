@@ -1,5 +1,5 @@
 """
-Tests for vacuum radiation in the formation-time ordered shells (jet.tauf.VACUUM, docs/tauf_vacuum_shower.md).
+Tests for vacuum radiation in the formation-time ordered shells (jet.tauf.VACUUM, claude_docs/tauf_vacuum_shower.md).
 
 Run from the project root (needs user_config.yml; the last class needs pythia8):
     python -m unittest tests.test_vacuum_shells -v

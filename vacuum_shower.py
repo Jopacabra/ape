@@ -1,5 +1,5 @@
 """
-Leading-order vacuum radiation (N_0) for the formation-time ordered shells. See docs/tauf_vacuum_shower.md.
+Leading-order vacuum radiation (N_0) for the formation-time ordered shells. See claude_docs/tauf_vacuum_shower.md.
 
     dN_0 / (dx dk_perp^2) = alpha_s(k_perp^2) / (2 pi) * P(x) / k_perp^2,      x = omega / E
 

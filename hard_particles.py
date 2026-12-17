@@ -199,7 +199,7 @@ class Particle:
     rad_turn_angle: float = 0.0   # max angle (rad) between the parent's direction and its birth axis
 
     # Limits on the vacuum radiation (N_0) of this parton, inherited from the branching that made it.
-    # Used only with jet.tauf.VACUUM; see docs/tauf_vacuum_shower.md.
+    # Used only with jet.tauf.VACUUM; see claude_docs/tauf_vacuum_shower.md.
     q2_max: float = math.inf    # [GeV^2] virtuality ceiling, Q^2 = k_perp^2 / (x (1 - x)) <= q2_max. Lowered by releases.
     kt_max: float = math.inf    # [GeV] k_perp limit of partons from Pythia: scale at which the parton's lineage started
     xi_max: float = 2.0         # 1 - cos(theta) limit for angular ordering. 2 = unrestricted

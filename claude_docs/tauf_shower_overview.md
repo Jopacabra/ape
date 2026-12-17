@@ -370,10 +370,10 @@ the brick script. The normalization check in section 4.1 also used the exact ker
 
 | Topic | Where |
 |---|---|
-| Design decisions and open points | `docs/tauf_hybrid_summary.md` |
-| Radiation and elastic scattering in detail | `docs/HANDOFF_tauf_hybrid.md` |
-| Vacuum shower and the boundary with Pythia | `docs/tauf_vacuum_shower.md` |
-| Frames, kinematic limits, sub-eikonal terms | `docs/subeikonal_terms_and_frames.md` |
+| Design decisions and open points | `claude_docs/tauf_hybrid_summary.md` |
+| Radiation and elastic scattering in detail | `claude_docs/HANDOFF_tauf_hybrid.md` |
+| Vacuum shower and the boundary with Pythia | `claude_docs/tauf_vacuum_shower.md` |
+| Frames, kinematic limits, sub-eikonal terms | `claude_docs/subeikonal_terms_and_frames.md` |
 | The algorithm | `ShellAccumulator` in `plasma_interaction.py` |
 
 **References**

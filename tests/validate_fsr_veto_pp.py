@@ -1,6 +1,6 @@
 r"""
 pp validation of the formation-time veto on Pythia's final-state radiation, and of the vacuum (N_0) shells that refill it
-(docs/tauf_vacuum_shower.md).
+(claude_docs/tauf_vacuum_shower.md).
 
 Vetoed Pythia alone ("veto_*") is NOT expected to reproduce unvetoed Pythia. With the shells ("shells_*") the late part of
 the shower comes from ape's production code (parton_evolution.evolve_event_in_vacuum), without a medium. Differences from

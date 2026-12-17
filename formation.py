@@ -1,6 +1,6 @@
 """
 Formation-time bookkeeping shared by Pythia's FSR veto (pythia.ApeUserHooks) and the vacuum fill of the radiation shells
-(plasma_interaction.ShellAccumulator). See docs/tauf_vacuum_shower.md.
+(plasma_interaction.ShellAccumulator). See claude_docs/tauf_vacuum_shower.md.
 
 Both sides of the seam must use this IDENTICAL criterion (formation_point + proper_time against tau0, same birth points,
 same c1), or the seam double-counts or leaves a gap.

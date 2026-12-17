@@ -353,7 +353,7 @@ def ape_partons(record, hooks, origin):
     particles = []
     for i in range(record.size()):
         # Release time of Pythia's emissions: their formation point, at c1 * tau_f after the parent's birth.
-        # TODO: provisional choice, may change (see docs/tauf_vacuum_shower.md).
+        # TODO: provisional choice, may change (see claude_docs/tauf_vacuum_shower.md).
         birth = (hooks.birth_point(record, i) if veto else None) or origin
         p = hard_particles.Particle.from_pythia(record[i], t=birth[0], x=birth[1], y=birth[2], z=birth[3], tag=i)
         if veto and p.status > 0:

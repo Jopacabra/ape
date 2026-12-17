@@ -240,7 +240,7 @@ A possible correction for later: subtract C^2 - H^2 after a shell's first releas
 
 Pythia makes the radiation that forms before the medium's tau_0; the shells make the rest, with vacuum (N_0) and
 medium-induced (N_1) radiation in the same shells so that they interfere. **All design decisions, their reasons and the
-validation are in `docs/tauf_vacuum_shower.md`.** In short:
+validation are in `claude_docs/tauf_vacuum_shower.md`.** In short:
 
 - Switches: `jet.pythia.FSR_TAUF_VETO` and `jet.tauf.VACUUM`, both needed.
 - Seam: an emission belongs to Pythia if x_birth^mu + 2 c_1 hbar c p_a^mu / Q^2 lies at proper time below tau_0. The veto

@@ -1305,7 +1305,7 @@ released and its negative part is recorded. That negative residual is the cohere
 (the probability readjustment), which cannot be sampled. It is stored on the particle as `rad_neg_exit` for later
 use, for example to reweight the vacuum shower.
 
-Vacuum radiation (jet.tauf.VACUUM, docs/tauf_vacuum_shower.md): each shell is also filled once, at birth, with the
+Vacuum radiation (jet.tauf.VACUUM, claude_docs/tauf_vacuum_shower.md): each shell is also filled once, at birth, with the
 leading-order vacuum spectrum N_0, inside the parton's inherited limits. N_0 + N_1 are released together when the first window
 closes, so negative N_1 suppresses real vacuum radiation instead of being clipped.
 

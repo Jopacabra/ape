@@ -71,7 +71,7 @@ jet:  # Parameters for the jet production processes to be run
         MU_FLOOR: 0.15  # [GeV] Lowest Debye mass used as a persistent floor for the kinematic window of radiation
         FRAME: "birth"  # Axis for emitted momenta: "birth" (GLV jet axis) or "current" (parent direction at release)
         EXIT_RELEASE: True  # At medium exit, release the positive part of unreleased shells
-        VACUUM: False  # Add vacuum radiation (N_0) to the shells. Needs pythia.FSR_TAUF_VETO. See docs/tauf_vacuum_shower.md.
+        VACUUM: False  # Add vacuum radiation (N_0) to the shells. Needs pythia.FSR_TAUF_VETO. See claude_docs/tauf_vacuum_shower.md.
         N0_KT_MIN: 0.5  # [GeV] Infrared k_perp cutoff of N_0, matched to Pythia's TimeShower:pTmin
         N0_ANGULAR_ORDERING: False  # Limit the vacuum radiation of each new parton to the angle of the branching that made it
         N0_KAPPA: 1.0  # Factor on the inherited virtuality ceiling. Vary over {0.5, 1, 2} for an NLL uncertainty band; NOT a tuning parameter.

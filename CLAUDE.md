@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Rules
 
-- `docs/tauf_hybrid_summary.md` summarizes the formation-time hybrid shower: goal, what is built, design decisions, open points. Use it for orientation on radiation or elastic physics. The detailed documents, `docs/HANDOFF_tauf_hybrid.md` (radiation, elastic) and `docs/tauf_vacuum_shower.md` (Pythia seam, vacuum radiation), are references: consult the relevant section when a change needs it. Update the summary when a decision changes.
+- `claude_docs/tauf_hybrid_summary.md` summarizes the formation-time hybrid shower: goal, what is built, design decisions, open points. Use it for orientation on radiation or elastic physics. The detailed documents, `claude_docs/HANDOFF_tauf_hybrid.md` (radiation, elastic) and `claude_docs/tauf_vacuum_shower.md` (Pythia seam, vacuum radiation), are references: consult the relevant section when a change needs it. Update the summary when a decision changes.
 - The goal is the most principled shower procedure with simple ingredients. Judge it by physics consistency (correct limits, no double counting, conservation, frame independence), not by agreement with Pythia. The comparison with Pythia's vacuum shower is a diagnostic: explain differences, do not tune them away.
 - The Pythia FSR veto and the vacuum fill of the shells must use the identical seam criterion (`formation.py`). Never change one side alone.
 - Keep test runs under ~5 min. Ask before any full event generation or anything in `osg/`.
