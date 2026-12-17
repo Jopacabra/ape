@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `claude_docs/tauf_hybrid_summary.md` summarizes the formation-time hybrid shower: goal, what is built, design decisions, open points. Use it for orientation on radiation or elastic physics. The detailed documents, `claude_docs/HANDOFF_tauf_hybrid.md` (radiation, elastic) and `claude_docs/tauf_vacuum_shower.md` (Pythia seam, vacuum radiation), are references: consult the relevant section when a change needs it. Update the summary when a decision changes.
 - The goal is the most principled shower procedure with simple ingredients. Judge it by physics consistency (correct limits, no double counting, conservation, frame independence), not by agreement with Pythia. The comparison with Pythia's vacuum shower is a diagnostic: explain differences, do not tune them away.
 - The Pythia FSR veto and the vacuum fill of the shells must use the identical seam criterion (`formation.py`). Never change one side alone.
+- Tests may use several cores, but fewer than half of those available (at most 7 of 16). Check free memory first: a process with the hydro event needs ~0.7 GB.
 - Keep test runs under ~5 min. Ask before any full event generation or anything in `osg/`.
 - Commit only in the `ape-claude` clone, on a `claude/<topic>` branch made from the latest
   `origin/tauf_shower`. Never commit in the user's checkout (`ape`), and never push, merge, or
@@ -33,7 +34,7 @@ python tests/validate_tauf_glv_brick.py --nsub 32 --events 300
 
 # pp diagnostic, not pass/fail: FSR veto alone (veto_*) and veto + vacuum shells (shells_*), against plain Pythia. Run few arms at a time to stay
 # under 5 min: ~1-2 min per veto arm at 20k events, ~3-5 min per shell arm at 6k. One report needs equal --events.
-python tests/validate_fsr_veto_pp.py run --out DIR --arms none,shells_0.37 --events 6000 --mpi off --workers 12
+python tests/validate_fsr_veto_pp.py run --out DIR --arms none,shells_0.37 --events 6000 --mpi off --workers 7
 python tests/validate_fsr_veto_pp.py report --out DIR --mpi off
 
 # Full run: medium + NUM_HARD hard events. Ask first.

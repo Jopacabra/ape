@@ -19,7 +19,7 @@ wherever the accumulated probability is positive**. The exception is gluons that
 N = 1 GLV is negative, and a Monte Carlo cannot emit a negative number of gluons. Section 4 quantifies this.
 
 **Status:** the radiation algorithm is validated in a brick with the exact kernel, and the vacuum shower at parton level in pp.
-There are no analysed results in a realistic medium yet. The first large production is running (section 7).
+There are no analysed results in a realistic medium yet. A large production with the current code is still to be made (section 7).
 
 ## 2. Why we built it
 
@@ -322,7 +322,7 @@ of GLV's negative region.
 
 ### From the implementation
 
-- **Energy range.** The current production limits the hard scattering to $\hat p_T < 360$ GeV, so jets near and above that are
+- **Energy range.** The productions so far limit the hard scattering to $\hat p_T < 360$ GeV, so jets near and above that are
   incomplete. This is a choice in the configuration. $N_1$ itself has no upper limit in energy since it is integrated directly.
 - **Remaining frame dependence.** With transverse flow, one part of T4, proportional to $(\mathbf k\cdot\mathbf u)^2$, does not transform
   as it should. $N_1$ then varies with rapidity by up to 15%, against about 4% for T1 alone. We are checking the derivation.
@@ -337,7 +337,7 @@ of GLV's negative region.
 | Vacuum shower | Tested at parton level in pp |
 | Evaluation of $N_1$ | Direct integration, within 0.1% of independent 2D integration in the brick. Replaces a neural network that was about 7% too large there |
 | Speed | 2.4 times faster since 17 December, with the same results (section 3.6) |
-| Realistic medium | A large production in average 30 - 50% PbPb at 5.02 TeV is running. **No analysed results yet.** It was started before medium-induced emissions conserved energy, so its partons lose too little. Anything from before 16 December used a wrong normalization of $N_1$ and has to be redone |
+| Realistic medium | **No analysed results yet.** A large production with the current code is still to be made. In events from before medium-induced emissions conserved energy (17 December), partons lose too little. Anything from before 16 December used a wrong normalization of $N_1$ and has to be redone |
 
 **Comparison with Pythia in pp.** Parton-level jets (anti-$k_T$, $R = 0.4$, $p_T$ = 40 - 160 GeV) have 1.2 - 1.3 times Pythia's
 multiplicity and about 1.15 - 1.2 times its mean mass. The likely reason is wide-angle radiation: a single GLV emitter fills its whole
@@ -347,7 +347,7 @@ small change in the limits of $N_0$ that mainly affects forward partons.
 
 **Next steps**
 
-1. Finish the production in a realistic medium, then check energy loss and diagnostics.
+1. Make a large production in a realistic medium, then check energy loss and diagnostics.
 2. Make $N_0$ and $N_1$ consistent for gluons at $x > 1/2$.
 3. Settle the $(\mathbf k\cdot\mathbf u)^2$ term.
 4. Decide on angular ordering.

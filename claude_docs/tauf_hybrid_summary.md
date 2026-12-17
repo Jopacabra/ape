@@ -139,8 +139,8 @@ results by only a few percent, which is direct evidence that the seam is consist
 ## 5. Open
 
 - **Medium:** runs with the vacuum shells and current code, checking the log, the `rad_*` diagnostics and energy loss. A first
-  test (12 dijets in the stored 30-50% event) ran cleanly. A large production (p_T-hat 1-360 GeV) is running since 2026-12-17. It was
-  started before the energy-conserving recoil of N_1, so its partons lose too little energy.
+  test (12 dijets in the stored 30-50% event) ran cleanly. There is no large production with the current code yet. Events made
+  before the energy-conserving recoil of N_1 (2026-12-17) have partons that lose too little energy.
 - **Angular ordering of N_0** (off by default): to be decided on physics, see `tauf_vacuum_shower.md` section 7.
 - **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
 - **Overlap of N_1 with elastic scattering (pinned indefinitely, 2026-12-16):** the first elastic kick of a vacuum gluon is also part of

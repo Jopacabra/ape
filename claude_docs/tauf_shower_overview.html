@@ -22,7 +22,7 @@ along the parton's path. A cell is turned into actual gluons only once they have
 wherever the accumulated probability is positive</strong>. The exception is gluons that would need longer than the medium to form. There
 N = 1 GLV is negative, and a Monte Carlo cannot emit a negative number of gluons. Section 4 quantifies this.</p>
 <p><strong>Status:</strong> the radiation algorithm is validated in a brick with the exact kernel, and the vacuum shower at parton level in pp.
-There are no analysed results in a realistic medium yet. The first large production is running (section 7).</p>
+There are no analysed results in a realistic medium yet. A large production with the current code is still to be made (section 7).</p>
 <h2>2. Why we built it</h2>
 <p>GLV gives a spectrum: the mean number of gluons radiated over a whole path, including interference with the radiation from the hard
 production itself. A shower needs a sequence of emissions at definite places. Going from one to the other raises three problems.</p>
@@ -64,6 +64,8 @@ integrals are done in closed form, so it is evaluated directly during event gene
 <li><strong>Release:</strong> a cell is released every <span class="math-tex">\(2\pi\tau_f\)</span> of path (section 4.3 explains why).</li>
 <li><strong>Position:</strong> the gluon appears <span class="math-tex">\(c_1\tau_f\)</span> after the opening of its window (<span class="math-tex">\(c_1 = 1\)</span>), on the parent's recorded path. The release
 only decides that there is an emission.</li>
+<li><strong>Recoil:</strong> in the fluid's rest frame, the parent loses exactly the gluon's energy. The scattering centres are static, so they absorb the
+momentum that is left over, about <span class="math-tex">\(1/\tau_f\)</span>, but no energy. Elastic scattering follows the same rule.</li>
 <li><strong>No reset:</strong> an emission changes the parent's momentum but does not restart its interference. Emissions are independent.</li>
 <li><strong>Cells are fixed in <span class="math-tex">\(\omega\)</span></strong>, not <span class="math-tex">\(x\)</span>, so recoil does not move gluons between cells.</li>
 <li><strong>Flow:</strong> the spectrum is evaluated in the frame where the fluid has no velocity along the parton. Transverse flow makes the
@@ -420,12 +422,13 @@ of a single-emitter calculation. How much of it survives in a medium is an open 
 gluons. In a 4 fm brick this is about 19% of <span class="math-tex">\(N_1\)</span>. It changes the shape in <span class="math-tex">\(k_\perp\)</span>, not the number of gluons.
 Correcting it is pinned indefinitely: the consistency of the shower comes first. We keep watching its size.</li>
 <li><strong>Two couplings.</strong> <span class="math-tex">\(N_0\)</span> runs, <span class="math-tex">\(N_1\)</span> is fixed, so their interference is not at one consistent coupling.</li>
-<li><strong>Energy</strong> is not conserved exactly in a branching, because all partons are on shell. Three-momentum, flavour and colour are.</li>
+<li><strong>Energy in vacuum branchings</strong> is not conserved exactly, because all partons are on shell and there is no partner to take up the recoil.
+A vacuum cascade gains 2% at 50 GeV and 5% at 10 GeV. Medium-induced emissions conserve energy in the fluid's rest frame.</li>
 <li><strong>Splitting <span class="math-tex">\(g\to q\bar q\)</span></strong> is not modified by the medium.</li>
 </ul>
 <h3>From the implementation</h3>
 <ul>
-<li><strong>Energy range.</strong> The current production limits the hard scattering to <span class="math-tex">\(\hat p_T &lt; 360\)</span> GeV, so jets near and above that are
+<li><strong>Energy range.</strong> The productions so far limit the hard scattering to <span class="math-tex">\(\hat p_T &lt; 360\)</span> GeV, so jets near and above that are
 incomplete. This is a choice in the configuration. <span class="math-tex">\(N_1\)</span> itself has no upper limit in energy since it is integrated directly.</li>
 <li><strong>Remaining frame dependence.</strong> With transverse flow, one part of T4, proportional to <span class="math-tex">\((\mathbf k\cdot\mathbf u)^2\)</span>, does not transform
 as it should. <span class="math-tex">\(N_1\)</span> then varies with rapidity by up to 15%, against about 4% for T1 alone. We are checking the derivation.</li>
@@ -465,7 +468,7 @@ as it should. <span class="math-tex">\(N_1\)</span> then varies with rapidity by
 </tr>
 <tr>
   <td>Realistic medium</td>
-  <td>A large production in average 30 - 50% PbPb at 5.02 TeV is running. <strong>No analysed results yet.</strong> Anything from before 16 December used a wrong normalization of <span class="math-tex">\(N_1\)</span> and has to be redone</td>
+  <td><strong>No analysed results yet.</strong> A large production with the current code is still to be made. In events from before medium-induced emissions conserved energy (17 December), partons lose too little. Anything from before 16 December used a wrong normalization of <span class="math-tex">\(N_1\)</span> and has to be redone</td>
 </tr>
 </tbody>
 </table></figure>
@@ -476,7 +479,7 @@ moves the multiplicity between 0.8 and 1.5 times Pythia's, which is a fair measu
 small change in the limits of <span class="math-tex">\(N_0\)</span> that mainly affects forward partons.</p>
 <p><strong>Next steps</strong></p>
 <ol>
-<li>Finish the production in a realistic medium, then check energy loss and diagnostics.</li>
+<li>Make a large production in a realistic medium, then check energy loss and diagnostics.</li>
 <li>Make <span class="math-tex">\(N_0\)</span> and <span class="math-tex">\(N_1\)</span> consistent for gluons at <span class="math-tex">\(x &gt; 1/2\)</span>.</li>
 <li>Settle the <span class="math-tex">\((\mathbf k\cdot\mathbf u)^2\)</span> term.</li>
 <li>Decide on angular ordering.</li>
@@ -502,19 +505,19 @@ the brick script. The normalization check in section 4.1 also used the exact ker
 <tbody>
 <tr>
   <td>Design decisions and open points</td>
-  <td><code>docs/tauf_hybrid_summary.md</code></td>
+  <td><code>claude_docs/tauf_hybrid_summary.md</code></td>
 </tr>
 <tr>
   <td>Radiation and elastic scattering in detail</td>
-  <td><code>docs/HANDOFF_tauf_hybrid.md</code></td>
+  <td><code>claude_docs/HANDOFF_tauf_hybrid.md</code></td>
 </tr>
 <tr>
   <td>Vacuum shower and the boundary with Pythia</td>
-  <td><code>docs/tauf_vacuum_shower.md</code></td>
+  <td><code>claude_docs/tauf_vacuum_shower.md</code></td>
 </tr>
 <tr>
   <td>Frames, kinematic limits, sub-eikonal terms</td>
-  <td><code>docs/subeikonal_terms_and_frames.md</code></td>
+  <td><code>claude_docs/subeikonal_terms_and_frames.md</code></td>
 </tr>
 <tr>
   <td>The algorithm</td>
