@@ -1,0 +1,76 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Rules
+
+- `docs/tauf_hybrid_summary.md` summarizes the formation-time hybrid shower: goal, what is built, design decisions, open points. Use it for orientation on radiation or elastic physics. The detailed documents, `docs/HANDOFF_tauf_hybrid.md` (radiation, elastic) and `docs/tauf_vacuum_shower.md` (Pythia seam, vacuum radiation), are references: consult the relevant section when a change needs it. Update the summary when a decision changes.
+- The goal is the most principled shower procedure with simple ingredients. Judge it by physics consistency (correct limits, no double counting, conservation, frame independence), not by agreement with Pythia. The comparison with Pythia's vacuum shower is a diagnostic: explain differences, do not tune them away.
+- The Pythia FSR veto and the vacuum fill of the shells must use the identical seam criterion (`formation.py`). Never change one side alone.
+- Keep test runs under ~5 min. Ask before any full event generation or anything in `osg/`.
+- Commit only in the `ape-claude` clone, on a `claude/<topic>` branch made from the latest
+  `origin/tauf_shower`. Never commit in the user's checkout (`ape`), and never push, merge, or
+  change any other branch. Make small commits with one logical change each. State in the message
+  what was tested and what was not. The user reviews, edits, and integrates the work.
+- End every commit message with the trailer `Assisted-by: Claude:<model-id>`, using the exact
+  model ID you are running as (e.g. `claude-opus-5-5`), not one copied from earlier commits.
+  If another model wrote part of the change, add a trailer for it too. Never add `Co-Authored-By`.
+
+## Commands
+
+Run everything from the repo root, in the conda env (`ape` by default; created by `local/ubuntu_conda.sh`):
+
+```bash
+conda activate ape
+
+# Maintained tests (73 tests, ~2 min)
+python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells -v
+# Single test
+python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
+
+# Radiation vs. explicit N=1 GLV in a brick (~3.5 min; --events sets MC size)
+python tests/validate_tauf_glv_brick.py --nsub 32 --events 300
+
+# pp diagnostic, not pass/fail: FSR veto alone (veto_*) and veto + vacuum shells (shells_*), against plain Pythia. Run few arms at a time to stay
+# under 5 min: ~1-2 min per veto arm at 20k events, ~3-5 min per shell arm at 6k. One report needs equal --events.
+python tests/validate_fsr_veto_pp.py run --out DIR --arms none,shells_0.37 --events 6000 --mpi off --workers 12
+python tests/validate_fsr_veto_pp.py report --out DIR --mpi off
+
+# Full run: medium + NUM_HARD hard events. Ask first.
+python evolve_jet.py
+```
+
+`tests/test_parton_propagation.py` and `tests/test_energy_loss.py` fail with `TypeError`: they still use the old Milne API (`Particle(tau=...)`, `prop(dtau=...)`). These failures are not regressions.
+
+First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `local/ubuntu_install_duke.sh`, which builds the submodules (trento, freestream, osu-hydro, frzout, urqmd-afterburner, hic) into the env.
+
+## Configuration
+
+- `config.py` loads YAML at import time into nested classes (`config.jet.RAD_MODEL`, ...) and raises if there is none. It tries `/srv/scratch/user_config.yml` (OSG) first, then `user_config.yml` in the repo root. `config.yml` is only the documented template and is never read.
+- A new option needs an entry in `config.py` and `config.yml`. The `jet.tauf` and `jet.elastic` blocks are optional in the user's file, with defaults in `config.py`.
+- Many function defaults bind `config` values at definition time, so changing `config` afterwards does not affect them.
+- `mode.EVENT` picks the medium: a path to a saved hydro file (`stored_events/.../viscous_14_moments_evo.dat`), `Duke` / `Duke_avg` (generates a new hydro event, slow), or an analytic medium (`brick`, `BI-brick`, `slab`, ...) with parameters hardcoded in `evolve_jet.py`.
+
+## Architecture
+
+`evolve_jet.py` is the driver: a top-level script with no main guard, so do not import it. The flow is:
+
+1. **Medium**: `collision.py` runs trento → freestream → osu-hydro → frzout/UrQMD, or a saved/analytic medium is used. The result is a `plasma.plasma` object, which must stay picklable (raw arrays, no closures) because it is sent to worker processes.
+2. **Hard event**: `pythia.scattering` returns a `hard_particles.EventRecord` of `Particle`s. The vacuum event is hadronized first as the pp reference (with `jet.tauf.VACUUM`, a copy is first showered by `parton_evolution.evolve_event_in_vacuum`); `spawn_child_particles()` then creates live copies of the final-state partons, and only these are modified by the medium.
+3. **Evolution**: partons are evolved in a `ProcessPoolExecutor`, in rounds. Each call to `parton_evolution.evolve_particle` returns emitted gluons (with `jet.tauf.VACUUM` also quark pairs that replace a gluon, see `particle.emission_info`), which become new particles evolved in the next round, up to `RAD_GENS`; later ones are thermalized. Workers return modified copies that replace `hard_event.particles[tag]`, so a particle's `tag` must equal its list index.
+4. **Hadronization and output**: `pythia.ape_to_pythia` (string) and/or `fragmentation.py` (LHAPDF fragmentation functions), then HepMC files in `results/hepmc_before_cuts` (medium) and `results/hepmc_before_cuts` (vacuum), which share a random label per event, and optionally parquet through `event_dataset.py`.
+
+`evolve_particle` dispatches on two config strings, implemented in `plasma_interaction.py`:
+
+- `RAD_MODEL`: `tauf_aniso_nn` (current; per-parton `ShellAccumulator` releases gluons after their formation time; with `jet.tauf.VACUUM` and `jet.pythia.FSR_TAUF_VETO` it also makes the late part of the vacuum shower), `aniso_NN`, `iso_analytic`, `None`. Despite their names, `tauf_aniso_nn` and `aniso_NN` use no network: `radiation.py` integrates the spectrum directly.
+- `COL_MODEL`: `flow_sampled` (sampled kicks), `flow` (exact mean moments), `flow_lla` (leading log), `None`.
+
+`analysis/` scripts are standalone, configured by editing the settings block at the top, and must be run from inside `analysis/` (they use `../` paths and import `observables.py`). Newer ones are split: `*_stage1` extracts features from HepMC in parallel (`python X_stage1.py [nproc]`) and later stages cut, bootstrap and plot, so `feature_dir` and cuts must be compatible with stage 1. `*_bak*` files are old copies.
+
+## Conventions and pitfalls
+
+- Partons are stored and stepped in lab-frame Cartesian coordinates (t, x, y, z; `DT` is lab time). The medium is queried in Milne coordinates (tau, x, y, eta_s): pass `particle.coords_milne`, not `coords_cart`. Positions are in fm, momenta and temperature in GeV.
+- Errors inside `evolve_particle` are logged and end that parton's evolution rather than raising. After changing the physics, check `results/log.log` for tracebacks: a "successful" run may have done no evolution.
+- `mode.SEED` does not make a full run reproducible: the worker RNGs are spawned from an unseeded `SeedSequence()`.
+- `results/hepmc_before_cuts` is copied only if absent, so it can be out of date when `results/` is reused.
+- The OSG path is out of date: `osg/ebe_ape.sh` calls `ebe_ape.py`, which no longer exists (the driver is now `evolve_jet.py`), and the README still describes `.pickle` outputs.
