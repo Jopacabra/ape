@@ -288,9 +288,10 @@ if axr is not None:
             band(axr, asym_centers, y, e, colors[i], ls, None, ms=4)
             if asym_mirror and not bin_in_jet_x:
                 band(axr, -asym_centers, -y, e, colors[i], ls, None, ms=4, hollow=True)
-            with np.errstate(invalid="ignore"):
-                ymax = np.nanmax([ymax, np.nanmax(np.abs(y) + e)])
-                ymin = np.nanmax([ymin, np.nanmin(np.abs(y) + e)])
+            fin = np.isfinite(y) & np.isfinite(e)
+            if fin.any():
+                ymax = max(ymax, np.max(np.abs(y[fin]) + e[fin]))
+                ymin = min(ymin, np.min(y[fin] - e[fin]))
             print(f"R={R} [{g}] integrated A = {vals[-1]:+.4f} ± {errs[-1]:.4f}")
             for c, yy, ee in zip(asym_centers, y, e):
                 print(f"    {c:.3f}: {yy:+.4f} ± {ee:.4f}")
