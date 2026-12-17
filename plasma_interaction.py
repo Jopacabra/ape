@@ -430,8 +430,10 @@ UV cutoff Q (momentum_transfer_cutoff, the same as in the radiation):
 - "rest_perp": q_perp < Q, with the Q of "rest".
 "rest" and "lab" agree at leading log in E/mu up to the ln(gamma (1 - u_z)) shift of the cutoff.
 The radiation always has q_perp < Q. With "rest" the two regions therefore differ by the factor 1 + Delta/2E at the edge. In the
-drift this is of leading order, (1/2) xi^2/(1 + xi)^2 in D. In the radiation it is of order q/E, without the 1/x of the flow
-corrections that the soft-gluon spectrum contains, and is not included. "rest_perp" has the same region in both.
+drift this is of leading order, (1/2) xi^2/(1 + xi)^2 in D, because <q_perp^2> grows logarithmically up to Q. In the radiation the
+edge moves by a term of order 1/(x E), like the flow corrections in the spectrum, but the q integral converges at q ~ mu, k. So the
+edge contributes only a fraction ~ mu^2/Q^2 of them, and is not included. "rest_perp" has the same region in both, but a disk centred
+in the lab is not centred in the rest frame: it gives a mean sideways kick there, where the medium is isotropic.
 
 Sampling (exact for the kernel above): |q| from the Gyulassy-Wang form truncated at an upper bound Q_hi that
 contains the whole cutoff region; phi from 1 + a cos(phi) by rejection; then kicks outside the cutoff region are

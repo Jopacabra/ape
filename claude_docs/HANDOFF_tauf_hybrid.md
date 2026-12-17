@@ -117,11 +117,17 @@ the E_0/E_f factor):
   radiation had 3 (p.u) mu hard-coded. "lab" makes N_1 4% larger at y = 2 than "rest" (p_T = 10 GeV, no transverse flow).
 - **Shape of the region (pinned for the whole-model review):** the elastic limit is |Q'|^2 = q^2 (1 - Delta/E) < Q^2 with "rest", and
   q < Q with "rest_perp" and "lab". The radiation always has q < Q, so only these two have the same region in both. At the same Q, the moved edge of "rest" makes the elastic drift larger: with q < Q it would be 0.60, 0.67 and 0.78
-  of it at 5, 10 and 50 GeV (T = 0.3 GeV, u_perp = 0.5). In N_1 the moved edge is a correction of order q/E without 1/x: below 1.1%
-  of N_1 (x = 0.1 - 0.4, 10 and 50 GeV).
+  of it at 5, 10 and 50 GeV (T = 0.3 GeV, u_perp = 0.5). In N_1 the edge moves by a term of order 1/(x E), like the flow
+  corrections of the spectrum, but the q integral converges, so it contributes only ~ mu^2/Q^2 of them. Estimated from the boundary terms
+  of d v^2/d q^2 at q = Q (E' = 5, 10, 50 GeV, 1 and 4 fm, u_perp = 0.5): no change of the yield and about 2% of the gluons' mean k_perp
+  along the flow from T1 + T2, up to 2% of the yield from T3 (double Born, where the limit on q_z is not uniquely defined).
   For "rest": -t < s is the physical limit, it is Lorentz invariant, and the mean kick is the covariant one of `flow_sampled_exact`.
+  SSV (arXiv:2104.09513, Eq. 82) have v as a function of -q^2 = q_perp^2 + q_z^2 - q_0^2, so a limit that belongs to the potential is a
+  limit on -q^2. In the lab it is a disk of q_perp moved along the flow by Q^2 u_perp / (2 (1 - u_z) E) = (Q_FACTOR/2) gamma u_perp mu,
+  which does not decrease with E. SSV use the cutoff only at leading log, q_max ~ sqrt(E mu), and do not specify its frame.
   For "rest_perp": exactly the same q in radiation and elastic scattering, as in the derivation of SSV, at a Q that does not depend on
-  rapidity. The difference is of leading order in the drift, so a change probably means fitting the coupling again.
+  rapidity. But in the rest frame, where the medium is isotropic, the mean kick then has a sideways component against the flow (30% of
+  the lab drift of "rest" at 20 GeV, u_perp = 0.5, u_z = 0.3; "rest": 1 +- 1%). The difference is of leading order in the drift, so a change probably means fitting the coupling again.
 - The leading-log drift is reproduced only with Q_FACTOR = e^2 (lab frame), so the test of that limit pins e^2 itself.
 - Exact moments ("flow"): D_rest = (1/2)[ln(1+xi) - xi/(1+xi)], D_lab = (1/2)[ln(1+xi) - xi(2xi+1)/(1+xi)^2],
   M2 = ln(1+xi) - xi/(1+xi). With Q_FACTOR = 3 in the rest frame, "flow" is within 0-20% of "flow_lla".

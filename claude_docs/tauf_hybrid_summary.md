@@ -131,6 +131,8 @@ results by only a few percent, which is direct evidence that the seam is consist
 - **Region of the momentum transfer, `CUTOFF_FRAME` "rest" or "rest_perp" (pinned for the whole-model review, 2026-12-17):** "rest" has
   the same Q in the elastic scattering and the radiation, but not exactly the same region of q. "rest_perp" has both, and 0.60 / 0.67 /
   0.78 of the elastic flow drift at 5 / 10 / 50 GeV (T = 0.3 GeV, u_perp = 0.5). N_1 is the same. "rest" stays the default until then.
+  Recommendation (2026-12-17): keep "rest". "rest_perp" gives a sideways force in the rest frame of an isotropic medium, and what "rest"
+  leaves out of the radiation is suppressed by mu^2/Q^2 (about 2%).
   To decide on physics, see HANDOFF section 3.
 - **Angular ordering of N_0** (off by default): to be decided on physics, see `tauf_vacuum_shower.md` section 7.
 - **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
