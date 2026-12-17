@@ -6,30 +6,16 @@ import plasma
 import utilities
 import bisect
 import logging
-import os
-import sys
-from pathlib import Path
 
 from plasma import rho, gradrho
 from utilities import zeta, perp_vec, rng
 import formation
 import vacuum_shower
-
-# Get the path of this file and import the radiation NN path
-script_dir = str(Path(__file__).resolve().parent)
-sys.path.append(os.path.join(script_dir, 'flow-rad-nn/'))
-from radiation_nn import RadiationEmulatorInference, kinematic_domain
+from radiation import kinematic_domain, spectrum
 
 class HadronGas(Exception):
     """
     Raise to end evolution while computing an interaction if there is no event data for the coordinates of the particle
-    """
-
-
-class OutsideTraining(Exception):
-    """
-    Raise to end a parton's radiation if the emulator would be evaluated outside its training range, where its output is
-    meaningless (it can be wrong by tens of orders of magnitude).
     """
 
 
@@ -589,18 +575,10 @@ def rest_frame_boost(uperp, uz):
     return (1.0 - uz) / np.sqrt(1.0 - uperp ** 2 - uz ** 2)
 
 
-# Training domain of the radiation emulator (flow-rad-nn/generate_sobol_samples.py and convert_cuts.py). Energy and pathlength
-# are the ones in the fluid's rest frame, E' / sqrt(1 - u_perp'^2) and z' / sqrt(1 - u_perp'^2).
-_TRAINED_E = (1.0, 150.0)  # GeV
-_TRAINED_Z0 = (0.0, 155.0)  # 1/GeV, ~ 30 fm
-_TRAINED_MU = (0.15, 1.6)  # GeV
-_TRAINED_UPERP = (0.0, 0.999)
-
-
 # Radiation distribution summoner
 def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
                    x_values: np.ndarray, k_perp_values: np.ndarray, phi_values: np.ndarray,
-                   dt: float, nn=None, CR=3.0):
+                   dt: float, CR=3.0):
     """
     Function that generates a 3D numpy array of the number distribution of emitted gluons over the current step in the
     medium.
@@ -627,13 +605,8 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
     x and k_perp do not change (if k_z || p_z). The LPM phase k_perp^2 z / (2 x E) is then the same in both frames. Only the
     local flow enters z': at first order in opacity there is a single scattering.
 
-    Every E in the spectrum is E'. The limits on k_perp, x and q are not part of the derivation. The emulator applies them at
-    p . u = E' / sqrt(1 - u_perp'^2), the parton's energy in the fluid's rest frame, so that they do not depend on the frame
-    (flow-rad-nn/integration.py).
-
-    The emulator always integrates over the same step dt, while the step in this frame is boost * dt. We centre the
-    emulator's step on the true one, which gives the right phase, and rescale the result by boost, which gives the right
-    number of scattering centres.
+    Every E in the spectrum is E'. The limits on k_perp, x and q are not part of the derivation. radiation.py applies them at
+    p . u = E' / sqrt(1 - u_perp'^2), the parton's energy in the fluid's rest frame, so that they do not depend on the frame.
 
     Note: The density and DeBye mass are derived from the Lorentz-invariant local temperature, which is defined
           for all hydro codes consistently -- not from T^{00} of the energy-momentum tensor, but from the Lorentz
@@ -642,31 +615,12 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
     gamma = 1 / np.sqrt(1 - uz**2)
     boost = gamma * (1 - uz)
     E_prime = boost * E
-    z_prime = max(boost * (t + dt / 2) - dt / 2, 0.0)  # fm
     uperp_prime = gamma * uperp
-    to_rest = 1 / np.sqrt(1 - uperp_prime**2)  # from E', z' to the fluid's rest frame
+    to_rest = 1 / np.sqrt(1 - uperp_prime**2)  # from E' to the fluid's rest frame
 
-    # Outside the training domain the emulator fails badly, so this is an error and not a warning
-    for name, value, (low, high) in (("energy [GeV]", to_rest * E_prime, _TRAINED_E),
-                                     ("pathlength [1/GeV]", to_rest * z_prime / hbarc, _TRAINED_Z0),
-                                     ("mu [GeV]", mu, _TRAINED_MU), ("perp. velocity", uperp_prime, _TRAINED_UPERP)):
-        if not low <= value <= high:
-            raise OutsideTraining(f"Radiation emulator: {name} = {value:.4g} is outside the training domain "
-                                  f"({low}, {high}). Lab frame: E = {E:.4g} GeV, pathlength = {t:.4g} fm, u_z = {uz:.4g}, "
-                                  f"u_perp = {uperp:.4g}.")
-
-    # Compute NN distribution of radiation generated in this step -- still unnormalized at this point
-    dt_rad_dist, _, _, _ = nn.compute_dNdxd2k_grid(
-        E=E_prime,
-        z0=z_prime / hbarc,  # fm, need to give to NN in GeV^{-1}
-        u_perp=uperp_prime,
-        mu=mu,
-        k_perp_values=k_perp_values,
-        phi_values=phi_values,
-        x_values=x_values,
-        mask=True,  # Sets all values outside baked-in kinematic bounds to zero
-        t234=True,  # Includes numerical integration for terms 2 - 4
-        delta_z=dt / hbarc)  # GeV^{-1} -- Coincident for massless particles
+    # Distribution of the radiation generated in this step -- still unnormalized at this point. Zero outside kinematic bounds.
+    dt_rad_dist = spectrum(x=x_values, k_perp=k_perp_values, phi=phi_values, E=E_prime, mu=mu, u_perp=uperp_prime,
+                           z0=boost * t / hbarc, dz=boost * dt / hbarc)  # dz = dt for a massless particle
 
     # Multiply by constants and the scattering rate to get dN/dxd2k properly normalized, including Casimir factor
     """
@@ -676,8 +630,7 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
     It is the one of the radiated gluon, whatever the parent is: the parent's color charge is in CR.
     """
     inv_lambda_val = inv_lambda(T=temp, hard_pid=21) * to_rest  # rho'
-    norm = (boost * CR * (config.constants.G ** 2) * (8 * np.pi * mu ** 2) * inv_lambda_val
-            / (2 * ((2 * np.pi) ** 3)))
+    norm = CR * (config.constants.G ** 2) * (8 * np.pi * mu ** 2) * inv_lambda_val / (2 * ((2 * np.pi) ** 3))
     dt_rad_dist = norm * dt_rad_dist
 
     # Correlated to the original x_values, this is the distribution in the frame with nonzero longitudinal velocity
@@ -944,9 +897,9 @@ def iso_an_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, ta
 
 
 def _direct_aniso_nn_Ng_and_k(E: float, temp: float, uperp: float, uz: float, t: float, dt: float,
-                              nn: RadiationEmulatorInference, CR: float=3.0):
+                              CR: float=3.0):
     """
-        Direct entry to compute the radiation number distribution and using a neural network model
+        Direct entry to compute the radiation number distribution and sample an emission
 
         Params:
             particle: hard_particles.Particle
@@ -955,8 +908,6 @@ def _direct_aniso_nn_Ng_and_k(E: float, temp: float, uperp: float, uz: float, t:
                 The surrounding plasma environment.
             dt: float
                 Step size for the evolution in lab frame cartesian time.
-            nn: Optional
-                The neural network model used to calculate the radiation distribution.
 
         Returns:
             tuple: Ng (float), k (list)
@@ -972,7 +923,7 @@ def _direct_aniso_nn_Ng_and_k(E: float, temp: float, uperp: float, uz: float, t:
     num_phi_points = 32
 
     # Compute radiation kinematic bounds -- see https://arxiv.org/abs/nucl-th/0112071
-    # Note that the energy going into the bounds is the energy in the rest frame of the fluid (u_perp = 0), as in the emulator.
+    # Note that the energy going into the bounds is the energy in the rest frame of the fluid (u_perp = 0), as in radiation.py.
     E_rest = rest_frame_boost(uperp, uz) * E
     x_min, x_max, k_perp_min, k_perp_max_sq, valid = kinematic_domain(0.5, E_rest, mu, u_perp=0.0)  # x=0.5 maximizes k_perp_max
     k_perp_max = np.sqrt(k_perp_max_sq)
@@ -997,12 +948,12 @@ def _direct_aniso_nn_Ng_and_k(E: float, temp: float, uperp: float, uz: float, t:
     # Create the 3D meshgrid coordinates based on t
     k_perp_grid, _, x_grid = np.meshgrid(k_perp_values, phi_values, x_values, indexing='ij')
 
-    ####################################################################################
-    # Compute the radiation distribution on our desired grid using the neural network. #
-    ####################################################################################
+    ##########################################################
+    # Compute the radiation distribution on our desired grid #
+    ##########################################################
     dt_rad_dist = aniso_rad_dist(E=E, t=t, temp=temp, uperp=uperp, uz=uz,
                                    x_values=x_values, k_perp_values=k_perp_values, phi_values=phi_values,
-                                   dt=dt, nn=nn, CR=CR)
+                                   dt=dt, CR=CR)
 
     #################################################################################
     # Integrate the distribution to find the expected number of gluons in this step #
@@ -1014,7 +965,7 @@ def _direct_aniso_nn_Ng_and_k(E: float, temp: float, uperp: float, uz: float, t:
 
     # Integrate over phi via exact uniform Riemann sum (periodic domain,
     # NOT closed at 2*pi -- trapezoid drops the wrap-around segment).
-    # This is exact for a truncated Fourier series in cos(phi), cos(2*phi) (our NN output)
+    # This is exact for a truncated Fourier series in cos(phi), cos(2*phi) (our spectrum)
     # as long as num_phi_points is not a multiple of 2 (any N > 2 here is fine).
     dphi = 2 * np.pi / num_phi_points
     integrand_x_phi = dphi * np.sum(integrand_x, axis=1)  # shape: (n_k_perp,)
@@ -1044,9 +995,9 @@ def _direct_aniso_nn_Ng_and_k(E: float, temp: float, uperp: float, uz: float, t:
 
 
 # Function to return the current emission rate and a sampled emission
-def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, t: float, dt: float, nn=None):
+def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, t: float, dt: float):
     """
-    Compute the radiation number distribution and using a neural network model, then
+    Compute the radiation number distribution and sample an emission from it.
 
     Params:
         particle: hard_particles.Particle
@@ -1055,8 +1006,6 @@ def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, 
             The surrounding plasma environment.
         dt: float
             Step size for the evolution in lab frame coordinates
-        nn: Optional
-            The neural network model used to calculate the radiation distribution.
 
     Returns:
         tuple: Ng (float), k (list)
@@ -1083,12 +1032,12 @@ def aniso_nn_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, 
     uperp = np.linalg.norm(utilities.perp_vec(a=u, b=p))
     uz = np.linalg.norm(utilities.par_vec(a=u, b=p))
 
-    return _direct_aniso_nn_Ng_and_k(E=E, temp=temp, uperp=uperp, uz=uz, t=t, dt=dt, nn=nn, CR=CR)
+    return _direct_aniso_nn_Ng_and_k(E=E, temp=temp, uperp=uperp, uz=uz, t=t, dt=dt, CR=CR)
 
 
-def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt: float, nn):
+def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt: float):
     """
-    Use a Neural Network emulator to compute the radiation spectrum for this particle in this macrostep.
+    Compute the radiation spectrum (radiation.py) for this particle in this macrostep.
 
     Perform a simplified Ogata thinning, assuming a constant rate between emissions (within this step).
 
@@ -1101,8 +1050,6 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
             The surrounding plasma environment.
         dt: float
             Macrostep size for evolution in lab frame coordinates
-        nn: Any
-            The neural network model for radiation spectrum computation.
 
     Returns:
         list: Emitted particle momenta for the macrostep.
@@ -1129,7 +1076,7 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
         # Compute radiation distribution from this macrostep, integrated number of expected gluons, and a sampled k
         # distribution returned in (k_perp, phi, x) in parton frame,
         t_since_em = t - particle.t_em
-        Ng, k = aniso_nn_Ng_and_k(particle=particle, medium=plasma_object, t=t_since_em, dt=dt, nn=nn)
+        Ng, k = aniso_nn_Ng_and_k(particle=particle, medium=plasma_object, t=t_since_em, dt=dt)
         # Ng, k = iso_an_Ng_and_k(particle=particle, medium=plasma_object, t=t_since_em, dtau=dtau)
 
         # If Ng invalid or zero, break
@@ -1195,9 +1142,9 @@ Each parton carries the cumulative medium-induced spectrum since its birth (its 
 it was itself emitted), binned in fixed shells of (k_perp, phi, omega). The binning lives in the parton's *birth frame*:
 e_z is the parent's direction at birth, and (e_x, e_y) is a fixed transverse basis.
 
-Every step, the emulator spectrum for this step [z, z + dz] (z = lab-frame distance since birth) is added to every
+Every step, the spectrum (radiation.py) for this step [z, z + dz] (z = lab-frame distance since birth) is added to every
 shell. At first order in opacity the cumulative spectrum is a sum over scattering centres along the path, so a
-running sum is exact. The emulator's phi is measured from the local u_perp. Its harmonics are evaluated directly at
+running sum is exact. The spectrum's phi is measured from the local u_perp. Its harmonics are evaluated directly at
 phi_step = phi_fixed - psi, where psi is the angle of u_perp in the fixed basis, so no regridding is needed.
 
 A shell (k_perp, omega) is released whenever the path since birth crosses a multiple of
@@ -1299,7 +1246,7 @@ class ShellAccumulator:
     Cumulative first-order-in-opacity radiation spectrum of a single parton, binned in fixed
     (k_perp, phi, omega) shells in the parton's birth frame. See the block comment above.
 
-    Arrays are ordered (k_perp, phi, omega), matching the emulator's (k_perp, phi, x) layout.
+    Arrays are ordered (k_perp, phi, omega), matching the spectrum's (k_perp, phi, x) layout.
     `counts` holds the expected (signed) number of gluons per cell accumulated since that shell's last release.
     """
 
@@ -1518,7 +1465,7 @@ class ShellAccumulator:
 
     def cell_rule(self, E, E_rest, mu):
         """
-        Quadrature rule that maps emulator densities to expected counts per shell for one step.
+        Quadrature rule that maps the spectrum to expected counts per shell for one step.
 
         Each shell is split into N_KSUB slices in k_perp^2 and N_WSUB slices in log(omega), the latter spanning
         only the allowed omega range of the shell (x_min < x < x_max, at the energy E_rest in the fluid's rest frame).
@@ -1529,8 +1476,8 @@ class ShellAccumulator:
 
         Returns (cols, x_eval, weight):
             cols    omega shells with a non-empty allowed range, (n_cols,)
-            x_eval  x values for the emulator, (n_cols * n_wsub,), ordered (col, wslice)
-            weight  (n_k, n_ksub, n_cols * n_wsub) -- multiply the emulator's dN/(dx d^2k) by this, sum over the
+            x_eval  x values for the spectrum, (n_cols * n_wsub,), ordered (col, wslice)
+            weight  (n_k, n_ksub, n_cols * n_wsub) -- multiply dN/(dx d^2k) by this, sum over the
                     k_perp slices and the omega slices of each column, and by dphi per phi bin
         """
         x_min, x_max, _, _, valid = kinematic_domain(0.5, E_rest, mu, u_perp=0.0)
@@ -1568,7 +1515,7 @@ class ShellAccumulator:
     ##############
     # Accumulate #
     ##############
-    def accumulate(self, particle, medium, dt, nn):
+    def accumulate(self, particle, medium, dt):
         """Add this step's spectrum [z, z + dt] to every shell. Call BEFORE propagating the particle."""
         point = particle.coords_milne
         temp = medium.temp(point).item()
@@ -1590,10 +1537,10 @@ class ShellAccumulator:
         uperp = float(np.linalg.norm(u_perp_vec))
         uz = float(np.dot(u, p_hat))  # signed: flow along (+) or against (-) the parton
 
-        # Angle of u_perp in the fixed birth-frame basis. The emulator's phi = 0 points along u_perp.
+        # Angle of u_perp in the fixed birth-frame basis. The spectrum's phi = 0 points along u_perp.
         psi = float(np.arctan2(np.dot(u_perp_vec, self.e_y), np.dot(u_perp_vec, self.e_x))) if uperp > 0.0 else 0.0
 
-        # Kinematic window at the parton's energy in the fluid's rest frame, as in the emulator
+        # Kinematic window at the parton's energy in the fluid's rest frame, as in radiation.py
         boost = rest_frame_boost(uperp, uz)
         self.max_boost = max(self.max_boost, boost)
         cols, x_eval, weight = self.cell_rule(E, boost * E, mu)
@@ -1602,7 +1549,7 @@ class ShellAccumulator:
 
         dist = aniso_rad_dist(E=E, temp=temp, t=particle.t - self.t_birth, uperp=uperp, uz=uz,
                               x_values=x_eval, k_perp_values=self.ks.ravel(), phi_values=self.phi - psi,
-                              dt=dt, nn=nn, CR=_casimir(particle))  # dN/(dx d^2k) over this step, (k, phi, x)
+                              dt=dt, CR=_casimir(particle))  # dN/(dx d^2k) over this step, (k, phi, x)
 
         # Expected number per shell: sum over k_perp and omega sub-slices of density x slice weight, times dphi
         dist = dist.reshape(self.n_kperp, self.n_ksub, self.n_phi, cols.size, self.n_wsub)

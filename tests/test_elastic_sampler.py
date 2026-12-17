@@ -16,7 +16,7 @@ import numpy as np
 from scipy import integrate, stats
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from tests.test_tauf_radiation import BrickMedium, make_gluon  # noqa: E402  (also installs torch/NN stubs if needed)
+from tests.test_tauf_radiation import BrickMedium, make_gluon  # noqa: E402
 
 import config  # noqa: E402
 import parton_evolution  # noqa: E402
@@ -105,7 +105,7 @@ class TestKernel(unittest.TestCase):
     def test_sampler_matches_leading_log_drift(self):
         """
         With the cutoff Q^2 = e^2 E mu (lab frame, u_z = 0), the sampled mean drift equals drift_integrand. The cutoff is
-        pinned here: production runs use Q_FACTOR = 3, the cutoff of the radiation emulator, which gives a smaller drift.
+        pinned here: production runs use Q_FACTOR = 3, the cutoff of the radiation, which gives a smaller drift.
         """
         Q_factor = np.e ** 2
         T, uperp, uz = 0.3, 0.5, 0.0
@@ -197,7 +197,7 @@ class TestEvolve(unittest.TestCase):
         n_sc, py, pz, sumq2, dE = [], [], [], [], []
         for _ in range(n_ev):
             p = make_gluon(E=E0, direction=(1, 0, 0), t=config.jet.TAU_PROD)
-            parton_evolution.evolve_particle(p, medium, nn=None, rng=rng)
+            parton_evolution.evolve_particle(p, medium, rng=rng)
             n_sc.append(p.el_n_scatter)
             py.append(p.py)
             pz.append(p.pz)

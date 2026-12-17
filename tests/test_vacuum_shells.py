@@ -13,7 +13,7 @@ import numpy as np
 from scipy.integrate import quad
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from tests.test_tauf_radiation import BrickMedium, StubNN  # noqa: E402  (also installs stubs if torch is missing)
+from tests.test_tauf_radiation import BrickMedium, stub_spectrum, use_spectrum  # noqa: E402
 import config  # noqa: E402
 import formation  # noqa: E402
 import hard_particles  # noqa: E402
@@ -26,10 +26,9 @@ TAUF_DEFAULTS = {k: getattr(config.jet.tauf, k) for k in
                  ("VACUUM", "N0_KT_MIN", "N0_ANGULAR_ORDERING", "N0_KAPPA")}
 
 
-class ZeroNN:
+def no_spectrum(x, k_perp, phi, **kw):
     """No medium-induced radiation."""
-    def compute_dNdxd2k_grid(self, E, z0, u_perp, mu, x_values, k_perp_values, phi_values, **kw):
-        return np.zeros((len(k_perp_values), len(phi_values), len(x_values))), None, None, None
+    return np.zeros((len(k_perp), len(phi), len(x)))
 
 
 def parton(pid=21, E=100.0, direction=(1.0, 0.0, 0.0), t=0.01, **limits):
@@ -299,6 +298,7 @@ class TestRelease(VacuumCase):
 class TestEvolution(VacuumCase):
     def test_stepping_matches_flush(self):
         """In a brick without N_1, releasing step by step gives the same radiation as one flush in vacuum."""
+        use_spectrum(self, no_spectrum)
         config.jet.tauf.VACUUM = True
         rng = np.random.default_rng(8)
         medium = BrickMedium(T=0.3, rmax=8.0)
@@ -307,7 +307,7 @@ class TestEvolution(VacuumCase):
             for _ in range(250):
                 p = parton(E=50.0)
                 if in_medium:
-                    k, x, _ = parton_evolution.evolve_particle(p, medium, nn=ZeroNN(), rng=rng)
+                    k, x, _ = parton_evolution.evolve_particle(p, medium, rng=rng)
                 else:
                     k, x = parton_evolution.evolve_in_vacuum(p, medium.tau0, rng)
                 self.assertEqual(len(k), len(p.emission_info))
@@ -319,13 +319,14 @@ class TestEvolution(VacuumCase):
         self.assertGreater(b.mean(), 1.0)
 
     def test_momentum_with_medium_radiation(self):
+        use_spectrum(self, stub_spectrum)
         config.jet.tauf.VACUUM = True
         rng = np.random.default_rng(9)
         n_after_split = 0
         for _ in range(40):
             p = parton(E=60.0, direction=(1.0, 0.2, 0.1))
             p0 = p.p3.copy()
-            k, x, _ = parton_evolution.evolve_particle(p, BrickMedium(T=0.4, u=(0, 0.4, 0), rmax=3.0), nn=StubNN(), rng=rng)
+            k, x, _ = parton_evolution.evolve_particle(p, BrickMedium(T=0.4, u=(0, 0.4, 0), rmax=3.0), rng=rng)
             self.assertTrue(len(k) == len(x) == len(p.emission_info))
             self.assertTrue(np.all(np.diff([a[0] for a in x]) >= 0.0))
             n_after_split += p.rad_n_after_split

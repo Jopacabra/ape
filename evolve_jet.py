@@ -316,14 +316,13 @@ logging.info('Soft event created.')
 ####################
 # Global variables that will be filled on a per-worker basis
 _rng = None
-_nn = None
 _log_queue = None
 _medium = None
 
 # Particle evolution worker initializer
 def _worker_init(child_seeds, worker_counter, worker_counter_lock, log_queue, medium):
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Make workers ignore keyboard interrupt
-    global _rng, _nn, _log_queue, _medium
+    global _rng, _log_queue, _medium
     _log_queue = log_queue
     _medium = medium
 
@@ -342,30 +341,6 @@ def _worker_init(child_seeds, worker_counter, worker_counter_lock, log_queue, me
     # worker_id = os.getpid() % len(child_seeds)
     _rng = np.random.default_rng(child_seeds[worker_id % len(child_seeds)])
 
-    # Set a specific cache directory for this worker
-    os.environ["TORCHINDUCTOR_CACHE_DIR"] = f"/tmp/torchinductor_worker_{worker_id}"
-
-    # Load neural network, if in aniso_NN or tauf_aniso_nn mode.
-    if config.jet.RAD_MODEL in ("aniso_NN", "tauf_aniso_nn"):
-        # Get the path of this file and import the radiation NN path
-        script_dir = str(Path(__file__).resolve().parent)
-        flow_rad_nn_dir = os.path.join(script_dir, 'flow-rad-nn/')
-        sys.path.append(flow_rad_nn_dir)
-        from radiation_nn import RadiationEmulatorInference
-
-        # Load radiation neural network -- O(0.01s)
-        logging.debug("Loading radiation neural network...")
-        _nn = RadiationEmulatorInference(
-            model_file=os.path.join(flow_rad_nn_dir, "data/radiation_emulator.pt"),
-            device='cpu',
-            compile=False,
-            quiet=True,
-        )
-
-        logging.debug("Network loaded.")
-    else:
-        _nn = None
-
 def should_evolve(particle):
     """Mirror of the skip conditions in treat_particle, runs in the main process."""
     if particle.status < 0:
@@ -383,7 +358,7 @@ def treat_particle(particle):
     """
     Evolve particle, then return modified particle and lists of emission momenta and emission coordinates
     """
-    global _rng, _nn, _log_queue, _medium
+    global _rng, _log_queue, _medium
     logging.debug('Particle {}...'.format(particle.printout()))
 
     # Perform the evolution
@@ -391,7 +366,7 @@ def treat_particle(particle):
     if config.jet.tauf.VACUUM and np.abs(particle.rap) > config.jet.RAP_MAX_EVOLVE:
         emission_momenta, emission_coords = parton_evolution.evolve_in_vacuum(particle, _medium.tau0, _rng)
     else:
-        emission_momenta, emission_coords, evolution_complete = parton_evolution.evolve_particle(particle, _medium, _nn, rng=_rng)
+        emission_momenta, emission_coords, evolution_complete = parton_evolution.evolve_particle(particle, _medium, rng=_rng)
     pTF = particle.pT
     logging.debug(f"pT0: {pT0}, delta pT: {pTF - pT0} GeV")
 

@@ -1,0 +1,143 @@
+"""
+Tests for the first-order-in-opacity spectrum (radiation.py), against direct integration over the momentum transfer.
+
+Run from the project root with:
+    python -m unittest tests.test_radiation -v
+"""
+import os
+import sys
+import unittest
+from unittest import mock
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import radiation  # noqa: E402
+
+
+def integrand(qx, qy, kx, ky, x, E, mu, u, z0, dz):
+    """T1 + T2 + T3 + T4 (https://arxiv.org/abs/2406.14628) at one q, integrated over the step, with u_perp = u along x."""
+    kk, ku = kx ** 2 + ky ** 2, kx * u
+    lx, ly = kx - qx, ky - qy  # l = k - q
+    ll, qq, kq, qu = lx ** 2 + ly ** 2, qx ** 2 + qy ** 2, kx * qx + ky * qy, qx * u
+    v2, dlog_v2 = 1.0 / (qq + mu ** 2) ** 2, -2.0 / (qq + mu ** 2)
+    RR = qq + mu ** 2 - qu ** 2
+
+    def z_integral(function, rate):
+        return dz * function(rate * (z0 + dz / 2)) * np.sinc(rate * dz / (2 * np.pi))
+    rate_l, rate_k = ll / (2 * x * E), kk / (2 * x * E)
+
+    t1 = (4 * kq - 2 / (x * E) * (2 * lx * u * kk + 2 * ku * (lx * qx + ly * qy) + kq * qu * (2 * kk - ll) * dlog_v2)) / (kk * ll)
+    t2 = ku / (x * E * kk) * (4 + qq * dlog_v2)
+    t3 = (-(mu ** 2 * (qu ** 4 + 6 * qu ** 2 * RR - 3 * RR ** 2) - 2 * RR * (qu ** 4 - RR ** 2)) * dlog_v2
+          / (4 * RR ** 1.5 * x * E * kk))
+    t4 = (kk * (1 - u ** 2) + ku ** 2) / (x * E * kk ** 2) * (RR + qu ** 2) ** 2 / RR ** 1.5
+    return v2 * (t1 * (dz - z_integral(np.cos, rate_l)) + t2 * (dz - z_integral(np.cos, rate_k))
+                 + (t3 + t4) * z_integral(np.sin, rate_k))
+
+
+def direct(x, k, phi, E, mu, u_perp, z0, dz, n=300, n_angle=900):
+    """Integral over q in polar coordinates: Gauss-Legendre in |q|, split at |q| = k, and uniform in the angle."""
+    q_max = np.sqrt(3 * E / np.sqrt(1 - u_perp ** 2) * mu)
+    angle = 2 * np.pi * (np.arange(n_angle) + 0.5) / n_angle
+    t, w = np.polynomial.legendre.leggauss(n)
+    total = 0.0
+    for lo, hi in ((0.0, min(k, q_max)), (min(k, q_max), q_max)):
+        q = 0.5 * (lo + hi) + 0.5 * (hi - lo) * t
+        val = integrand(q[:, None] * np.cos(angle), q[:, None] * np.sin(angle), k * np.cos(phi), k * np.sin(phi),
+                        x, E, mu, u_perp, z0, dz)
+        total += np.sum(0.5 * (hi - lo) * w * q * val.mean(axis=1)) * 2 * np.pi
+    return total / (x * (2 * np.pi) ** 2)
+
+
+class TestSpectrum(unittest.TestCase):
+    PHI = np.array([0.0, 0.7, np.pi / 2, 2.5])
+
+    def compare(self, x, k, **kw):
+        """The formulas with many nodes, then the nodes used in production, relative to the size of T1 (T1 - T4 can cancel)."""
+        expected = np.array([direct(x, k, phi, **kw) for phi in self.PHI])
+        fine = lambda *args: radiation_t1(*args, n_nodes=(400, 500, 100))  # noqa: E731
+        radiation_t1 = radiation.t1_harmonics
+        with mock.patch.object(radiation, "t1_harmonics", fine):
+            result = radiation.spectrum(np.array([x]), np.array([k]), self.PHI, **kw)[0, :, 0]
+            t1 = radiation.spectrum(np.array([x]), np.array([k]), self.PHI, t234=False, **kw)[0, :, 0]
+        self.assertTrue(np.all(result != 0.0))
+        message, size = f"x {x}, k {k}, {kw}", max(np.abs(expected).max(), np.abs(t1).max())
+        np.testing.assert_allclose(result, expected, atol=2e-4 * size, rtol=0, err_msg=message)
+        result = radiation.spectrum(np.array([x]), np.array([k]), self.PHI, **kw)[0, :, 0]
+        np.testing.assert_allclose(result, expected, atol=5e-3 * size, rtol=0, err_msg=message)
+
+    def test_direct_integration(self):
+        """All terms and harmonics, with and without flow, for short and long steps."""
+        for x, k, kw in (
+                (0.10, 1.0, dict(E=100.0, mu=0.7, u_perp=0.0, z0=15.0, dz=0.5)),
+                (0.10, 3.0, dict(E=100.0, mu=0.7, u_perp=0.4, z0=15.0, dz=0.5)),
+                (0.40, 0.8, dict(E=8.0, mu=0.5, u_perp=0.6, z0=10.0, dz=0.5)),  # large flow corrections
+                (0.60, 1.5, dict(E=5.0, mu=0.4, u_perp=0.9, z0=3.0, dz=0.2)),
+                (0.05, 2.0, dict(E=300.0, mu=0.5, u_perp=0.2, z0=0.0, dz=20.0)),  # the whole path as one step
+                (0.30, 1.0, dict(E=20.0, mu=0.35, u_perp=0.3, z0=0.0, dz=0.5))):
+            self.compare(x, k, **kw)
+
+    def test_large_k(self):
+        """k_perp above the limit of q: the angle is cut everywhere."""
+        x, k, kw = 0.5, 15.0, dict(E=50.0, mu=0.5, u_perp=0.3, z0=0.5, dz=0.5)
+        self.assertGreater(k, radiation.q_cut(kw["E"], kw["mu"], kw["u_perp"]))
+        self.compare(x, k, **kw)
+
+    def test_steps_add_up(self):
+        """Many steps give the same as one: the z integral is exact. Summed over k_perp and x like an emission probability."""
+        x, k = np.geomspace(0.02, 0.6, 12), np.geomspace(0.7, 20.0, 15)
+        kw = dict(E=100.0, mu=0.6, u_perp=0.3)
+        steps = [radiation.spectrum(x, k, self.PHI, z0=0.5 * i, dz=0.5, **kw) for i in range(40)]
+        once = radiation.spectrum(x, k, self.PHI, z0=0.0, dz=20.0, **kw)
+        weight = k[:, None, None] ** 2 * x
+        np.testing.assert_allclose((np.sum(steps, axis=0) * weight).sum(axis=(0, 2)), (once * weight).sum(axis=(0, 2)), rtol=3e-3)
+
+    def test_nodes_are_enough(self):
+        """Nodes of the l integral, up to high energies, long paths and strong flow."""
+        for E, mu, u, z0 in ((10.0, 0.35, 0.0, 5.0), (100.0, 0.7, 0.5, 15.0), (500.0, 0.35, 0.0, 60.0), (500.0, 0.9, 0.95, 5.0)):
+            E_cut = radiation.cut_energy(E, u)
+            x, k = np.geomspace(1.5 * mu / E_cut, 0.9, 25), np.geomspace(mu, E_cut / 2, 25)
+            _, _, lo, hi, ok = radiation.kinematic_domain(x, E, mu, u)
+            ik, ix = np.nonzero(ok & (k[:, None] > lo) & (k[:, None] ** 2 < hi))
+            few, many = (np.array(radiation.t1_harmonics(x, k, ix, ik, E, mu, u, z0, 0.5, n_nodes=n))
+                         for n in (radiation.N_NODES, (400, 500, 100)))
+            weight = k[ik] ** 2
+            for a, b in zip(few, many):
+                self.assertLessEqual(abs(((a - b) * weight).sum()), 2e-3 * np.abs(b * weight).sum())
+                self.assertLessEqual((np.abs(a - b) * weight).sum(), 1e-2 * np.abs(b * weight).sum())
+
+    def test_three_variables(self):
+        """T1 depends only on k / mu, p . u / mu and z mu^2 / (x E), up to prefactors. Thin step."""
+        kappa, eps, zeta = 2.5, 60.0, 1.3
+        reduced = []
+        for x, mu, u in ((0.1, 0.3, 0.2), (0.3, 0.9, 0.5), (0.2, 0.5, 0.97)):
+            E = eps * mu * np.sqrt(1 - u ** 2)
+            z = zeta * x * E / mu ** 2
+            A0, A1 = radiation.t1_harmonics(np.array([x]), np.array([kappa * mu]), [0], [0], E, mu, u, z, 1e-4 * z)
+            reduced.append([A0[0] * mu ** 4 / (1e-4 * z), A1[0] * x * E * mu ** 3 / (u * 1e-4 * z)])
+        np.testing.assert_allclose(reduced, reduced[:1] * 3, rtol=1e-9)
+
+
+class TestKinematics(unittest.TestCase):
+    def test_threshold(self):
+        """There is radiation only for p . u > 2 sqrt(2) mu, with any flow."""
+        x, k = np.linspace(0.01, 0.99, 99), np.geomspace(0.5, 2.0, 400)
+        for u in (0.0, 0.8):
+            for factor, radiates in ((0.5, False), (0.99, False), (1.05, True)):
+                E = factor * 2 * np.sqrt(2) * 0.5 * np.sqrt(1 - u ** 2)
+                s = radiation.spectrum(x, k, np.array([0.3]), E=E, mu=0.5, u_perp=u, z0=5.0, dz=0.5)
+                self.assertEqual(bool(np.any(s)), radiates)
+                self.assertTrue(np.all(np.isfinite(s)))
+
+    def test_scalars_and_arrays(self):
+        out = radiation.kinematic_domain(0.3, 20.0, 0.5, 0.0)
+        self.assertEqual([type(v) for v in out], [float] * 4 + [bool])
+        arrays = radiation.kinematic_domain(np.array([0.3, 0.001]), 20.0, 0.5, 0.0)
+        np.testing.assert_array_equal(arrays[4], [True, False])
+        self.assertAlmostEqual(arrays[3][0], out[3])
+
+
+if __name__ == "__main__":
+    unittest.main()

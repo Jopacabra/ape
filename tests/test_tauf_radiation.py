@@ -1,9 +1,8 @@
 """
 Tests for the formation-time ordered radiation model (RAD_MODEL "tauf_aniso_nn").
 
-These tests do not need the trained emulator or torch: they use a stub network with a known, analytic,
-anisotropic spectrum, and a uniform "brick" medium object. If the real `radiation_nn` cannot be imported, a minimal
-stub module (numpy kinematic_domain only) is installed before importing ape modules.
+Most of them replace the spectrum of radiation.py by a simple analytic one and use a uniform "brick" medium. The spectrum itself
+is tested in tests/test_radiation.py.
 
 Requires a user_config.yml in the project root, as for the other tests. Run from the project root with:
     python -m unittest tests.test_tauf_radiation -v
@@ -11,55 +10,12 @@ Requires a user_config.yml in the project root, as for the other tests. Run from
 import os
 import sys
 import tempfile
-import types
 import unittest
+from unittest import mock
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-
-def _install_radiation_nn_stub():
-    """Minimal stand-in for flow-rad-nn's radiation_nn: numpy kinematic_domain, placeholder inference class."""
-    mod = types.ModuleType("radiation_nn")
-
-    def kinematic_domain(x, E, mu, u_perp):
-        x = np.asarray(x, dtype=float)
-        E = np.asarray(E, dtype=float) / np.sqrt(1.0 - np.asarray(u_perp, dtype=float) ** 2)
-        mu = np.asarray(mu, dtype=float)
-        x_min = np.sqrt(2.0) * mu / E
-        x_max = 1.0 - x_min
-        kperp_min_sq = mu ** 2
-        kperp_max_sq = np.maximum(kperp_min_sq, np.minimum(x ** 2, (1 - x) ** 2) * E ** 2 - mu ** 2)
-        kperp_min = mu * np.ones_like(kperp_max_sq)
-        valid = (E > mu) & (x > x_min) & (x < x_max) & (kperp_max_sq > kperp_min_sq)
-        if np.ndim(valid) == 0:
-            return float(x_min), float(x_max), float(kperp_min), float(kperp_max_sq), bool(valid)
-        return x_min, x_max, kperp_min, kperp_max_sq, valid
-
-    class RadiationEmulatorInference:  # never used directly in these tests
-        pass
-
-    mod.kinematic_domain = kinematic_domain
-    mod.RadiationEmulatorInference = RadiationEmulatorInference
-    sys.modules["radiation_nn"] = mod
-
-
-try:
-    import torch  # noqa: F401
-except Exception:
-    # plasma.py imports `from torch._C import NoneType`; give it a placeholder so these tests run without torch.
-    _torch = types.ModuleType("torch")
-    _torch_c = types.ModuleType("torch._C")
-    _torch_c.NoneType = type(None)
-    _torch._C = _torch_c
-    sys.modules["torch"], sys.modules["torch._C"] = _torch, _torch_c
-
-try:
-    sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "flow-rad-nn"))
-    import radiation_nn  # noqa: F401
-except Exception:
-    _install_radiation_nn_stub()
 
 import config  # noqa: E402
 import hard_particles  # noqa: E402
@@ -67,27 +23,26 @@ import plasma  # noqa: E402
 import plasma_interaction as pi  # noqa: E402
 import parton_evolution  # noqa: E402
 
-from radiation_nn import kinematic_domain  # noqa: E402
+from radiation import kinematic_domain, spectrum  # noqa: E402
 
 
-class StubNN:
+def stub_spectrum(x, k_perp, phi, E, mu, u_perp, z0, dz, t234=True):
     """
-    Analytic stand-in for the emulator with the same call signature as compute_dNdxd2k_grid.
-    Positive, anisotropic: A0 * (1 + 0.8 * u_perp * cos(phi)), with A0 ~ (1 - cos(omega_k z)) / (x k^2).
+    Analytic stand-in for radiation.spectrum. Positive, anisotropic:
+    A0 * (1 + 0.8 * u_perp * cos(phi)), with A0 ~ dz (1 - cos(omega_k z)) / (x k^2).
     """
-    def compute_dNdxd2k_grid(self, E, z0, u_perp, mu, x_values, k_perp_values, phi_values,
-                             mask=True, t234=True, delta_z=0.1):
-        k = np.asarray(k_perp_values)[:, None, None]
-        phi = np.asarray(phi_values)[None, :, None]
-        x = np.asarray(x_values)[None, None, :]
-        omega_k = k ** 2 / (2 * x * E)
-        A0 = (1.0 - np.cos(omega_k * (z0 + delta_z / 2))) / (x * k ** 2) * 1e-2
-        grid = A0 * (1.0 + 0.8 * u_perp * np.cos(phi)) * np.ones((k.shape[0], phi.shape[1], x.shape[2]))
-        if mask:
-            _, _, kmin, kmax2, valid = kinematic_domain(x, E, mu, u_perp)
-            ok = valid & (k > kmin) & (k ** 2 < kmax2)
-            grid = np.where(ok, grid, 0.0)
-        return grid, None, None, None
+    k, phi, x = np.asarray(k_perp)[:, None, None], np.asarray(phi)[None, :, None], np.asarray(x)[None, None, :]
+    A0 = dz * (1.0 - np.cos(k ** 2 / (2 * x * E) * (z0 + dz / 2))) / (x * k ** 2) * 2e-2
+    grid = A0 * (1.0 + 0.8 * u_perp * np.cos(phi))
+    _, _, kmin, kmax2, valid = kinematic_domain(x, E, mu, u_perp)
+    return np.where(valid & (k > kmin) & (k ** 2 < kmax2), grid, 0.0)
+
+
+def use_spectrum(test, function):
+    """Replace the spectrum for the duration of a test."""
+    patch = mock.patch.object(pi, "spectrum", function)
+    patch.start()
+    test.addCleanup(patch.stop)
 
 
 class BrickMedium:
@@ -122,7 +77,7 @@ def make_gluon(E=50.0, direction=(1.0, 0.0, 0.0), t=0.4):
 class TestShellAccumulator(unittest.TestCase):
     def setUp(self):
         self.rng = np.random.default_rng(12345)
-        self.nn = StubNN()
+        use_spectrum(self, stub_spectrum)
 
     def test_rotation_into_birth_frame(self):
         """Accumulated phi-profile must peak at the angle of u_perp in the fixed birth basis."""
@@ -131,7 +86,7 @@ class TestShellAccumulator(unittest.TestCase):
         particle = make_gluon(direction=(1, 0, 0))
         acc = pi.ShellAccumulator(particle, rng=self.rng, n_phi=32)
         for _ in range(5):
-            acc.accumulate(particle, medium, dt=0.1, nn=self.nn)
+            acc.accumulate(particle, medium, dt=0.1)
             particle.prop(dt=0.1)
         profile = acc.counts.sum(axis=(0, 2))
         first_harmonic = np.sum(profile * np.exp(1j * acc.phi))
@@ -144,7 +99,7 @@ class TestShellAccumulator(unittest.TestCase):
         particle = make_gluon()
         acc = pi.ShellAccumulator(particle, rng=self.rng)
         for _ in range(10):
-            acc.accumulate(particle, medium, dt=0.1, nn=self.nn)
+            acc.accumulate(particle, medium, dt=0.1)
             particle.prop(dt=0.1)
         L = particle.t - acc.t_birth
         due = L >= acc.window
@@ -287,6 +242,7 @@ class TestParentPath(unittest.TestCase):
 
 class TestEvolveWithShells(unittest.TestCase):
     def setUp(self):
+        use_spectrum(self, stub_spectrum)
         self._saved = (config.jet.RAD_MODEL, config.jet.COL_MODEL, config.jet.tauf.VACUUM)
         config.jet.tauf.VACUUM = False
         config.jet.RAD_MODEL = "tauf_aniso_nn"
@@ -301,49 +257,41 @@ class TestEvolveWithShells(unittest.TestCase):
         medium = BrickMedium(T=0.4, u=(0.0, 0.4, 0.0), rmax=3.0)
         particle = make_gluon(E=60.0, direction=(1, 0, 0), t=config.jet.TAU_PROD)
         p0 = particle.p3.copy()
-        momenta, coords, complete = parton_evolution.evolve_particle(particle, medium, nn=StubNN(), rng=rng)
+        momenta, coords, complete = parton_evolution.evolve_particle(particle, medium, rng=rng)
         self.assertEqual(len(momenta), len(coords))
         total_k = np.sum(momenta, axis=0) if momenta else np.zeros(3)
         np.testing.assert_allclose(particle.p3 + total_k, p0, atol=1e-9)
         self.assertGreater(particle.rad_N_released + particle.rad_N_exit, 0.0)
         self.assertGreater(particle.rad_N_exit, 0.0)  # long-tau_f shells were still open at r = 3 fm
 
-    def test_outside_training_stops_radiation(self):
-        """Outside the emulator's training domain the parton stops radiating, but its evolution goes on."""
-        medium = BrickMedium(T=0.4, rmax=3.0)
-        too_hard = make_gluon(E=200.0, t=config.jet.TAU_PROD)
-        with self.assertLogs(level="ERROR") as log:
-            momenta, _, complete = parton_evolution.evolve_particle(too_hard, medium, nn=StubNN(),
-                                                                    rng=np.random.default_rng(1))
-        self.assertEqual(len(log.output), 1)  # logged once per parton, not once per step
-        self.assertIn("energy", log.output[0])
-        self.assertTrue(complete)
-        self.assertEqual(len(momenta), 0)
-        self.assertGreaterEqual(too_hard.x, medium.rmax)  # crossed the whole medium
-
-
-class RecordingNN:
-    """Constant d^2q integral, so dN/dx ~ 1/x. Records the arguments of every call."""
-    def __init__(self):
-        self.calls = []
-
-    def compute_dNdxd2k_grid(self, E, z0, u_perp, mu, x_values, k_perp_values, phi_values,
-                             mask=True, t234=True, delta_z=0.1):
-        self.calls.append(dict(E=E, z0=z0, u_perp=u_perp, delta_z=delta_z))
-        shape = (len(k_perp_values), len(phi_values), len(x_values))
-        return np.ones(shape) / np.asarray(x_values), None, None, None
+    def test_radiation_resumes_above_threshold(self):
+        """Where p . u is too small for any radiation the spectrum is zero, but the shells keep working."""
+        particle = make_gluon(E=2.0)
+        acc = pi.ShellAccumulator(particle, rng=np.random.default_rng(1))
+        acc.accumulate(particle, BrickMedium(T=0.4, u=(0.5, 0.0, 0.0)), dt=0.1)  # flow along the parton
+        self.assertEqual(np.abs(acc.counts).sum(), 0.0)
+        particle.prop(dt=0.1)
+        acc.accumulate(particle, BrickMedium(T=0.4, u=(-0.5, 0.0, 0.0)), dt=0.1)
+        self.assertGreater(acc.counts.sum(), 0.0)
 
 
 class TestLongitudinalBoost(unittest.TestCase):
-    """The emulator's inputs must be given in the frame where the fluid does not move along the parton."""
+    """The inputs of the spectrum must be given in the frame where the fluid does not move along the parton."""
     T, DT = 0.3, 0.1
     HBARC = 0.1973269804
 
     def call(self, E, t, u_perp, u_z):
-        nn = RecordingNN()
-        dist = pi.aniso_rad_dist(E=E, temp=self.T, t=t, uperp=u_perp, uz=u_z, x_values=np.array([0.1]),
-                                 k_perp_values=np.array([1.0]), phi_values=np.array([0.0]), dt=self.DT, nn=nn)
-        return nn.calls[0], float(dist[0, 0, 0])
+        """The arguments with which the spectrum is called, and the result for a spectrum that only counts path length."""
+        calls = []
+
+        def recorder(x, k_perp, phi, **kw):
+            calls.append(kw)
+            return kw["dz"] * np.ones((len(k_perp), len(phi), len(x)))
+
+        with mock.patch.object(pi, "spectrum", recorder):
+            dist = pi.aniso_rad_dist(E=E, temp=self.T, t=t, uperp=u_perp, uz=u_z, x_values=np.array([0.1]),
+                                     k_perp_values=np.array([1.0]), phi_values=np.array([0.0]), dt=self.DT)
+        return calls[0], float(dist[0, 0, 0])
 
     def test_boost_invariant_medium(self):
         """
@@ -356,7 +304,7 @@ class TestLongitudinalBoost(unittest.TestCase):
             cosh, tanh = np.cosh(eta), np.tanh(eta)
             # Fluid velocity tanh(eta) along the beam, parton at angle theta to it: cos(theta) = tanh(eta)
             args, norm = self.call(E=p_T * cosh, t=tau * cosh - self.DT / 2, u_perp=tanh / cosh, u_z=tanh ** 2)
-            phases.append((args["z0"] + args["delta_z"] / 2) / args["E"])  # phase = k_perp^2 / (2 x) times this
+            phases.append((args["z0"] + args["dz"] / 2) / args["E"])  # phase = k_perp^2 / (2 x) times this
             rates.append(norm * cosh)  # per lab time -> per proper time
             energies.append(args["E"] / np.sqrt(1.0 - args["u_perp"] ** 2))
         np.testing.assert_allclose(phases, tau / self.HBARC / p_T, rtol=1e-10)
@@ -383,34 +331,10 @@ class TestLongitudinalBoost(unittest.TestCase):
         self.assertAlmostEqual(args["z0"], 3.0 / self.HBARC)
         self.assertAlmostEqual(args["u_perp"], 0.3)
 
-    def test_training_domain(self):
-        for bad in (dict(E=160.0, t=3.0, u_perp=0.3, u_z=0.0), dict(E=20.0, t=31.0, u_perp=0.3, u_z=0.0),
-                    dict(E=100.0, t=3.0, u_perp=0.0, u_z=-0.6)):  # p . u = 200 GeV
-            with self.assertRaises(pi.OutsideTraining):
-                self.call(**bad)
-        self.call(E=111.0, t=48.0, u_perp=0.1, u_z=0.95)  # long path in the lab, short in the fluid
 
-
-class LeadingTermNN:
-    """The real emulator without its sub-eikonal terms T2 - T4: what is left is the GLV bracket."""
-    def __init__(self, nn):
-        self.nn = nn
-
-    def compute_dNdxd2k_grid(self, **kw):
-        return self.nn.compute_dNdxd2k_grid(**{**kw, "t234": False})
-
-
-EMULATOR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "flow-rad-nn", "data",
-                        "radiation_emulator.pt")
-
-
-def load_emulator(test):
-    """The trained emulator. Skips the test if it is missing, or was trained with other kinematic cuts."""
-    try:
-        from radiation_nn import RadiationEmulatorInference
-        return RadiationEmulatorInference(model_file=EMULATOR, device="cpu", compile=False, quiet=True)
-    except Exception as e:
-        test.skipTest(f"trained emulator not available: {e}")
+def leading_term(**kw):
+    """The spectrum without its sub-eikonal terms T2 - T4. Averaged over phi, what is left is the GLV bracket."""
+    return spectrum(**{**kw, "t234": False})
 
 
 class BoostInvariantMedium:
@@ -433,30 +357,31 @@ class BoostInvariantMedium:
 
 class TestRapidityIndependence(unittest.TestCase):
     """In a boost-invariant medium N_1 depends on p_T, but not on rapidity."""
-    def n1(self, p_T, y, medium, nn, dtau=0.1):
+    def n1(self, p_T, y, medium, dtau=0.1):
         cosh, sinh = np.cosh(y), np.sinh(y)
         p = hard_particles.Particle(id=21, px=p_T, py=0.0, pz=p_T * sinh, t=0.01 * cosh, z=0.01 * sinh, tag=0, status=23)
         acc = pi.ShellAccumulator(p)
         while p.tau < 0.4:
             p.prop(dt=0.01 * cosh)
         while p.tau < 4.0:
-            acc.accumulate(p, medium, dtau, nn)
+            acc.accumulate(p, medium, dtau)
             p.prop(dt=dtau)
         return acc.counts.sum()
 
-    def check(self, nn):
+    def check(self, function):
+        use_spectrum(self, function)
         for p_T in (10.0, 50.0):
             for u_T in (0.0, 0.5, -0.5):
                 medium = BoostInvariantMedium(u_T=u_T)
-                n = [self.n1(p_T, y, medium, nn) for y in (0.0, 1.0, 2.0)]
-                np.testing.assert_allclose(n, n[0], rtol=0.06, err_msg=f"p_T {p_T}, u_T {u_T}")
+                n = [self.n1(p_T, y, medium) for y in (0.0, 1.0, 2.0)]
+                np.testing.assert_allclose(n, n[0], rtol=0.05, err_msg=f"p_T {p_T}, u_T {u_T}")
 
     def test_stub(self):
-        self.check(StubNN())
+        self.check(stub_spectrum)
 
-    def test_emulator(self):
+    def test_leading_term(self):
         """Term 1 only: averaged over phi, the (k.u)^2 part of term 4 is not Lorentz invariant."""
-        self.check(LeadingTermNN(load_emulator(self)))
+        self.check(leading_term)
 
 
 class TestNormalization(unittest.TestCase):
@@ -474,7 +399,7 @@ class TestNormalization(unittest.TestCase):
     def reference(self, omega, k, t, CR=3.0, n=1000):
         mu, x = pi.mu_DeBye(self.T), omega / self.E
         z0, z1 = t / self.HBARC, (t + self.DT) / self.HBARC
-        q_max = np.sqrt(3.0 * self.E * mu)  # the emulator's range of q
+        q_max = np.sqrt(3.0 * self.E * mu)  # the spectrum's range of q
         q, phi = np.meshgrid((np.arange(n) + 0.5) / n * q_max, (np.arange(n) + 0.5) / n * 2.0 * np.pi, indexing="ij")
         d2q = q * (q_max / n) * (2.0 * np.pi / n)
         lx, ly = k - q * np.cos(phi), -q * np.sin(phi)  # k - q
@@ -490,13 +415,12 @@ class TestNormalization(unittest.TestCase):
         return CR * config.constants.G ** 2 / (4.0 * np.pi ** 3 * x) * rate * bracket
 
     def test_vacuum_spectrum_times_scattering_rate(self):
-        nn = load_emulator(self)
+        use_spectrum(self, leading_term)
         for omega, k in ((3.0, 1.0), (5.0, 2.0), (10.0, 2.5), (20.0, 3.0)):
             for CR in (4.0 / 3.0, 3.0):
                 dist = pi.aniso_rad_dist(E=self.E, temp=self.T, t=3.0, uperp=0.0, uz=0.0, x_values=np.array([omega / self.E]),
-                                         k_perp_values=np.array([k]), phi_values=np.array([0.0]), dt=self.DT,
-                                         nn=LeadingTermNN(nn), CR=CR)
-                self.assertAlmostEqual(float(dist[0, 0, 0]) / self.reference(omega, k, 3.0, CR), 1.0, delta=0.05)
+                                         k_perp_values=np.array([k]), phi_values=np.array([0.0]), dt=self.DT, CR=CR)
+                self.assertAlmostEqual(float(dist[0, 0, 0]) / self.reference(omega, k, 3.0, CR), 1.0, delta=0.005)
 
 
 class TestHydroFile(unittest.TestCase):

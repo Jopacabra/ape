@@ -83,7 +83,7 @@ def evolve_event_in_vacuum(event: hard_particles.EventRecord, tau0, rng):
         i += 1
 
 
-def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.plasma, nn=None,
+def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.plasma,
                     rng=np.random.default_rng()):
     # Create list of emitted particles to be tracked later
     emission_momenta_total = []
@@ -131,7 +131,6 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 shells = pi.ShellAccumulator(particle, rng=rng, vacuum=config.jet.tauf.VACUUM, tau0=plasma_object.tau0)
             # With vacuum radiation in the shells, the shells apply the recoils and the parton may end in g -> q qbar
             record = _record_vacuum_released if shells is not None and shells.vacuum else _apply_released
-            radiates = True  # Set to False if the emulator cannot describe this parton
 
             while particle.tau < plasma_object.tauf:
                 ############################
@@ -195,12 +194,9 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 # Compute simple GLV energy loss
                 try:
                     rad_t0 = time.time()
-                    if not radiates:
-                        emission_momenta = []
-                        rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
-                    elif config.jet.RAD_MODEL == "aniso_NN":
-                        # Compute emissions from NN method
-                        emission_momenta = pi.aniso_nn(particle=particle, plasma_object=plasma_object, dt=dt, nn=nn)
+                    if config.jet.RAD_MODEL == "aniso_NN":
+                        # Sample emissions from this step's spectrum
+                        emission_momenta = pi.aniso_nn(particle=particle, plasma_object=plasma_object, dt=dt)
 
                         # Find the total momentum of the emitted particles
                         n = len(emission_momenta)
@@ -221,7 +217,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
 
                     elif config.jet.RAD_MODEL == "tauf_aniso_nn":
                         # Accumulate this step's spectrum into the shells. Release happens after propagation.
-                        shells.accumulate(particle=particle, medium=plasma_object, dt=dt, nn=nn)
+                        shells.accumulate(particle=particle, medium=plasma_object, dt=dt)
                         emission_momenta = []
                         rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
 
@@ -232,11 +228,6 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                     else:
                         logging.error("Unknown RAD_MODEL, defaulting to iso_analytic")
                         rad_delta = pi.rad_delta(particle, plasma_object, dt)
-                except pi.OutsideTraining as e:
-                    logging.error(f"{e} No further medium-induced radiation from this parton (id {particle.id}).")
-                    radiates = False
-                    emission_momenta = []
-                    rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
                 except pi.HadronGas:
                     logging.debug("Particle escaped plasma.")
                     break

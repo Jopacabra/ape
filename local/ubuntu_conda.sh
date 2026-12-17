@@ -13,11 +13,9 @@ conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/r
 # create conda virtual environment with dependencies
 export VIRTUAL_ENV='ape'
 conda config --add channels conda-forge
-conda config --add channels pytorch
 conda create --yes --name $VIRTUAL_ENV python=3.12.13 numpy scipy cython h5py \
       pandas pyyaml pyarrow matplotlib jupyter \
-      conda-forge::pythia8 conda-forge::lhapdf conda-forge::fastjet conda-forge::pyhepmc \
-      pytorch::pytorch
+      conda-forge::pythia8 conda-forge::lhapdf conda-forge::fastjet conda-forge::pyhepmc
 
 # Activate conda environment
 eval "$(conda shell.bash hook)"

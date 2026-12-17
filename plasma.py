@@ -45,7 +45,7 @@ from typing import Any, Optional
 import numpy as np
 import pandas as pd
 from scipy.interpolate import RegularGridInterpolator
-from torch._C import NoneType
+from types import NoneType
 
 import config
 

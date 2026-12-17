@@ -11,13 +11,12 @@ Let N_c(z_a, z_b) be the explicit expected number of gluons in shell cell c from
 
     N_c = (8 pi mu^2 / lambda_g) C_R g^2 / (2 (2 pi)^3 (2 pi)^2)  *  int_cell  [T1 + T234](x, k; E, mu, u = 0, z_a, z_b) / x  dx d^2k
 
-This uses the same kernel the emulator is trained on (flow-rad-nn/integration.py, analytic z-integral). T1 is
-evaluated here by deterministic quadrature and T234 by integration.compute_t234_harmonics_grid.
+T1 is evaluated here by a 2D quadrature over q, independent of the 1D form in radiation.py. T234 is taken from radiation.py.
 
 1a. Plumbing (deterministic). Accumulating step by step without releasing must reproduce the explicit kernel
-    evaluated with the accumulator's own cell rule. With --emulator exact this checks normalization, units,
-    x = omega / E, masking and the step sum (expect ~1e-12). With --emulator nn it measures the emulator's
-    error integrated along the path.
+    evaluated with the accumulator's own cell rule. This checks normalization, units, x = omega / E, masking
+    and the step sum, and measures the error of radiation.py integrated along the path (expect < 1e-2 per shell). With
+    --spectrum reference, the simulation uses the kernel of this script instead (expect ~1e-12).
 
 1b. Shell-grid discretization (deterministic). The same accumulator compared against the true cell integral of
     the explicit spectrum. The kinematic edges are integrated exactly in k_perp^2, on a fixed fine resolution
@@ -38,11 +37,11 @@ evaluated here by deterministic quadrature and T234 by integration.compute_t234_
 Also reported: the share of T234 in the u = 0 spectrum. At u = 0 the kernel is NOT the textbook GLV result
 (T1 alone); T3 + T4 survive, as terms proportional to sin(omega_k z).
 
-Usage, from the project root (needs user_config.yml, flow-rad-nn on the path, and the `vegas` package):
-    python tests/validate_tauf_glv_brick.py --emulator exact
-    python tests/validate_tauf_glv_brick.py --emulator nn --events 2000
-    python tests/validate_tauf_glv_brick.py --emulator exact --recoil --events 300
-    python tests/validate_tauf_glv_brick.py --selfcheck          # T1 quadrature vs VEGAS at a few points
+Usage, from the project root (needs user_config.yml):
+    python tests/validate_tauf_glv_brick.py --events 2000
+    python tests/validate_tauf_glv_brick.py --spectrum reference
+    python tests/validate_tauf_glv_brick.py --recoil --events 300
+    python tests/validate_tauf_glv_brick.py --selfcheck          # T1 here vs radiation.py at a few points
 Add --plot validation.png for marginals and a ratio map. --nk / --nw / --nksub / --nwsub override the shell grid.
 """
 import argparse
@@ -55,7 +54,6 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-sys.path.insert(0, os.path.join(ROOT, "flow-rad-nn"))
 
 HBARC = 0.1973269804  # GeV fm, as in ape
 
@@ -63,51 +61,17 @@ HBARC = 0.1973269804  # GeV fm, as in ape
 ###########
 # Imports #
 ###########
-def _import_stack(need_nn):
-    """Import ape modules. Without torch (exact mode only), install minimal stand-ins for torch/radiation_nn."""
-    try:
-        import torch  # noqa: F401
-        have_torch = True
-    except Exception:
-        have_torch = False
-        if need_nn:
-            sys.exit("--emulator nn needs torch.")
-        _torch = types.ModuleType("torch")
-        _torch_c = types.ModuleType("torch._C")
-        _torch_c.NoneType = type(None)
-        _torch.Tensor = type("Tensor", (), {})
-        _torch._C = _torch_c
-        sys.modules["torch"], sys.modules["torch._C"] = _torch, _torch_c
-
-    if not have_torch:
-        # radiation_nn needs torch; reproduce its numpy kinematic_domain exactly (flow-rad-nn radiation_nn.py)
-        mod = types.ModuleType("radiation_nn")
-
-        def kinematic_domain(x, E, mu, u_perp):
-            x, E, mu, u_perp = (np.asarray(a, dtype=float) for a in (x, E, mu, u_perp))
-            E = E / np.sqrt(1.0 - u_perp ** 2)
-            x_min = 2.0 ** 0.5 * mu / E
-            x_max = 1.0 - x_min
-            kperp_min_sq = mu ** 2
-            kperp_max_sq = np.maximum(kperp_min_sq, np.minimum(x ** 2, (1 - x) ** 2) * E ** 2 - mu ** 2)
-            kperp_min = mu * np.ones_like(kperp_max_sq)
-            valid = (E > mu) & (x > x_min) & (x < x_max) & (kperp_max_sq > kperp_min_sq)
-            return x_min, x_max, kperp_min, kperp_max_sq, valid
-
-        mod.kinematic_domain = kinematic_domain
-        mod.RadiationEmulatorInference = None
-        sys.modules["radiation_nn"] = mod
-
-    import integration  # flow-rad-nn: explicit kernel (needs `vegas`)
+def _import_stack():
+    """Import ape modules."""
     import config
     import hard_particles
     import plasma
     import plasma_interaction as pi
     import parton_evolution
-    from radiation_nn import kinematic_domain
-    return types.SimpleNamespace(integration=integration, config=config, hard_particles=hard_particles,
+    import radiation
+    return types.SimpleNamespace(radiation=radiation, config=config, hard_particles=hard_particles,
                                  plasma=plasma, pi=pi, parton_evolution=parton_evolution,
-                                 kinematic_domain=kinematic_domain)
+                                 kinematic_domain=radiation.kinematic_domain)
 
 
 ###################
@@ -126,10 +90,10 @@ def _z_integral(omega, z0, zf):
 
 class ExplicitKernel:
     """
-    Raw u = 0 kernel in the emulator's convention: (T1 + T234) / (x (2 pi)^2), with z integrated over [z0, zf] in GeV^-1.
+    Raw u = 0 kernel in the convention of radiation.spectrum: (T1 + T234) / (x (2 pi)^2), with z integrated over [z0, zf] in GeV^-1.
 
     T1(u=0) = int_0^{q_max} dq int_0^{2pi} dphi  q / (q^2 + mu^2)^2  *  4 k.q / (k^2 |k - q|^2)  *  int dz (1 - cos(omega_{k-q} z)),
-    omega_{k-q} = |k - q|^2 / (2 x E), q_max = sqrt(3 E mu), matching integration._T1OnlyIntegrand.
+    omega_{k-q} = |k - q|^2 / (2 x E), q_max = sqrt(3 E mu).
     Quadrature: Gauss-Legendre in q, split at q = k (log-mapped above k), and Gauss-Legendre in phi on [0, pi]
     (the integrand is even in phi).
     """
@@ -171,12 +135,11 @@ class ExplicitKernel:
 
     def t234(self, x_values, k_values, E, mu, z0, zf):
         """A0 of T2 + T3 + T4 at u = 0 (A1 = A2 = 0 there), shape (n_k, n_x)."""
-        A0, _, _ = self.s.integration.compute_t234_harmonics_grid(
-            np.asarray(x_values, float), np.asarray(k_values, float), E, mu, 0.0, z0, zf)
-        return A0.T
+        return self.s.radiation.t234_harmonics(np.asarray(x_values, float)[None, :], np.asarray(k_values, float)[:, None],
+                                               E, mu, 0.0, z0, zf - z0)[0]
 
     def raw(self, x_values, k_values, E, mu, z0, zf, terms="all", mask=True):
-        """(T1 [+ T234]) / (x (2 pi)^2), shape (n_k, n_x), optionally masked like the emulator."""
+        """(T1 [+ T234]) / (x (2 pi)^2), shape (n_k, n_x), optionally masked like radiation.spectrum."""
         key = (terms, mask, round(E, 9), round(mu, 12), round(z0, 9), round(zf, 9),
                np.asarray(x_values, float).tobytes(), np.asarray(k_values, float).tobytes())
         if key in self._cache:
@@ -195,20 +158,14 @@ class ExplicitKernel:
         return val
 
 
-class ExactEmulator:
-    """Drop-in for RadiationEmulatorInference.compute_dNdxd2k_grid, using the explicit u = 0 kernel."""
-
-    def __init__(self, kernel):
-        self.kernel = kernel
-
-    def compute_dNdxd2k_grid(self, E, z0, u_perp, mu, x_values, k_perp_values, phi_values,
-                             mask=True, t234=True, delta_z=0.1 / HBARC):
+def reference_spectrum(kernel):
+    """Drop-in for radiation.spectrum, using the explicit u = 0 kernel."""
+    def spectrum(x, k_perp, phi, E, mu, u_perp, z0, dz, t234=True):
         if u_perp > 1e-12:
-            raise ValueError("ExactEmulator implements u = 0 only.")
-        raw = self.kernel.raw(x_values, k_perp_values, E, mu, z0, z0 + delta_z,
-                              terms="all" if t234 else "t1", mask=mask)
-        grid = np.broadcast_to(raw[:, None, :], (len(k_perp_values), len(phi_values), len(x_values))).copy()
-        return grid, None, None, None
+            raise ValueError("The explicit kernel implements u = 0 only.")
+        raw = kernel.raw(x, k_perp, E, mu, z0, z0 + dz, terms="all" if t234 else "t1")
+        return np.broadcast_to(raw[:, None, :], (len(k_perp), len(phi), len(x))).copy()
+    return spectrum
 
 
 ##########
@@ -337,7 +294,7 @@ def cell_acceptance(s, grid, E, mu, rng, n=4000):
     return acc
 
 
-def run_events(s, emulator, args, E, pid, medium, rng):
+def run_events(s, args, E, pid, medium, rng):
     """Evolve the parent n_events times; return emitted (omega, k_perp) in the birth frame (+x)."""
     cfg = s.config.jet
     saved = (cfg.RAD_MODEL, cfg.COL_MODEL, cfg.tauf.VACUUM)
@@ -356,7 +313,7 @@ def run_events(s, emulator, args, E, pid, medium, rng):
         for ev in range(args.events):
             p = s.hard_particles.Particle(id=pid, px=E, py=0.0, pz=0.0, t=cfg.TAU_PROD, x=0.0, y=0.0, z=0.0,
                                           col=101, acol=(102 if pid == 21 else 0), tag=0, status=1)
-            momenta, _, _ = s.parton_evolution.evolve_particle(p, medium, nn=emulator, rng=rng)
+            momenta, _, _ = s.parton_evolution.evolve_particle(p, medium, rng=rng)
             n_per_event.append(len(momenta))
             for k in momenta:
                 k = np.asarray(k, float)
@@ -371,24 +328,20 @@ def run_events(s, emulator, args, E, pid, medium, rng):
 
 
 def selfcheck(s, args):
-    """Compare the deterministic T1 quadrature against flow-rad-nn's VEGAS T1 integrand at a few points."""
-    I = s.integration
+    """Compare the reference quadrature of T1 (2D, over q) with radiation.py (1D, over |k - q|) at a few points."""
     kernel = ExplicitKernel(s, nq=args.nq, nphi=args.nphi)
     E, mu = args.E, s.pi.mu_DeBye(T=args.T)
-    print(f"T1 self-check: deterministic quadrature vs VEGAS (u = 0, E = {E}, mu = {mu:.3f})")
+    print(f"T1 self-check: 2D quadrature vs radiation.py (u = 0, E = {E}, mu = {mu:.3f})")
     for x, k, L in [(0.05, 0.7, 1.0), (0.05, 2.0, 4.0), (0.2, 0.7, 4.0), (0.2, 3.0, 1.0)]:
         zf = L / HBARC
-        mine = kernel.t1([x], [k], E, mu, 0.0, zf)[0, 0]
-        I._t1_only_obj.set_params(x, k, 0.0, E, mu, 0.0, 0.0, zf)
-        I._INTEG_2D_T1(I._t1_only_integrand, nitn=8, neval=40000)
-        r = I._INTEG_2D_T1(I._t1_only_integrand, nitn=15, neval=40000)
-        pull = (mine - r.mean) / r.sdev
-        print(f"  x={x:<5} k={k:<4} L={L} fm: quad={mine:+.5e}  vegas={r.mean:+.5e} +- {r.sdev:.1e}  pull={pull:+.1f}")
+        reference = kernel.t1([x], [k], E, mu, 0.0, zf)[0, 0]
+        A0 = s.radiation.t1_harmonics(np.array([x]), np.array([k]), [0], [0], E, mu, 0.0, 0.0, zf)[0][0]
+        print(f"  x={x:<5} k={k:<4} L={L} fm: reference={reference:+.5e}  radiation.py={A0:+.5e}  ratio={A0 / reference:.5f}")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--emulator", choices=["exact", "nn"], default="exact")
+    ap.add_argument("--spectrum", choices=["radiation", "reference"], default="radiation", help="what the simulation uses")
     ap.add_argument("--E", type=float, default=100.0, help="parent energy [GeV]")
     ap.add_argument("--T", type=float, default=0.30, help="brick temperature [GeV]")
     ap.add_argument("--L", type=float, default=4.0, help="brick length [fm]")
@@ -408,7 +361,7 @@ def main():
     ap.add_argument("--selfcheck", action="store_true")
     args = ap.parse_args()
 
-    s = _import_stack(need_nn=(args.emulator == "nn"))
+    s = _import_stack()
     if args.selfcheck:
         selfcheck(s, args)
         return
@@ -430,15 +383,11 @@ def main():
     z_steps = dt * np.arange(1, n_steps + 1)
     print(f"Brick: E={E} GeV pid={args.pid} T={T} GeV (mu={mu:.3f} GeV) L={L} fm, {n_steps} steps of {dt} fm, "
           f"RELEASE_PHASE={cfg.tauf.RELEASE_PHASE:.4f}, grid {cfg.tauf.N_KPERP}x{cfg.tauf.N_OMEGA} (k x omega), "
-          f"{cfg.tauf.N_KSUB}x{cfg.tauf.N_WSUB} sub-slices, emulator={args.emulator}, recoil={args.recoil}")
+          f"{cfg.tauf.N_KSUB}x{cfg.tauf.N_WSUB} sub-slices, spectrum={args.spectrum}, recoil={args.recoil}")
 
     kernel = ExplicitKernel(s, nq=args.nq, nphi=args.nphi)
-    if args.emulator == "exact":
-        emulator = ExactEmulator(kernel)
-    else:
-        emulator = s.pi.RadiationEmulatorInference(
-            model_file=os.path.join(ROOT, "flow-rad-nn", "data/radiation_emulator.pt"),
-            device="cpu", compile=False, quiet=True)
+    if args.spectrum == "reference":
+        s.pi.spectrum = reference_spectrum(kernel)
 
     medium = Brick(T=T, L=L, dt=dt, tau0=cfg.TAU_PROD)
 
@@ -447,7 +396,7 @@ def main():
                                          col=101, acol=(102 if args.pid == 21 else 0), tag=0, status=1)
 
     # ---- 1. Plumbing and discretization -------------------------------------------------------------------
-    per_step = _per_step_counts(s, emulator, medium, new_parent, n_steps, dt, rng)  # (n_steps, n_k, n_w)
+    per_step = _per_step_counts(s, medium, new_parent, n_steps, dt, rng)  # (n_steps, n_k, n_w)
     sim_cum_steps = np.cumsum(per_step, axis=0)
     sim_cum = sim_cum_steps[-1]
     grid = s.pi.ShellAccumulator(new_parent(), rng=rng)
@@ -456,7 +405,7 @@ def main():
     print("\n[1a] Plumbing: step-summed accumulator vs explicit N_c(0, L), same cell rule")
     print(f"    total: accumulator {sim_cum.sum():+.6e}   explicit {N_mid.sum():+.6e}")
     print(f"    max |difference| / max |N_c| = {np.abs(sim_cum - N_mid).max() / np.abs(N_mid).max():.2e}"
-          + ("   (expect ~1e-12 for the exact kernel)" if args.emulator == "exact" else "   (emulator error)"))
+          + ("   (expect ~1e-12)" if args.spectrum == "reference" else "   (error of radiation.py)"))
 
     print(f"\n    computing the cell-integrated truth (~{args.nsub} x {2 * args.nsub} points, {n_steps} intervals)...")
     t0 = time.time()
@@ -498,7 +447,7 @@ def main():
 
     # ---- 3. Monte Carlo vs the simulation's own expectation ------------------------------------------------
     print(f"\n[3] Monte Carlo: {args.events} events")
-    omegas, kperps, n_ev = run_events(s, emulator, args, E, args.pid, medium, rng)
+    omegas, kperps, n_ev = run_events(s, args, E, args.pid, medium, rng)
     obs, _, _ = np.histogram2d(kperps, omegas, bins=[grid.k_edges, grid.w_edges])
     acceptance = cell_acceptance(s, grid, E, mu, rng)
     r_pos_sim, _, e_pos_sim, _ = algorithm_expectation(grid, sim_cum_steps, z_steps, cfg.tauf.EXIT_RELEASE)
@@ -518,14 +467,14 @@ def main():
         print(f"\nFigure written to {args.plot}")
 
 
-def _per_step_counts(s, emulator, medium, new_parent, n_steps, dt, rng):
+def _per_step_counts(s, medium, new_parent, n_steps, dt, rng):
     """Per-step increments the simulation itself produces (phi-summed), shape (n_steps, n_k, n_w)."""
     parent = new_parent()
     acc = s.pi.ShellAccumulator(parent, rng=rng)
     out = np.zeros((n_steps, acc.n_kperp, acc.n_omega))
     for j in range(n_steps):
         before = acc.counts.sum(axis=1).copy()
-        acc.accumulate(parent, medium, dt=dt, nn=emulator)
+        acc.accumulate(parent, medium, dt=dt)
         parent.prop(dt=dt)
         out[j] = acc.counts.sum(axis=1) - before
     return out
