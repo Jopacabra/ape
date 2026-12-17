@@ -10,12 +10,12 @@ import observables
 
 # ---------------- settings ----------------
 flow = "x"
-hepmc_dir = "../results_saved/PbPb_DukeAvg_30_50_g2_0/hepmc/"
-out_dir = f"intrajet_vn_{flow}_features_1GeV/"
+hepmc_dir = "../results/hepmc/"
+out_dir = f"intrajet_vn_{flow}_features_tauf_shower/"
 cases = ["v", "m"]
 chunk_size = 200              # files per task
 
-R = 1.0
+R_list = [0.4, 0.75, 1.0]    # must cover R_list in stage 2
 pTmin_jet_finder = 1.0
 rap_min_jet_finder = 0.0
 rap_max_jet_finder = 2
@@ -60,51 +60,59 @@ def vns(jet, gamma):
 
 
 def process_chunk(files):
-    """Runs in a worker. Returns (structured array, Counter). No PseudoJets leave here."""
-    rows = []
-    stats = Counter()
+    """Worker. Returns {R: (structured array, Counter)}. No PseudoJets leave here."""
+    acc = {R: ([], Counter()) for R in R_list}
     with suppress_fd_output():                      # once per chunk
         for path in files:
             if os.path.isdir(path):
                 continue
-            stats["files"] += 1
-            try:
+            try:                                    # read once, cluster for every R
                 with pyhepmc.open(path) as f:
                     event = f.read()
                 weight = event.weight("pythia")
-                if event_type == "gammajet":
-                    gamma, jet = observables.hepmc_to_fastjet_gamma_jet_pairs(
-                        hepmc_event=event, R=R, rap_min=rap_min_jet_finder,
-                        rap_max=rap_max_jet_finder, pTmin=pTmin_jet_finder,
-                        scheme=fastjet.WTA_pt_scheme, min_gamma_pt=gamma_min_pt)
-                    if jet is None:
-                        stats["no_trigger"] += 1
-                        continue
-                    jets, gammas = [jet], [gamma]
-                else:
-                    jets = observables.hepmc_to_fastjet(
-                        hepmc_event=event, R=R, rap_min=rap_min_jet_finder,
-                        rap_max=rap_max_jet_finder, pTmin=pTmin_jet_finder,
-                        scheme=fastjet.WTA_pt_scheme)
-                    gammas = [None] * len(jets)
-                    if len(jets) == 0:
-                        stats["no_trigger"] += 1
-                        continue
-
-                for jet, gamma in zip(jets, gammas):
-                    if jet.pt() < loose_jet_minpt:
-                        stats["below_loose_pt"] += 1
-                        continue
-                    nconst = len(jet.constituents())      # once
-                    v1, v2, v3 = vns(jet, gamma)
-                    rows.append((jet.pt(), jet.rap(), np.arctan2(jet.py(), jet.px()),
-                                 nconst, weight,
-                                 gamma.pt() if gamma is not None else np.nan,
-                                 v1, v2, v3))
             except Exception as ex:
-                stats["failed"] += 1
-                stats[f"exc_{type(ex).__name__}"] += 1
-    return np.array(rows, dtype=DT), stats
+                for _, stats in acc.values():
+                    stats["files"] += 1
+                    stats["failed"] += 1
+                    stats[f"exc_{type(ex).__name__}"] += 1
+                continue
+
+            for R, (rows, stats) in acc.items():
+                stats["files"] += 1
+                try:
+                    if event_type == "gammajet":
+                        gamma, jet = observables.hepmc_to_fastjet_gamma_jet_pairs(
+                            hepmc_event=event, R=R, rap_min=rap_min_jet_finder,
+                            rap_max=rap_max_jet_finder, pTmin=pTmin_jet_finder,
+                            scheme=fastjet.WTA_pt_scheme, min_gamma_pt=gamma_min_pt)
+                        if jet is None:
+                            stats["no_trigger"] += 1
+                            continue
+                        jets, gammas = [jet], [gamma]
+                    else:
+                        jets = observables.hepmc_to_fastjet(
+                            hepmc_event=event, R=R, rap_min=rap_min_jet_finder,
+                            rap_max=rap_max_jet_finder, pTmin=pTmin_jet_finder,
+                            scheme=fastjet.WTA_pt_scheme)
+                        gammas = [None] * len(jets)
+                        if len(jets) == 0:
+                            stats["no_trigger"] += 1
+                            continue
+
+                    for jet, gamma in zip(jets, gammas):
+                        if jet.pt() < loose_jet_minpt:
+                            stats["below_loose_pt"] += 1
+                            continue
+                        nconst = len(jet.constituents())      # once
+                        v1, v2, v3 = vns(jet, gamma)
+                        rows.append((jet.pt(), jet.rap(), np.arctan2(jet.py(), jet.px()),
+                                     nconst, weight,
+                                     gamma.pt() if gamma is not None else np.nan,
+                                     v1, v2, v3))
+                except Exception as ex:
+                    stats["failed"] += 1
+                    stats[f"exc_{type(ex).__name__}"] += 1
+    return {R: (np.array(rows, dtype=DT), stats) for R, (rows, stats) in acc.items()}
 
 
 if __name__ == "__main__":
@@ -116,16 +124,19 @@ if __name__ == "__main__":
         chunks = [files[i:i + chunk_size] for i in range(0, len(files), chunk_size)]
         print(f"[{case}] {len(files)} files, {len(chunks)} chunks, {nproc} procs", flush=True)
 
-        arrays, total = [], Counter()
+        acc = {R: ([], Counter()) for R in R_list}
         with ProcessPoolExecutor(nproc) as ex:
-            for k, (arr, st) in enumerate(ex.map(process_chunk, chunks), 1):
-                arrays.append(arr)
-                total.update(st)
+            for k, out in enumerate(ex.map(process_chunk, chunks), 1):
+                for R, (arr, st) in out.items():
+                    arrays, total = acc[R]
+                    arrays.append(arr)
+                    total.update(st)
                 if k % 10 == 0 or k == len(chunks):
                     print(f"[{case}] {k}/{len(chunks)} chunks", flush=True)
 
-        table = np.concatenate(arrays) if arrays else np.empty(0, dtype=DT)
-        np.save(os.path.join(out_dir, f"jets_{case}_R{R}.npy"), table)
-        with open(os.path.join(out_dir, f"stats_{case}_R{R}.json"), "w") as fh:
-            json.dump(dict(total), fh, indent=1)
-        print(f"[{case}] saved {len(table)} jets; stats: {dict(total)}")
+        for R, (arrays, total) in acc.items():
+            table = np.concatenate(arrays) if arrays else np.empty(0, dtype=DT)
+            np.save(os.path.join(out_dir, f"jets_{case}_R{R}.npy"), table)
+            with open(os.path.join(out_dir, f"stats_{case}_R{R}.json"), "w") as fh:
+                json.dump(dict(total), fh, indent=1)
+            print(f"[{case}] R={R}: saved {len(table)} jets; stats: {dict(total)}")

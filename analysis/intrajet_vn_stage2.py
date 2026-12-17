@@ -41,7 +41,7 @@ event_type = "dijet"
 plot_group = "diff"
 ratio_band = "percentile"   # "percentile" (68% interval, robust) or "std"
 
-feature_dir = f"intrajet_vn_{flow}_features_1GeV/"
+feature_dir = f"intrajet_vn_{flow}_features_tauf_shower/"
 
 # Storage for plotting
 v_jet_pts, v_jet_ys, v_jet_phis = [], [], []
