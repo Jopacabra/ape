@@ -11,6 +11,9 @@ tags = ["g2_0"]                       # must match the stage-1 `runs` keys
 labels = ["APE PbPb 30-50%, g=2.0"]
 label_colors = ["red"]
 n_bootstrap_samples = 1000
+include_soft = True                   # also show R_AA with the soft particles of the medium (needs stage-1 case "s")
+sigma_NN_mb = 70.0                    # inelastic NN cross section [mb]: 10 x trento's CROSS_SECTION [fm^2] of the run
+soft_label_suffix = " + soft"
 
 pids = [211]
 pTmin_RAA, pTmax_RAA = 1.0, 200.0
@@ -75,55 +78,121 @@ def combine_uncertainties_asymmetric(stat_up, stat_dn, sys_up, sys_dn):
 ######################
 # New load/bootstrap #
 ######################
+# R_AA per collision, with or without the soft particles of the medium (s/):
+#
+#   R_AA = [ soft + N_hard <hard_AA> ] / [ N_hard <hard_pp> ],   N_hard = Ncoll sigma_gen / sigma_NN
+#
+# <hard_*> is the mean spectrum per hard scattering (Pythia-weighted), soft the mean spectrum per collision of the
+# medium, and N_hard the mean number of hard scatterings of the generated kind (sigma_gen: pTHat window, rapidity window
+# of the hard process) per collision. Without the soft term this is the usual hard-event ratio. With several media the
+# hard events are weighted by the Ncoll of their medium (binary scaling); for one medium this changes nothing.
+# sigma_gen is Pythia's estimate, averaged over the hard events (each event carries its own run's estimate).
 
 def load(tag, case):
     d = np.load(os.path.join(feature_dir, tag, f"{case}.npz"))
-    return d["counts"], d["sums"], d["w"], d["pT_bins"]
+    return {k: d[k] for k in d.files}
 
 
-def full_estimate(counts, sums, w):
-    """Central value (weighted mean per event, per bin) and mean pT per bin."""
-    return (w @ counts) / w.sum(), (w @ sums) / (w @ counts)
+def weighted_mean(rows, w):
+    return (w @ rows) / w.sum()
 
 
-def bootstrap_reps(counts, w, B, rng):
-    """Replicate weighted-mean spectra, shape (B, nb). Resamples events using
-    a multiplicity vector, so there is no copy of the (N, nb) array."""
-    N = len(w)
-    out = np.empty((B, counts.shape[1]))
-    for i in range(B):
-        mw = np.bincount(rng.integers(0, N, N), minlength=N) * w
-        out[i] = (mw @ counts) / mw.sum()
-    return out
+def bootstrap_index(N, B, rng):
+    """Multiplicity vectors of B resamples of N rows."""
+    return (np.bincount(rng.integers(0, N, N), minlength=N) for _ in range(B))
+
+
+def raa_terms(m, v, soft_table, mult_m=None, mult_v=None):
+    """(hard AA: Ncoll-weighted mean per hard event, soft: mean per collision, pp: mean per hard event), each as
+    (counts, pT sums). soft_table: (counts, sums) of each medium, rows in the order of m["medium_index"]."""
+    wm = m["w"] * (1 if mult_m is None else mult_m)
+    wv = v["w"] * (1 if mult_v is None else mult_v)
+    wn = wm * m["ncoll"]
+    hard = weighted_mean(m["counts"], wn), weighted_mean(m["sums"], wn)
+    w_medium = np.bincount(m["medium_index"], weights=wm, minlength=len(soft_table[0])) / wm.sum()
+    soft = w_medium @ soft_table[0], w_medium @ soft_table[1]
+    pp = weighted_mean(v["counts"], wv), weighted_mean(v["sums"], wv)
+    return hard, soft, pp
+
+
+def soft_replica(totals, n_samples, rng):
+    """A replica of the soft table: Poisson counts on the counts summed over the oversamples (the pT sums scaled
+    alike). Holds also with a single oversample, which can't be bootstrapped."""
+    counts, sums = totals
+    rep = rng.poisson(counts)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rep_sums = np.where(counts > 0, sums * rep / counts, 0.0)
+    return rep / n_samples[:, None], rep_sums / n_samples[:, None]
 
 
 rng = np.random.default_rng()
 RAA_dict = {}
 for tag, label in zip(tags, labels):
     try:
-        cv, sv, wv, pT_bins = load(tag, "v")
-        cm_, sm, wm, pT_bins_m = load(tag, "m")
+        v, m = load(tag, "v"), load(tag, "m")
     except FileNotFoundError:
         print(f"Missing features for {tag}"); break
-    assert np.array_equal(pT_bins, pT_bins_m)
-    print(f"{tag}: {len(wv)} pp events, {len(wm)} AA events")
+    pT_bins = v["pT_bins"]
+    assert np.array_equal(pT_bins, m["pT_bins"])
+    if np.any(~np.isfinite(m["ncoll"])):
+        raise ValueError(f"{tag}: hard events without medium_ncoll")
+    print(f"{tag}: {len(v['w'])} pp events, {len(m['w'])} AA events")
 
-    pp_avg, pT_pp = full_estimate(cv, sv, wv)
-    aa_avg, pT_aa = full_estimate(cm_, sm, wm)
+    s = None
+    if include_soft:
+        try:
+            s = load(tag, "s")
+        except FileNotFoundError:
+            print(f"{tag}: no soft features (s.npz): truth level only")
+    media, m["medium_index"] = np.unique(m["medium_id"], return_inverse=True)
+    nb = len(pT_bins) - 1
+    soft_totals = (np.zeros((len(media), nb)), np.zeros((len(media), nb)))  # summed over oversamples
+    n_samples = np.ones(len(media))
+    if s is not None:
+        for k, mid in enumerate(media):
+            sel = s["medium_id"] == mid
+            if not sel.any():
+                raise ValueError(f"{tag}: no soft event for medium {mid}")
+            soft_totals[0][k], soft_totals[1][k], n_samples[k] = s["counts"][sel].sum(0), s["sums"][sel].sum(0), sel.sum()
+            print(f"  medium {mid}: {sel.sum()} soft oversamples")
+    soft_table = (soft_totals[0] / n_samples[:, None], soft_totals[1] / n_samples[:, None])
 
-    print("Bootstrapping pp..."); pp_reps = bootstrap_reps(cv, wv, n_bootstrap_samples, rng)
-    print("Bootstrapping AA..."); aa_reps = bootstrap_reps(cm_, wm, n_bootstrap_samples, rng)
+    xsec = np.nanmean(np.concatenate([m["xsec"], v["xsec"]]))  # [mb]
+    f_hard = xsec / sigma_NN_mb
+    ncoll_avg = weighted_mean(m["ncoll"], m["w"])
+    print(f"  sigma_gen = {xsec:.4g} mb, <Ncoll> = {ncoll_avg:.4g}, N_hard = {ncoll_avg * f_hard:.4g} per collision")
 
-    RAA_avg = aa_avg / pp_avg
-    # AA and pp are independent samples, so pair replicate i with replicate i
-    # and take the spread of the ratio directly (no linear propagation).
+    n_hard = ncoll_avg * f_hard  # hard scatterings per collision: the soft spectrum in units of a hard event's
+
+    def ratios(hard, soft, pp):
+        # hard is the Ncoll-weighted mean per hard event, so the binary-scaled pp is pp itself in these units
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return hard[0] / pp[0], (hard[0] + soft[0] / n_hard) / pp[0]
+
+    hard, soft, pp = raa_terms(m, v, soft_table)
+    R_truth, R_soft = ratios(hard, soft, pp)
+    print(f"  soft term of R_AA per bin: {R_soft - R_truth}")
+
+    reps_truth, reps_soft = [], []
+    for mult_m, mult_v in zip(bootstrap_index(len(m["w"]), n_bootstrap_samples, rng),
+                              bootstrap_index(len(v["w"]), n_bootstrap_samples, rng)):
+        # AA and pp are treated as independent samples; the soft counts are Poisson replicas; sigma_gen is held fixed.
+        rt, rs = ratios(*raa_terms(m, v, soft_replica(soft_totals, n_samples, rng), mult_m, mult_v))
+        reps_truth.append(rt); reps_soft.append(rs)
+
+    def err(reps):
+        reps = np.array(reps)
+        return np.nanstd(np.where(np.isfinite(reps), reps, np.nan), axis=0, ddof=1)
+
+    # Mean pT of the particles in each bin, pp and AA together
     with np.errstate(divide="ignore", invalid="ignore"):
-        rr = aa_reps / pp_reps
-    rr = np.where(np.isfinite(rr), rr, np.nan)
-    RAA_err = np.nanstd(rr, axis=0, ddof=1)
-    pT_bin_avg = (pT_pp * pp_avg + pT_aa * aa_avg) / (pp_avg + aa_avg)
+        pT_truth = (pp[1] + hard[1]) / (pp[0] + hard[0])
+        pT_soft = (pp[1] + hard[1] + soft[1] / n_hard) / (pp[0] + hard[0] + soft[0] / n_hard)
 
-    RAA_dict[label] = {"RAA": RAA_avg, "RAA_err": RAA_err, "bin_avg_pT": pT_bin_avg}
+    RAA_dict[label] = {"RAA": R_truth, "RAA_err": err(reps_truth), "bin_avg_pT": pT_truth}
+    if s is not None:
+        RAA_dict[label + soft_label_suffix] = {"RAA": R_soft, "RAA_err": err(reps_soft), "bin_avg_pT": pT_soft,
+                                               "soft": True}
 ############
 # Plotting #
 ############
@@ -220,18 +289,19 @@ axis.axhline(1.0, color="black", linestyle="--", linewidth=1)
 # Plot APE result on top
 # axis.errorbar(pT_bin_cents, RAA_avg, yerr=RAA_err, marker='o', linestyle='-', color='r', label="APE 0-10%")
 for label, color in zip(labels, label_colors):
-    try:
+    for key, ls in ((label, "-"), (label + soft_label_suffix, "--")):
+        if key not in RAA_dict:
+            continue
+        r = RAA_dict[key]
         x = np.repeat(pT_bins, 2)[1:-1]  # shape (2N,)
-        y_mean = np.repeat(RAA_dict[label]["RAA"], 2)
-        y_upper = np.repeat(RAA_dict[label]["RAA"] + RAA_dict[label]["RAA_err"], 2)
-        y_lower = np.repeat(RAA_dict[label]["RAA"] - RAA_dict[label]["RAA_err"], 2)
-        axis.fill_between(x, y_lower, y_upper, color=color, alpha=0.3,
+        y_mean = np.repeat(r["RAA"], 2)
+        y_upper = np.repeat(r["RAA"] + r["RAA_err"], 2)
+        y_lower = np.repeat(r["RAA"] - r["RAA_err"], 2)
+        axis.fill_between(x, y_lower, y_upper, color=color, alpha=0.15 if r.get("soft") else 0.3,
                           linewidth=0)  # Plot error band
-        axis.plot(x, y_mean, color=color, lw=1.8, label=label)  # Plot step line
-        axis.plot(RAA_dict[label]["bin_avg_pT"], RAA_dict[label]["RAA"], markersize=6, marker="o", color=color,
-                  ls="none", zorder=10)  # Plot avg pT of bins
-    except:
-        pass
+        axis.plot(x, y_mean, color=color, lw=1.8, ls=ls, label=key)  # Plot step line
+        axis.plot(r["bin_avg_pT"], r["RAA"], markersize=6, marker="o", color=color,
+                  mfc="none" if r.get("soft") else color, ls="none", zorder=10)  # Plot avg pT of bins
 axis.set_xlabel(r"$p_T$ (GeV/$c$)", fontsize=14)
 axis.set_ylabel(r"$R_{AA}$", fontsize=14)
 axis.set_xlim(pTmin_RAA, pTmax_RAA)
