@@ -39,7 +39,7 @@ The layout and the attributes of the HepMC output are described in the docstring
 
 - **Pythia's cross section is slightly too large.** `sigmaGen`, stored as the GenCrossSection of the hard events, also
   counts the events that `pythia.scattering` rejects for disallowed particles. It matters only for an absolute
-  normalisation.
+  normalisation. To be settled by the cross-section pre-run of each batch (`production_analysis_notes.md`).
 
 ## Conventions changed
 

@@ -95,7 +95,7 @@ from the same model), combined by weight x sigma_run / sum w over the run:
   hadrons per collision), more towards 4 GeV.
 
 **Code needed before production:**
-1. A cross section per run good to ~1% (see the next point).
+1. A cross section per run from a large Pythia-only run at the start of each batch (see below).
 2. Combination of runs in the analysis stages (R_AA, v_n): several runs per sample, weight x sigma_run / sum w.
 3. A parton-level matching analysis from the dataframe output (check that it records `particle.thermalized`).
 4. Pilot runs of a few thousand events per run, to measure the effective samples above.
@@ -105,13 +105,22 @@ process (`_initialized_hard_pythia`), and `info.sigmaGen()` is that instance's r
 events so far: what each hard event stores as GenCrossSection is a snapshot (1.25 - 3.7 mb between events in
 `ape/results`). The rapidity window is a process-level veto, which Pythia's estimate accounts for. The rejections for
 disallowed particles in `scattering` happen after the shower, and Pythia counts those events as accepted (the open issue
-in `event_storage.md`). Proposed:
-- store per hard event also an id of the Pythia instance and its `info.nAccepted()`, and count in `scattering` the weight
-  of the events it rejects;
-- per run: for each instance its last snapshot (largest nAccepted), times its accepted weight fraction; instances
-  combined by nAccepted. With N accepted events in all, the error is ~1 / sqrt(N) (~1% at 10^4);
-- or, independently, a Pythia-only run of the same settings with the shower but without the medium (fast), counting the
-  same rejections, as a cross-check.
+in `event_storage.md`).
+
+Decided (2026-12-18): every batch starts with one large Pythia-only run that estimates the cross section, before any
+event is made, and the hard events store that value. It is cheap (no medium, no hadronization) and more precise than
+the snapshots of the production itself. Requirements:
+- the same Pythia settings and hooks as the production: `pythia.scattering` itself with the batch's arguments (process,
+  pTHat window, bias power, rapidity and boost windows, and the FSR formation-time veto with the medium's tau0, which
+  changes the shower and hence the rejections), only without medium and hadronization;
+- the same rejection of disallowed particles, with the rejected weight counted: sigma = sigmaGen x (accepted weight) /
+  (weight of all events Pythia accepted), so that the open issue of `event_storage.md` is settled at the same time;
+- enough events for the precision wanted, from Pythia's sigmaErr (with biased weights its error is larger than
+  1 / sqrt(N)); ~0.1 - 0.3% should take minutes;
+- stored with the batch (e.g. as each hard event's GenCrossSection, or a file next to the HepMC output), with its error
+  and the number of events, so that runs can be combined by weight x sigma_run / sum w.
+Not implemented yet. The earlier idea, the last snapshot of each Pythia instance with a count of its rejections, is
+not needed then.
 
 ## Analysis conventions
 
