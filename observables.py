@@ -723,13 +723,28 @@ def signed_deflection(jet1: fastjet.PseudoJet=None, jet2: fastjet.PseudoJet=None
 
 
 
+# |PDG id| of the long-lived charged hadrons (c tau > 1 cm: primary in the ALICE/CMS sense): pi, K, p, Sigma+-, Xi, Omega
+CHARGED_HADRONS = (211, 321, 2212, 3112, 3222, 3312, 3334)
+
+
+def _pid_mask(pid, include=None, exclude=None):
+    """|pid| in include (if given), else not in exclude (if given)."""
+    apid = np.abs(pid)
+    if include is not None:
+        return np.isin(apid, list(include))
+    if exclude is not None:
+        return ~np.isin(apid, list(exclude))
+    return np.ones(len(apid), dtype=bool)
+
+
 # Multiplicity calculation from hepmc file
 def hepmc_N(hepmc_event: pyhepmc.GenEvent,
             rap_min: float=0.0, rap_max: float=1.5,
             pTmin: float=0.0, pTmax: float=100.0, pT_bins: np.ndarray=None,
-            include=[211], exclude=None):
+            include=[211], exclude=None, pseudorapidity=False):
     """
-    Function to compute multiplicity as a function of pT for a HepMC event
+    Function to compute multiplicity as a function of pT for a HepMC event.
+    include / exclude: |PDG ids| to keep / drop. rap_min, rap_max: window in |y|, or in |eta| if pseudorapidity.
     """
     # Access numpy interface of event object
     particles = hepmc_event.numpy.particles
@@ -739,20 +754,17 @@ def hepmc_N(hepmc_event: pyhepmc.GenEvent,
     px = particles.px
     py = particles.py
     pz = particles.pz
+    pT = np.hypot(px, py)
+    if pseudorapidity:
+        E = np.sqrt(pT ** 2 + pz ** 2)  # |p| in place of E
     with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
         # Protect denominator first
         denominator = np.where(E > pz, E - pz, np.finfo(float).tiny)
         rap = 0.5 * np.log((E + pz) / denominator)
-    pT = np.hypot(px, py)
 
     # Filter
     ma = particles.status == 1  # Only consider final state particles
-    if include is not None:
-        for ipid in include:
-            ma &= np.abs(particles.pid) == ipid
-    elif exclude is not None:
-        for epid in exclude:
-            ma &= np.abs(particles.pid) != epid
+    ma &= _pid_mask(particles.pid, include, exclude)
     ma &= np.abs(rap) <= rap_max  # Cut on rapidity
     if rap_min > 0.0:
         ma &= np.abs(rap) > rap_min  # Cut on rapidity
@@ -809,12 +821,7 @@ def hepmc_N_PID(hepmc_event: pyhepmc.GenEvent,
         ma &= np.abs(rap) > rap_min
     ma &= pT >= pTmin
     ma &= pT <= pTmax
-    if include is not None:
-        for ipid in include:
-            ma &= np.abs(particles.pid) == ipid
-    elif exclude is not None:
-        for epid in exclude:
-            ma &= np.abs(particles.pid) != epid
+    ma &= _pid_mask(particles.pid, include, exclude)
 
     # Build bin edges and centers once
     if pT_bins is None:
@@ -830,7 +837,7 @@ def hepmc_N_PID(hepmc_event: pyhepmc.GenEvent,
     for pid in np.unique(pid_masked):
         pid_sel = pid_masked == pid
         counts, _ = np.histogram(pT_masked[pid_sel], bins=pT_bins)
-        sums, _ = np.histogram(pT_masked[pid_sel], bins=pT_bins, weights=pT[pid_sel])
+        sums, _ = np.histogram(pT_masked[pid_sel], bins=pT_bins, weights=pT_masked[pid_sel])
         results[int(pid)] = (counts, bin_centers, pT_bins, sums)
 
     return results
