@@ -6,6 +6,7 @@ The functions of a medium are only evaluated on its grid here: the medium holds 
 worker processes. Unit tests that need exact values at every point use their own analytic stand-ins instead (e.g.
 tests/test_tauf_radiation.BrickMedium).
 """
+import hashlib
 import json
 import logging
 import os
@@ -90,20 +91,55 @@ def make_medium(event, working_dir=None, seed=None):
     """
     The medium that mode.EVENT names: an analytic one (see ANALYTIC), "Duke" or "Duke_avg" (a new hydro event made in
     working_dir with the given seed, slow), or the path of a saved hydro evolution (see stored_event).
+
+    Its meta holds medium_id (see medium_id), which links the HepMC files of the hard events to the soft event.
     """
     if event in ANALYTIC:
         logging.info(f"Creating the analytic medium {event}...")
-        return ANALYTIC[event]()
-    if event in ("Duke", "Duke_avg"):
+        medium = ANALYTIC[event]()
+    elif event in ("Duke", "Duke_avg"):
         logging.info(f"Generating a new {event} event...")
         # Note that we need write permissions in the working directory
-        return collision.generate_event(working_dir=working_dir, IC_type=event, seed=seed)
-    logging.info(f"Loading Plasma from {event}...")
-    try:
-        return stored_event(os.path.expanduser(event))
-    except Exception as e:
-        logging.error("Invalid event type or path.")
-        raise ValueError(f"Invalid event type: {event}") from e
+        medium = collision.generate_event(working_dir=working_dir, IC_type=event, seed=seed)
+    else:
+        logging.info(f"Loading Plasma from {event}...")
+        try:
+            medium = stored_event(os.path.expanduser(event))
+        except Exception as e:
+            logging.error("Invalid event type or path.")
+            raise ValueError(f"Invalid event type: {event}") from e
+    medium.meta = dict(medium.meta or {})
+    medium.meta["medium_id"] = medium_id(event, particles_file(event, working_dir))
+    logging.info(f"Medium id: {medium.meta['medium_id']}")
+    return medium
+
+
+def particles_file(event, working_dir=None):
+    """
+    The afterburner's output (the soft particles) of the medium that mode.EVENT names: particles_out.dat next to its hydro
+    file, or in working_dir for a new hydro event. None for analytic media, or if there is no such file.
+    """
+    if event in ANALYTIC:
+        return None
+    if event in ("Duke", "Duke_avg"):
+        path = Path(working_dir or os.getcwd()) / "particles_out.dat"
+    else:
+        path = Path(os.path.expanduser(event)).parent / "particles_out.dat"
+    return str(path) if path.is_file() else None
+
+
+def medium_id(event, particles_path=None):
+    """
+    A name for the medium in the output files: the first 12 hex digits of the SHA-1 of its soft particles, so that every run
+    with the same saved event gives the same name. Without soft particles: the name of an analytic medium, else the name of
+    the directory of the hydro file.
+    """
+    if particles_path is not None:
+        with open(particles_path, "rb") as f:
+            return hashlib.sha1(f.read()).hexdigest()[:12]
+    if event in ANALYTIC:
+        return event
+    return Path(os.path.expanduser(event)).parent.name or event
 
 
 def new_stored_event_dir(root, event):
