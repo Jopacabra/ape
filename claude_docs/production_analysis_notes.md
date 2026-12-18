@@ -15,7 +15,16 @@ format itself and its open points are in `event_storage.md`. Update this file wh
   For inclusive hadrons, generate instead in pTHat slices (several runs with `PTHATMIN` / `PTHATMAX` windows, combined
   with their cross sections), or with a `PTHATMIN` matched to the lowest pT of interest (hadrons of pT come mostly from
   pTHat >~ pT) and a gentler bias. The coupling fit (`coupling_fit/`) already restricts itself to useful pTHat.
-  Not yet decided.
+  Planned: two pTHat runs, see "Production plan" below.
+- **Where the outliers come from.** In the medium (`m/`) only: low-pTHat events in which a parton thermalized in the
+  flowing medium (`jet.thermalization`, below `PU_OVER_MU` mu in the fluid frame) comes out much harder than in pp.
+  `parton_evolution.thermalize` lets it co-move with its fluid cell until T < T_HRG and gives it a thermal momentum
+  there, so a strongly flowing cell can boost it to several GeV, and Lund strings with its neighbours make the hadron.
+  Examples (2026-12-18, `ape/results`, `PTHATMIN` 2, `BIAS_POWER` 4, `COL_MODEL` flow_sampled): pTHat 3.35 GeV gives a
+  6.0 GeV proton in m/ (hardest hadron 2.1 GeV in v/), pTHat 2.96 a 4.1 GeV kaon (2.9), pTHat 9.3 a 10.1 GeV kaon
+  (3.2). With weights ~ pTHat^-4, single such events carry 42% and 82% of the 4 - 6 and 6 - 8 GeV bins. Within the
+  model this is medium response, not an error; but it also distorts R_AA at intermediate pT, and makes the
+  effective sample tiny wherever the weights span a large range.
 - **Soft oversamples per medium.** The soft particles of a medium (`s/`) are as many oversamples as frzout made
   (`soft_transport.frzout`). The stored `Duke_avg/pbpb_30_50_cent_10k` medium has a single one (2901 particles), so the
   soft v_n and the soft term of R_AA have large statistical errors (soft v_2 ~ +- 0.1 per pT bin), and its reference flow
@@ -37,6 +46,72 @@ format itself and its open points are in `event_storage.md`. Update this file wh
 - **Rapidity window of the hard process.** `RAP_MAX` / `BOOST_MAX` of 0.1 generate hard scatterings near midrapidity
   only. Ratios (R_AA, v_n of hard particles) are hardly affected, but the absolute hard yield per collision in |eta| < 1
   is underestimated, and with it N_hard below (the soft term of R_AA is then too large).
+
+## Production plan (2026-12-18, not yet run)
+
+Goals: (a) hard particles of 1 - 5 GeV and how the hard treatment (sub-eikonal elastic and radiation kernels,
+flow-modified broadening) matches onto the soft one; (b) substructure of high-pT jets (anisotropic radiation) and their
+low-pT anisotropic broadening.
+
+**How the plan was made.** The current events were reweighted to other settings, without generating any: an event sampled
+with density g (pTHat^4 here) gets, under density g' (pTHat window, power p), the factor r = g'/g (normalized to mean 1
+over the sample, 0 outside the window), and the expected effective sample per generated event of a bin with per-event
+count x is mean(w x)^2 / mean(w^2 x^2 / r). For 9226 medium events of `ape/results`, per 10k generated events:
+
+| setting (pTHat range, power) | hadrons 1-2 / 2-4 / 4-6 / 6-8 / 8-20 / 20-60 / 60-200 GeV | jets 20-40 / 40-80 / 80-160 / 160-360 GeV |
+|---|---|---|
+| current, 2 - 360, power 4 | 95 / 58 / 6 / 2 / 28-77 / 22-40 / 30-86 | 1047 / 1328 / 1390 / 1182 |
+| single, 5 - 360, power 3.5 | x13 / x11 / x20 / x100 / x1.5-2 / x0.9-1.5 / x0.6 of current | x1.4 / x1.0 / x0.7 / x0.5 |
+| slice A, 2 - 15, power 1 - 2 | ~3000 / 1200 / 150 / 40 / - | - |
+| slice B, 15 - 360, power 4 | ~1300 / 1200 / 550 / 210 / 90-140 / 26-46 / 35-99 | 1216 / 1550 / 1617 / 1373 |
+
+The slices were evaluated with the boundary at 15 GeV; the plan below uses 10. These are rough at intermediate pT, where the source sample has almost no effective events, and were made with
+`flow_sampled`: the outlier rate may change with other physics settings. Measure them in pilot runs.
+
+**Single setting**, if only one run: `PTHATMIN` 5, `BIAS_POWER` 3.5. Below pTHat ~ 5, 2 -> 2 scatterings are part of the
+bulk that trento + hydro already describe (double counting), and they carry the outliers. The cut removes 40 - 60% of the
+hard yield at hadron pT < 6 GeV, irrelevant next to the soft one there (~20 : 1), and the hard-only curves there are
+not comparable with data anyway. It does not serve goal (a).
+
+**Two runs** on the same medium and with the same physics settings (their hadrons overlap at 5 - 15 GeV, so they must come
+from the same model), combined by weight x sigma_run / sum w over the run:
+- **A, matching:** pTHat 2 - 10, `BIAS_POWER` 1.5 - 2 (nearly uniform weights, so a rare event is just rare),
+  `REPEAT` 1 - 3, `WRITE_DATAFRAME` on for parton-level analysis. Cheap events: 30 - 50k, plus ~10k for each threshold
+  variant below. Below pTHat 2 the 2 -> 2 process is unreliable and belongs to the bulk; the low-energy partons that
+  matter also come from the radiation of harder jets (run B), and the thermalization threshold applies to all of them.
+- **B, jets:** pTHat 10 - 360, `BIAS_POWER` 4 (balanced for jets of 20 - 300 GeV, where low-pT anisotropic broadening is
+  largest at the low end), `REPEAT` ~5 for substructure and high-pT hadrons (disk: ~165 KB per hard event and
+  hadronization now; the coupling fit's 200 - 300 repetitions are only affordable without HepMC).
+- **Physics settings:** `COL_MODEL: flow_sampled_exact` (all orders): `flow_sampled` is first order in q/E, not valid for
+  E ~ 2 - 5 GeV (see `config.yml`). Medium: the resampled `Duke_avg/pbpb_30_50_cent_10k_os2000` (known plane, precise soft
+  v_2(pT)); event-by-event media later, for comparison with data.
+- **The matching test** is the threshold dependence, not agreement alone: below `PU_OVER_MU` mu a parton is made part of
+  the fluid, so it agrees with hydro largely by construction. Run A with `PU_OVER_MU` 2, 3, 5 and `ENABLED: False`; the
+  pT above which they agree is where the kinetic treatment has taken over. Compare at parton level (final momenta against
+  the local thermal + flow expectation) and hadron level: thermalized partons hadronize with strings, the bulk with
+  Cooper-Frye + UrQMD, so hadron v_2 need not agree even when the partons do (mass ordering, baryons).
+- **Known double counting:** no medium response (energy lost by hard partons is not given to the fluid), and pTHat
+  2 - 5 scatterings overlap the bulk. For curves with soft particles ~5% of the yield at 1 - 2 GeV (~7 hard vs 141 soft
+  hadrons per collision), more towards 4 GeV.
+
+**Code needed before production:**
+1. A cross section per run good to ~1% (see the next point).
+2. Combination of runs in the analysis stages (R_AA, v_n): several runs per sample, weight x sigma_run / sum w.
+3. A parton-level matching analysis from the dataframe output (check that it records `particle.thermalized`).
+4. Pilot runs of a few thousand events per run, to measure the effective samples above.
+
+**Cross section per run.** Pythia has no cross section per event. `pythia.scattering` uses one cached Pythia per worker
+process (`_initialized_hard_pythia`), and `info.sigmaGen()` is that instance's running Monte Carlo estimate over all its
+events so far: what each hard event stores as GenCrossSection is a snapshot (1.25 - 3.7 mb between events in
+`ape/results`). The rapidity window is a process-level veto, which Pythia's estimate accounts for. The rejections for
+disallowed particles in `scattering` happen after the shower, and Pythia counts those events as accepted (the open issue
+in `event_storage.md`). Proposed:
+- store per hard event also an id of the Pythia instance and its `info.nAccepted()`, and count in `scattering` the weight
+  of the events it rejects;
+- per run: for each instance its last snapshot (largest nAccepted), times its accepted weight fraction; instances
+  combined by nAccepted. With N accepted events in all, the error is ~1 / sqrt(N) (~1% at 10^4);
+- or, independently, a Pythia-only run of the same settings with the shower but without the medium (fast), counting the
+  same rejections, as a cross-check.
 
 ## Analysis conventions
 
