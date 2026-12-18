@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import copy
 from typing import Any, Iterable, Iterator, Optional, Sequence, TypeVar, Generic
 import math
@@ -1151,12 +1151,7 @@ class EventRecord(Generic[ParticleT]):
         else:
             new_particles = list(self.particles)
 
-        return EventRecord(
-            particles=new_particles,
-            weight=self.weight,
-            event_id=self.event_id,
-            meta=dict(self.meta),
-        )
+        return replace(self, particles=new_particles, meta=dict(self.meta))  # keeps the production point
 
     def azimuthal_rotate(self, phi, initial=False):
         """Rotate all particles by phi radians in the transverse plane -- only for before evolution..."""
