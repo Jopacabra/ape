@@ -9,6 +9,12 @@ The layout and the attributes of the HepMC output are described in the docstring
   K_S/K_L), Λ, Σ±, Ξ and Ω as stable, while Pythia decays them in the hard part. A combined event is therefore inconsistent
   for any analysis that counts charged or primary particles (Rivet's `ChargedFinalState`, `ALICE::PrimaryParticles`, ...).
   A possible fix: decay the soft hadrons with Pythia's decayer when `s/` is written, keeping the decay history. To be decided.
+  It matters now for the charged-hadron R_AA with the soft particles (`analysis/RAA_stage*.py`, `include_soft`;
+  `observables.CHARGED_HADRONS` counts π, K, p, Σ±, Ξ⁻, Ω⁻ as final): the soft side counts the charged hyperons and
+  lacks the pions and protons from K⁰ and Λ, while the hard side has the daughters of all of them instead. In the soft
+  event of `ape/results` (|η| < 1, 1 < pT < 2.4 GeV): 141 charged hadrons, 5 of them hyperons, next to 25 K⁰, 5 Λ,
+  6 Ξ⁰ and 2 Σ⁰, i.e. a few to ~10% of the soft yield there, depending on the daughters' pT. The truth-level R_AA and
+  everything above ~6 GeV are not affected.
 
 ## Open features
 
@@ -17,6 +23,14 @@ The layout and the attributes of the HepMC output are described in the docstring
   trento's entropy or of dNch/dη) and stored in `observables.json`, from which `event_output.heavy_ion` would fill it.
 
 ## Open issues
+
+- **Soft and hard particles per collision.** A collision has on average N_hard = ⟨Ncoll⟩ σ_gen / σ_NN hard scatterings
+  of the generated kind (pTHat and rapidity window of `jet.pythia`; ≈ 4 for the 30-50% run in `ape/results`), but
+  `combine_events.py --stream aa` adds one soft event per hard event, i.e. N_hard = 1. That is right for observables
+  conditioned on a hard event (jets, intrajet), but not for inclusive yields: `analysis/RAA_stage2.py` adds the soft
+  spectrum with 1 / N_hard instead. Below ~6 GeV that R_AA is still not comparable with data: the pp reference holds
+  only the generated hard scatterings, not the full pp yield per inelastic collision (no soft or MPI pp, no scattering
+  outside the rapidity window), so the soft term is far too large there (≈ +20 at 1-2.4 GeV).
 
 - **Pythia's cross section is slightly too large.** `sigmaGen`, stored as the GenCrossSection of the hard events, also
   counts the events that `pythia.scattering` rejects for disallowed particles. It matters only for an absolute
