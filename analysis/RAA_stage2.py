@@ -15,7 +15,8 @@ include_soft = True                   # also show R_AA with the soft particles o
 sigma_NN_mb = 70.0                    # inelastic NN cross section [mb]: 10 x trento's CROSS_SECTION [fm^2] of the run
 soft_label_suffix = " + soft"
 
-pids = [211]
+species = "charged hadrons"           # must match the stage-1 settings, for the labels
+pseudorapidity = True
 pTmin_RAA, pTmax_RAA = 1.0, 200.0
 rapmin_RAA, rapmax_RAA = 0.0, 1.0
 x_scale = "log"
@@ -316,9 +317,10 @@ def inplot_label(ax, lines, x=0.04, y=0.96, dy=0.065, fs=11):
                 ha="left", va="top", **{"fontsize": fs, **kw})
 
 
-species_txt = r"charged pions ($\pi^{\pm}$)" if pids is not None else "all particles"
-rap_txt = (rf"$|y| < {rapmax_RAA:g}$" if rapmin_RAA == 0
-           else rf"${rapmin_RAA:g} < |y| < {rapmax_RAA:g}$")
+species_txt = species
+v_ = r"\eta" if pseudorapidity else "y"
+rap_txt = (rf"$|{v_}| < {rapmax_RAA:g}$" if rapmin_RAA == 0
+           else rf"${rapmin_RAA:g} < |{v_}| < {rapmax_RAA:g}$")
 
 inplot_label(axis, [
     ("APE Work in Progress", dict(weight="bold", fontsize=14)),

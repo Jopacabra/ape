@@ -28,7 +28,8 @@ cases = ["v", "m", "s"]
 chunk_size = 200
 max_files = None            # None = all
 
-pids = [211]
+pids = observables.CHARGED_HADRONS   # as CMS (arXiv:1611.01664); [211] for charged pions
+pseudorapidity = True                # window in |eta| (CMS), else in |y|
 pTmin_RAA, pTmax_RAA = 1.0, 200.0
 rapmin_RAA, rapmax_RAA = 0.0, 1.0
 num_pt_bins = 6
@@ -61,7 +62,7 @@ def attr(event, name, type_=str, default=None):
 def spectrum(event):
     counts, _, sums = observables.hepmc_N(
         hepmc_event=event, rap_min=rapmin_RAA, rap_max=rapmax_RAA,
-        pTmin=pTmin_RAA, pTmax=pTmax_RAA, pT_bins=pT_bins, include=pids)
+        pTmin=pTmin_RAA, pTmax=pTmax_RAA, pT_bins=pT_bins, include=pids, pseudorapidity=pseudorapidity)
     return counts.astype(np.float64), sums.astype(np.float64)
 
 
