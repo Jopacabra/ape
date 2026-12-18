@@ -24,8 +24,8 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (119 tests, ~2-3 min)
-python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline -v
+# Maintained tests (123 tests, ~2-3 min)
+python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
 
@@ -54,13 +54,13 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
   The environment variable `APE_CONFIG` overrides both, and `coupling_fit/` uses it for its own fixed `ape_config.yml`.
 - A new option needs an entry in `config.py` and `config.yml`. The `jet.tauf` and `jet.elastic` blocks are optional in the user's file, with defaults in `config.py`.
 - Many function defaults bind `config` values at definition time, so changing `config` afterwards does not affect them.
-- `mode.EVENT` picks the medium: a path to a saved hydro file (`stored_events/.../viscous_14_moments_evo.dat`), `Duke` / `Duke_avg` (generates a new hydro event, slow), or an analytic medium (`brick`, `BI-brick`, `slab`, ...) with parameters hardcoded in `evolve_jet.py`.
+- `mode.EVENT` picks the medium: a path to a saved hydro file (`stored_events/.../viscous_14_moments_evo.dat`), `Duke` / `Duke_avg` (generates a new hydro event, slow), or an analytic medium (`brick`, `BI-brick`, `slab`, ...) with its parameters in `media.ANALYTIC`. `media.make_medium` builds it.
 
 ## Architecture
 
-`evolve_jet.py` is the driver: a top-level script with no main guard, so do not import it. It makes the medium, the worker pool and the output; the steps of each hard event are the functions of `event_pipeline.py`, which the coupling fit and tests call directly. The flow is:
+`evolve_jet.py` is the driver: a top-level script with no main guard, so do not import it. It makes the medium (with `media.py`), the worker pool and the output; the steps of each hard event are the functions of `event_pipeline.py`, which the coupling fit and tests call directly. The flow is:
 
-1. **Medium**: `collision.py` runs trento → freestream → osu-hydro → frzout/UrQMD, or a saved/analytic medium is used. The result is a `plasma.plasma` object, which must stay picklable (raw arrays, no closures) because it is sent to worker processes.
+1. **Medium** (`media.make_medium`): `collision.py` runs trento → freestream → osu-hydro → frzout/UrQMD, or a saved/analytic medium is used. The result is a `plasma.plasma` object, which must stay picklable (raw arrays, no closures) because it is sent to worker processes.
 2. **Hard event** (`make_hard_event`): `pythia.scattering` returns a `hard_particles.EventRecord` of `Particle`s. The pp reference (`pp_reference`, a copy; with `jet.tauf.VACUUM` showered by `parton_evolution.evolve_event_in_vacuum`) is hadronized first.
 3. **Evolution** (`evolve_in_medium`): `spawn_child_particles()` creates live copies of the final-state partons, and only these are modified by the medium. They are evolved in rounds; `evolve_jet.py` evolves the partons of a round in a `ProcessPoolExecutor`, or with `mode.PARALLEL_EVENTS` (off by default) whole events, one per worker, each in one process. Each call to `parton_evolution.evolve_particle` returns emitted gluons (with `jet.tauf.VACUUM` also quark pairs that replace a gluon, see `particle.emission_info`), which become new particles evolved in the next round, up to `RAD_GENS`; later ones are thermalized. Workers return modified copies that replace `hard_event.particles[tag]`, so a particle's `tag` must equal its list index.
 4. **Hadronization and output** (`hadronize`, `fragment`): `pythia.ape_to_pythia` (string) and/or `fragmentation.py` (LHAPDF fragmentation functions), then HepMC files `results/hepmc/m/<label>.dat` (medium) and `results/hepmc/v/vac_<label>.dat` (vacuum), which share a random label per event, and optionally parquet through `event_dataset.py`. `hadronize_repeated` hadronizes the same partons many times, building the Pythia record once.

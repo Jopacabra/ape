@@ -4,7 +4,6 @@ import logging.handlers
 import signal
 import sys
 import os
-import json
 import timeit
 from pathlib import Path
 import tempfile
@@ -21,11 +20,10 @@ from IPython.display import display
 
 import config
 import pythia
-import plasma
-import collision
 import plotting
 import event_dataset
 import event_pipeline
+import media
 import utilities
 
 
@@ -83,38 +81,10 @@ if not os.path.exists(config_file_dest):
     os.system(f"cp {config_file_path} {config_file_dest}")
 
 # Create event folders, if necessary
-next_event_ii = 0
+event_dir = None
 if config.mode.KEEP_EVENT:
     if event_type == "Duke_avg" or event_type == "Duke":
-        # Make the storage directory, if not present
-        Path(f"stored_events/{event_type}").mkdir(parents=True, exist_ok=True)
-        dir_path = Path(f"stored_events/{event_type}")
-
-        # Get all subdirectories matching the pattern event_xx
-        used_numbers = set()
-        for subdir in dir_path.iterdir():
-            if subdir.is_dir() and subdir.name.startswith("event_"):
-                try:
-                    # Extract the number part after "event_"
-                    num_str = subdir.name[6:]  # Skip "event_"
-                    num = int(num_str)
-                    if 0 <= num <= 99:  # Only consider valid two-digit numbers
-                        used_numbers.add(num)
-                except ValueError:
-                    # Skip directories that don't match the expected format
-                    pass
-
-        # Find the lowest unused number
-        for i in range(100):
-            if i not in used_numbers:
-                next_event_ii = i
-                break
-
-        logging.info(f"Event saving as event_{next_event_ii:02d}.")
-
-        # Create event directory
-        event_dir = os.path.join(project_path, f"stored_events/{event_type}/event_{next_event_ii:02d}/")
-        Path(event_dir).mkdir(parents=True, exist_ok=False)
+        event_dir = media.new_stored_event_dir(project_path, event_type)
 else:
     temp_dir_obj = tempfile.TemporaryDirectory()
     event_dir = temp_dir_obj.name
@@ -122,191 +92,8 @@ else:
 ########################
 # Soft Event Evolution #
 ########################
-
-"""
-Select an event type and generate a plasma object.
-"""
-# Create a ws optical glauber plasma.
-if event_type == "ws":
-    logging.info('Creating ws optical glauber plasma...')
-    plasma_object = collision.woods_saxon_plasma(b=5.5, T0=0.30, A=208, a=0.546, alpha=1, name=None,
-                           resolution=5, rmax=10, tmin=0.5, tmax=None, umax=1, return_grids=False)
-
-# Create a gaussian optical glauber plasma.
-elif event_type == "gaussian":
-    logging.info('Creating gaussian optical glauber plasma...')
-    plasma_object = collision.gaussian_plasma(b=5, T0=0.39, A=208, alpha=0.2, name=None,
-                           resolution=5, rmax=10, tmin=0.5, tmax=None, umax=0.75, return_grids=False)
-
-# Create a sampled realistic DukeQCD generator event.
-elif event_type == "Duke":
-    logging.info('Generating new Duke event...')
-
-    # Run event generation using config setttings
-    # Note that we need write permissions in the working directory
-    plasma_object = collision.generate_event(working_dir=event_dir, IC_type="Duke", seed=seed)
-
-# Create a sampled realistic DukeQCD generator event with averaged initial conditions
-elif event_type == "Duke_avg":
-    logging.info('Generating new averaged Duke event...')
-
-    # Run event generation using config setttings
-    # Note that we need write permissions in the working directory
-    plasma_object = collision.generate_event(working_dir=event_dir, IC_type="Duke_avg", seed=seed)
-
-# Create a brick of static plasma
-elif event_type == "brick":
-    logging.info("Generating brick...")
-    T = 0.5
-    rmax = 5
-
-    def temp_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, T, 0.0)
-    def x_vel_func(t, x, y, etas):
-        return 0.0
-    def y_vel_func(t, x, y, etas):
-        return 0.0
-    def z_vel_func(t, x, y, etas):
-        return 0.0
-
-    plasma_object = plasma.functional_plasma_3_1D(temp_func=temp_func,
-                                                  x_vel_func=x_vel_func,
-                                                  y_vel_func=y_vel_func,
-                                                  z_vel_func=z_vel_func,
-                                                  name=None, resolution=10, xmax=1.5*rmax, time=1.5*rmax, tau0=0.5)
-
-
-# Create a brick of static plasma
-elif event_type == "BI-brick":
-    logging.info("Generating Boost-invariant brick...")
-    T = 0.4
-    rmax = 5
-
-    def temp_func(t, x, y):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, T, 0.0)
-    def x_vel_func(t, x, y):
-        return 0.0
-    def y_vel_func(t, x, y):
-        return 0.0
-
-    plasma_object = plasma.functional_plasma_2_1D(temp_func=temp_func,
-                                                  x_vel_func=x_vel_func,
-                                                  y_vel_func=y_vel_func,
-                                                  name=None, resolution=10, xmax=1.5*rmax, time=1.5*rmax, tau0=0.5)
-
-# Create a slab of flowing plasma with flow pointing in the positive x direction
-elif event_type == "slab":
-    logging.info("Generating x-direction slab...")
-    T = 0.350
-    u = 0.25
-    rmax = 5
-
-    def temp_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, T, 0.0)
-    def x_vel_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, u, 0.0)
-    def y_vel_func(t, x, y, etas):
-        return 0.0
-    def z_vel_func(t, x, y, etas):
-        return 0.0
-
-    plasma_object = plasma.functional_plasma_3_1D(temp_func=temp_func,
-                                                  x_vel_func=x_vel_func,
-                                                  y_vel_func=y_vel_func,
-                                                  z_vel_func=z_vel_func,
-                                                  name=None, resolution=25, xmax=1.5*rmax, time=1.5*rmax, tau0=0.5)
-
-# Create a slab of flowing plasma with flow and flow gradient in positive x dir.
-elif event_type == "flowgradslab":
-    logging.info("Generating x-direction slab...")
-    T = 0.4
-    u = 0.7
-    gradu = 0.05
-    rmax = 5
-
-    def temp_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, T, 0.0)
-    def x_vel_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, u + gradu*x, 0.0)
-    def y_vel_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, gradu*x, 0.0)
-    def z_vel_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, gradu*x, 0.0)
-
-    plasma_object = plasma.functional_plasma_3_1D(temp_func=temp_func,
-                                                  x_vel_func=x_vel_func,
-                                                  y_vel_func=y_vel_func,
-                                                  z_vel_func=z_vel_func,
-                                                  name=None, resolution=10, xmax=1.5*rmax, time=1.5*rmax, tau0=0.5)
-
-# Create a slab of flowing plasma with flow and T grad pointing in pos. x dir
-elif event_type == "tempgradslab":
-    logging.info("Generating x-direction slab...")
-    T = 0.4
-    gradT = 0.05
-    u = 0.7
-    rmax = 5
-
-    def temp_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, T + gradT*x, 0.0)
-    def x_vel_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, u, 0.0)
-    def y_vel_func(t, x, y, etas):
-        return 0.0
-    def z_vel_func(t, x, y, etas):
-        return 0.0
-
-    plasma_object = plasma.functional_plasma_3_1D(temp_func=temp_func,
-                                                  x_vel_func=x_vel_func,
-                                                  y_vel_func=y_vel_func,
-                                                  z_vel_func=z_vel_func,
-                                                  name=None, resolution=10, xmax=1.5*rmax, time=1.5*rmax, tau0=0.5)
-
-# Create a slab of flowing plasma with flow, flow grad, and T grad pointing in pos. x dir
-elif event_type == "fullgradslab":
-    logging.info("Generating x-direction slab...")
-    T = 0.25
-    gradT = 0.05
-    u = 0.9
-    gradu = -0.05
-    rmax = 5
-
-    def temp_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, T + gradT*x, 0.0)
-    def x_vel_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, u + gradu * x, 0.0)
-    def y_vel_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, gradu * x, 0.0)
-    def z_vel_func(t, x, y, etas):
-        return np.where(np.sqrt(x ** 2 + y ** 2) < rmax, gradu * x, 0.0)
-
-    plasma_object = plasma.functional_plasma_3_1D(temp_func=temp_func,
-                                                  x_vel_func=x_vel_func,
-                                                  y_vel_func=y_vel_func,
-                                                  z_vel_func=z_vel_func,
-                                                  name=None, resolution=10, xmax=1.5*rmax, time=1.5*rmax, tau0=0.5)
-
-# Load a saved Duke event
-else:
-    try:
-        # Load hydro data
-        logging.info(f"Loading Plasma from {event_type}...")
-
-        # Load event metadata
-        try:
-            with open(os.path.join(Path(event_type).parent, "observables.json"), "r") as f:  # Directory of .dat file
-                soft_dict = json.load(f)
-        except FileNotFoundError:
-            logging.error("No metadata found for this event.")
-            soft_dict = {}
-
-        plasma_object = plasma.plasma(hydro_file_path=event_type)
-        plasma_object.meta = soft_dict
-        logging.debug("SS")
-    except:
-        logging.error("Invalid event type or path.")
-        raise ValueError("Invalid event type.")
-
+# An analytic medium, a new hydro event (in event_dir), or a saved one. See media.make_medium.
+plasma_object = media.make_medium(event_type, working_dir=event_dir, seed=seed)
 logging.info('Soft event created.')
 
 
