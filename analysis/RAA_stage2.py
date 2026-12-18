@@ -174,11 +174,15 @@ for tag, label in zip(tags, labels):
     R_truth, R_soft = ratios(hard, soft, pp)
     print(f"  soft term of R_AA per bin: {R_soft - R_truth}")
 
+    # Bootstrap over hard events. A hard event's pp reference (v/) and its medium version (m/) share the hard scattering,
+    # so both are resampled together, matched by hard_label; events present on one side only are drawn alike.
+    # The soft counts are Poisson replicas; sigma_gen is held fixed.
+    hard_labels, index = np.unique(np.concatenate([m["label"], v["label"]]), return_inverse=True)
+    index_m, index_v = index[:len(m["label"])], index[len(m["label"]):]
+    print(f"  {len(hard_labels)} hard events, {len(set(m['label']) & set(v['label']))} with both pp and AA")
     reps_truth, reps_soft = [], []
-    for mult_m, mult_v in zip(bootstrap_index(len(m["w"]), n_bootstrap_samples, rng),
-                              bootstrap_index(len(v["w"]), n_bootstrap_samples, rng)):
-        # AA and pp are treated as independent samples; the soft counts are Poisson replicas; sigma_gen is held fixed.
-        rt, rs = ratios(*raa_terms(m, v, soft_replica(soft_totals, n_samples, rng), mult_m, mult_v))
+    for mult in bootstrap_index(len(hard_labels), n_bootstrap_samples, rng):
+        rt, rs = ratios(*raa_terms(m, v, soft_replica(soft_totals, n_samples, rng), mult[index_m], mult[index_v]))
         reps_truth.append(rt); reps_soft.append(rs)
 
     def err(reps):
