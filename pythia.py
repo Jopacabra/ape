@@ -633,6 +633,9 @@ def pythia_to_hepmc(pythia_event: pythia8.Event, event_no=0, vx=None, vy=None, v
     # Set event info properties
     event_info_object = pyhepmc.GenEventData()
     event_info_object.event_pos = pyhepmc.FourVector(t=vt, x=vx, y=vy, z=vz)
+    # read_data sets the units too, by default MeV: Pythia's momenta are in GeV. (Positions are in fm, labelled mm.)
+    event_info_object.momentum_unit = pyhepmc.Units.GEV
+    event_info_object.length_unit = pyhepmc.Units.MM
     hepmc_event.read_data(event_info_object)
 
     # Set run info properties
