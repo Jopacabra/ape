@@ -355,6 +355,42 @@ def run_hydro(fs, event_size, grid_step=0.1, tau_fs=0.5, eswitch=0.110, coarse: 
     )
 
 
+# UrQMD raw particle format: the oversample (from 1), then the columns of the afterburner's output
+URQMD_DTYPE = [
+    ('sample', int),
+    ('ID', int),
+    ('charge', int),
+    ('pT', float),
+    ('ET', float),
+    ('mT', float),
+    ('phi', float),
+    ('y', float),
+    ('eta', float)
+]
+
+
+def read_urqmd_output(path):
+    """
+    The particles of the afterburner's output file (urqmd-afterburner/README.md), one oversample after the other, as a
+    structured array of URQMD_DTYPE. Raises ValueError if there are none.
+    """
+    with open(path, 'rb') as f:
+        # partition UrQMD file into oversamples
+        groups = groupby(f, key=lambda l: l.startswith(b'#'))
+        samples = filter(lambda g: not g[0], groups)
+
+        # iterate over particles and oversamples
+        parts_iter = (
+            tuple((nsample, *l.split()))
+            for nsample, (header, sample) in enumerate(samples, start=1)
+            for l in sample
+        )
+        parts = np.fromiter(parts_iter, dtype=URQMD_DTYPE)
+    if parts.size == 0:
+        raise ValueError(f"No particles in {path}.")
+    return parts
+
+
 # Function to generate a new HIC event and dump the files in the current working directory.
 def generate_event(grid_max_target=config.soft_transport.all.GRID_MAX, grid_step=config.soft_transport.all.GRID_STEP,
                    time_step=config.soft_transport.all.TIME_STEP, tau_fs=config.soft_transport.all.TAU_FS,
@@ -398,19 +434,6 @@ def generate_event(grid_max_target=config.soft_transport.all.GRID_MAX, grid_step
 
     # results dictionary
     results = {}
-
-    # UrQMD raw particle format
-    parts_dtype = [
-        ('sample', int),
-        ('ID', int),
-        ('charge', int),
-        ('pT', float),
-        ('ET', float),
-        ('mT', float),
-        ('phi', float),
-        ('y', float),
-        ('eta', float)
-    ]
 
     ###############################
     # Trento / Initial Conditions #
@@ -476,6 +499,10 @@ def generate_event(grid_max_target=config.soft_transport.all.GRID_MAX, grid_step
     results["e5"] = float(event_dataframe['e5'].iloc[0])
     results["psi_e5"] = float(event_dataframe['psi_e5'].iloc[0])
     results["seed"] = seed
+    # The collision system, for the beams of the HepMC output (event_output.py)
+    results["proj1"] = config.soft_transport.trento.PROJ1
+    results["proj2"] = config.soft_transport.trento.PROJ2
+    results["root_s_nn"] = config.constants.ROOT_S
 
     #################
     # Freestreaming #
@@ -592,24 +619,11 @@ def generate_event(grid_max_target=config.soft_transport.all.GRID_MAX, grid_step
     ####################################
 
     # read final particle data
-    with open(os.path.join(working_dir, 'particles_out.dat'), 'rb') as f:
-
-        # partition UrQMD file into oversamples
-        groups = groupby(f, key=lambda l: l.startswith(b'#'))
-        samples = filter(lambda g: not g[0], groups)
-
-        # iterate over particles and oversamples
-        parts_iter = (
-            tuple((nsample, *l.split()))
-            for nsample, (header, sample) in enumerate(samples, start=1)
-            for l in sample
-        )
-
-        try:
-            parts = np.fromiter(parts_iter, dtype=parts_dtype)
-        except ValueError as e:
-            logging.exception(e)
-            raise StopEvent('No particles in UrQMD output.')
+    try:
+        parts = read_urqmd_output(os.path.join(working_dir, 'particles_out.dat'))
+    except ValueError as e:
+        logging.exception(e)
+        raise StopEvent('No particles in UrQMD output.')
 
 
     # # save raw particle data (optional)
