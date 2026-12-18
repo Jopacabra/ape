@@ -1,3 +1,4 @@
+# Stage 2 of the signed per-particle deflection: cuts, binning, paired bootstrap and the plot. See stage 1 for the modes.
 import os
 import numpy as np
 import matplotlib.pyplot as plt
@@ -6,19 +7,27 @@ from matplotlib.ticker import AutoMinorLocator, MaxNLocator
 np.seterr(divide="ignore", invalid="ignore")
 
 feature_dir = "sdjpp_features_taufshower/"
+mode = "truth"                # "truth" or "embedded": the subdirectory of feature_dir written by stage 1
+particles = None              # which particles of a jet (None: "constituents" in truth mode, "cone_minus_mean" embedded):
+                              # "constituents": anti-kT constituents (embedded: after constituent subtraction, biased,
+                              #     see stage 1); "cone": all particles within R of the axis (truth: ~ the constituents;
+                              #     embedded: hard and soft, not subtracted); "cone_minus_mean" (embedded): the cone minus
+                              #     the mean soft content of the same cone over all oversamples of the medium
 label = "30-50% Cent."
 
 # Statistics
 n_bootstrap_samples = 1000
 bootstrap_band = "std"        # error bars = std of replicates
+# The replicates resample hard events (hard_label), the same draw for m and v and for every R, so that the m/v ratio
+# and the R dependence keep their correlations.
 
 # Jet cuts
 jet_minpt = 40.0
 jet_maxpt = 160.0
 rap_min_jet_axis = 0.0
 rap_max_jet_axis = 0.3
-phi_fence_jet_axis = 0.4
-fence_y = True
+phi_fence_jet_axis = 0.4      # jets within phi_fence/2 of the in-plane axis (and, fence_y, the out-of-plane axis) of
+fence_y = True                # psi2 are dropped: there the sign of Delta j is undefined
 R_list = [0.4, 0.75, 1.0]
 # jet-finder settings, used only in the plot title
 rap_min_jet_finder = 0.0  # LABEL ONLY
@@ -27,9 +36,11 @@ rap_max_jet_finder = 2.0  # LABEL ONLY
 # Constituent cuts -- jets are constructed with constituents > 1 GeV. This does not change jet def.
 cons_minpt = 1.0              # minimum constituent pT (GeV); 0 = no cut -- up to cut in stage 1.
 
-# Binning
-aco_bins = np.linspace(-0.4, 0.4, 12 + 1)
-delta_phi = aco_bins[1] - aco_bins[0]
+# Binning: Delta j in [-R, R] for each R, n_bins_per_side bins on each side. Constituents beyond R (a softer subjet
+# merged off the WTA axis: ~0.1% in pp) are dropped and counted, and so is the particle on the WTA axis (Delta j = 0
+# exactly, one per jet; it used to fall into the bin just below 0). cone_minus_mean: n_bins_per_side must divide stage
+# 1's cone_bins_per_side, cons_minpt must be one of its soft_mean_thresholds.
+n_bins_per_side = 6
 bin_in_jet_x = False          # False: normalized dN/d(dj) vs aco.  True: mean dj vs jet_x
 jet_x_bins = np.linspace(0.0, 1.0, 10 + 1)
 jet_x_min, jet_x_max = 0.0, 1.0
@@ -37,7 +48,8 @@ jet_x_min, jet_x_max = 0.0, 1.0
 event_type = "dijet"
 deflection_dir = "phi"
 plot_group = "ratio"           # "ratio", "diff", "both", "m", or "v"
-xmin, xmax = -0.4, 0.4
+xmax = max(R_list)
+xmin = -xmax
 flow_i = 0
 colors = ["r", "g", "b", "m"]
 
@@ -46,6 +58,15 @@ show_asym_panel = True
 diff_norm = "pp"               # "diff" only: "pp" -> (D+ - D-)/(f_pp+ + f_pp-);  "self" -> (D+ - D-)/(D+ + D-)
 asym_mirror = False            # also draw the (redundant) antisymmetric copy at -|Δj|
 
+
+def aco_edges(R):
+    return np.linspace(-R, R, 2 * n_bins_per_side + 1)
+
+
+def asym_edges_of(R):
+    return jet_x_bins if bin_in_jet_x else np.linspace(0.0, R, n_bins_per_side + 1)
+
+
 # ---------- per-jet bin matrices ----------
 def bin_index(vals, edges):
     """(lo, hi] binning like the original. Returns -1 for out of range / NaN."""
@@ -53,30 +74,42 @@ def bin_index(vals, edges):
     b[(b < 0) | (b >= len(edges) - 1) | np.isnan(vals)] = -1
     return b
 
-def build_matrices(jets, defl_flat, cpt_flat, keep, edges):
-    """
-    Returns A (Nj, nb) and D (Nj, nb) or None, such that for a multiplicity vector m:
-       aco mode: value = (m@A) / ((m@A).sum() * delta_phi)
-       xj mode:  value = (m@A) / (m@D)       (weighted mean dj per particle)
-    constituents with pT < cons_minpt are dropped
-    """
-    n = jets["n"]
-    nk, nb = int(keep.sum()), len(edges) - 1
+
+def particles_of(jets, n, defl_flat, cpt_flat, keep):
+    """Delta j of the particles (pT >= cons_minpt) of the kept jets, and the index of their jet among the kept ones."""
     jet_of = np.repeat(np.arange(len(jets)), n)
     cm = keep[jet_of] & (cpt_flat >= cons_minpt)
-    a = defl_flat[cm].astype(np.float64)
-    ji = (np.cumsum(keep) - 1)[jet_of[cm]]
-    w = jets["w"][keep]
+    return defl_flat[cm].astype(np.float64), (np.cumsum(keep) - 1)[jet_of[cm]]
 
+
+def build_matrices(jets, parts, keep, edges, dense=None):
+    """
+    Returns A (Nj, nb) and D (Nj, nb) or None, such that for a multiplicity vector m:
+       aco mode: value = (m@A) / ((m@A).sum() * delta)
+       xj mode:  value = (m@A) / (m@D)       (weighted mean dj per particle)
+    parts: [(defl, jet index)] of the kept jets' particles; dense: (Nj, nb) counts to subtract (mean soft), or None.
+    Particles on the axis (Δj == 0 exactly) are left out.
+    """
+    nk, nb = int(keep.sum()), len(edges) - 1
+    w = jets["w"][keep]
     if not bin_in_jet_x:
-        b = bin_index(a, edges)
-        ok = b >= 0
-        C = np.bincount(ji[ok] * nb + b[ok], minlength=nk * nb).reshape(nk, nb)
+        C = np.zeros(nk * nb)
+        for a, ji in parts:
+            b = bin_index(a, edges)
+            ok = (b >= 0) & (a != 0)
+            C += np.bincount(ji[ok] * nb + b[ok], minlength=nk * nb)
+        C = C.reshape(nk, nb)
+        if dense is not None:
+            C = C - dense
         return w[:, None] * C, None
 
-    isn = np.isnan(a)
-    S = np.bincount(ji, weights=np.where(isn, 0.0, a), minlength=nk)
-    cnt = np.bincount(ji, weights=(~isn).astype(float), minlength=nk)
+    if dense is not None:
+        raise NotImplementedError("bin_in_jet_x with cone_minus_mean")
+    S = np.zeros(nk); cnt = np.zeros(nk)
+    for a, ji in parts:
+        ok = ~np.isnan(a) & (a != 0)
+        S += np.bincount(ji, weights=np.where(ok, a, 0.0), minlength=nk)
+        cnt += np.bincount(ji, weights=ok.astype(float), minlength=nk)
     jb = bin_index(jets["x"][keep].astype(np.float64), edges)
     ok = jb >= 0
     A = np.zeros((nk, nb)); D = np.zeros((nk, nb))
@@ -85,67 +118,56 @@ def build_matrices(jets, defl_flat, cpt_flat, keep, edges):
     D[rows, jb[ok]] = (w * cnt)[ok]
     return A, D
 
-def build_pm(jets, defl_flat, cpt_flat, keep, edges):
+
+def build_pm(jets, parts, keep, edges, dense_pn=None):
     """
-    Per-jet weighted counts of constituents with Δj > 0 (P) and Δj < 0 (N), shape (Nkept, nb+1).
-    Binned in folded |Δj| (or parent-jet x_j); last column = integral over all bins.
-    Δj == 0 exactly goes to neither side.
+    Per-jet weighted counts of particles with Δj > 0 (P) and Δj < 0 (N), shape (Nkept, nb+1).
+    Binned in folded |Δj| (or parent-jet x_j); last column = integral over all bins. dense_pn: (P, N) counts to
+    subtract, (Nkept, nb) each, or None. Δj == 0 exactly goes to neither side.
     """
     nk, nb = int(keep.sum()), len(edges) - 1
-    jet_of = np.repeat(np.arange(len(jets)), jets["n"])
-    cm = keep[jet_of] & (cpt_flat >= cons_minpt)
-    a = defl_flat[cm].astype(np.float64)
-    ji = (np.cumsum(keep) - 1)[jet_of[cm]]
     w = jets["w"][keep].astype(np.float64)
+    P = np.zeros((nk, nb)); N = np.zeros((nk, nb))
+    for a, ji in parts:
+        if bin_in_jet_x:
+            b = bin_index(jets["x"][keep].astype(np.float64), edges)[ji]
+        else:
+            b = bin_index(np.abs(a), edges)
 
-    if bin_in_jet_x:
-        b = bin_index(jets["x"][keep].astype(np.float64), edges)[ji]
-    else:
-        b = bin_index(np.abs(a), edges)
+        def counts(sel):
+            return np.bincount(ji[sel] * nb + b[sel], minlength=nk * nb).reshape(nk, nb).astype(float)
 
-    n_zero = int((a == 0).sum())
-    if n_zero:
-        print(f"  WARNING: {n_zero} constituents ({n_zero / len(a):.2%}) have Δj == 0 exactly; "
-              f"excluded from the asymmetry")
+        P += counts((a > 0) & (b >= 0))
+        N += counts((a < 0) & (b >= 0))
+    if dense_pn is not None:
+        P, N = P - dense_pn[0], N - dense_pn[1]
+    with_total = lambda C: w[:, None] * np.column_stack([C, C.sum(axis=1)])
+    return with_total(P), with_total(N)
 
-    def counts(sel):
-        C = np.bincount(ji[sel] * nb + b[sel], minlength=nk * nb).reshape(nk, nb).astype(float)
-        return w[:, None] * np.column_stack([C, C.sum(axis=1)])
 
-    return counts((a > 0) & (b >= 0)), counts((a < 0) & (b >= 0))
-
-def estimate(A, D, m):
+def estimate(A, D, m, delta):
     num = m @ A
     if D is None:
-        return num / (num.sum() * delta_phi)
+        return num / (num.sum() * delta)
     return num / (m @ D)
 
-def bootstrap_reps(A, D, P, N, B, rng):
-    """Joint replicates: same jet resampling for the main observable and the N+/N- counts."""
-    nj = A.shape[0]
-    out = np.empty((B, A.shape[1]))
-    bp, bn = np.empty((B, P.shape[1])), np.empty((B, P.shape[1]))
-    for i in range(B):
-        m = np.bincount(rng.integers(0, nj, nj), minlength=nj).astype(np.float64)
-        out[i] = estimate(A, D, m)
-        bp[i], bn[i] = m @ P, m @ N
-    return out, bp, bn
 
 # ---------- load, cut, bin ----------
-edges = jet_x_bins if bin_in_jet_x else aco_bins
-if bin_in_jet_x:
-    asym_edges = jet_x_bins
-else:
-    assert np.allclose(aco_bins, -aco_bins[::-1]), "aco_bins must be symmetric about 0 for the asymmetry"
-    asym_edges = np.unique(np.round(np.concatenate([[0.0], np.abs(aco_bins)]), 12))
+for R in R_list:
+    assert np.allclose(aco_edges(R), -aco_edges(R)[::-1])
 rng = np.random.default_rng()
+fdir = os.path.join(feature_dir, mode)
+
+
+def load(case, R, name):
+    return np.load(os.path.join(fdir, f"{name}_{case}_{R}_{deflection_dir}.npy"))
+
 
 def analyze(case, R):
-    jets = np.load(os.path.join(feature_dir, f"jets_{case}_{R}_{deflection_dir}.npy"))
-    defl = np.load(os.path.join(feature_dir, f"defl_{case}_{R}_{deflection_dir}.npy"))
-    cpt  = np.load(os.path.join(feature_dir, f"cpt_{case}_{R}_{deflection_dir}.npy"))
-    pt, eta, phi = jets["pt"], jets["eta"], jets["phi"]
-    phim = np.mod(phi, np.pi / 2)
+    jets = load(case, R, "jets")
+    defl, cpt = load(case, R, "defl"), load(case, R, "cpt")
+    pt, eta = jets["pt"], jets["eta"]
+    phim = np.mod(jets["phi_rel"], np.pi / 2)            # azimuth relative to psi2, folded
 
     cuts = [
         ("too small pT",  pt < jet_minpt),
@@ -156,32 +178,78 @@ def analyze(case, R):
         ("too large rap", np.abs(eta) > rap_max_jet_axis),
     ]
     alive = np.ones(len(jets), bool)
-    print(f"\n=== R={R} case={case} ===  ({len(jets)} stored jets)")
+    print(f"\n=== R={R} case={case} mode={mode} ===  ({len(jets)} stored jets)")
     for name, bad in cuts:
         print(f"  {name:<14}: {(alive & bad).sum()}")
         alive &= ~bad
     keep = alive
     print(f"  Accepted jets : {keep.sum()}")
-    jet_of = np.repeat(np.arange(len(jets)), jets["n"])
-    cm_all = keep[jet_of] & (cpt >= cons_minpt)
-    n_cut = np.bincount(jet_of[cm_all], minlength=len(jets))[keep]
-    print(f"  Mean constituents (pT>={cons_minpt}): {n_cut.mean():.2f}")
+
+    use = particles or ("cone_minus_mean" if mode == "embedded" else "constituents")
+    if use == "constituents":
+        parts = [particles_of(jets, jets["n"], defl, cpt, keep)]
+    elif use in ("cone", "cone_minus_mean"):
+        parts = [particles_of(jets, jets["n_cone"], load(case, R, "defl_cone"), load(case, R, "cpt_cone"), keep)]
+    else:
+        raise ValueError(use)
+    a = parts[0][0]
+    n_cut = np.bincount(parts[0][1], minlength=int(keep.sum()))
+    print(f"  Particles: {use}")
+    print(f"  Mean particles (pT>={cons_minpt}): {n_cut.mean():.2f}")
     print(f"  Fraction N<=2    : {(n_cut <= 2).mean():.2f}")
+    print(f"  Beyond |Δj| = R (dropped): {np.mean(np.abs(a) > R):.3%};  on the axis, Δj = 0 (dropped): "
+          f"{np.mean(a == 0):.2%}")
 
-    A, D = build_matrices(jets, defl, cpt, keep, edges)
-    P, N = build_pm(jets, defl, cpt, keep, asym_edges)
-    ones = np.ones(A.shape[0])
-    central = estimate(A, D, ones)
-    reps, bp, bn = bootstrap_reps(A, D, P, N, n_bootstrap_samples, rng)
-    out = dict(central=central, reps=reps, err=np.nanstd(reps, axis=0, ddof=1),
-               cp=ones @ P, cn=ones @ N, bp=bp, bn=bn)
-    return out, jets[keep]
+    edges = jet_x_bins if bin_in_jet_x else aco_edges(R)
+    delta = edges[1] - edges[0]
+    dense = dense_pn = None
+    if use == "cone_minus_mean":
+        if mode != "embedded":
+            raise ValueError("cone_minus_mean needs the embedded features")
+        import json
+        with open(os.path.join(fdir, f"stats_{case}_{R}_{deflection_dir}.json")) as fh:
+            st = json.load(fh)
+        thresholds, nside = st["soft_mean_thresholds"], st["cone_bins_per_side"]
+        if cons_minpt not in thresholds or nside % n_bins_per_side:
+            raise ValueError(f"cone_minus_mean: cons_minpt in {thresholds}, n_bins_per_side dividing {nside}")
+        fine = load(case, R, "soft_mean")[keep, thresholds.index(cons_minpt)].astype(np.float64)   # (Nk, 2 nside)
+        g = nside // n_bins_per_side
+        dense = fine.reshape(len(fine), 2 * n_bins_per_side, g).sum(axis=2)
+        dense_pn = (fine[:, nside:].reshape(len(fine), n_bins_per_side, g).sum(axis=2),
+                    fine[:, :nside][:, ::-1].reshape(len(fine), n_bins_per_side, g).sum(axis=2))
+        print(f"  Mean soft particles in the cone (subtracted): {fine.sum(axis=1).mean():.2f}")
+    A, D = build_matrices(jets, parts, keep, edges, dense)
+    P, N = build_pm(jets, parts, keep, asym_edges_of(R), dense_pn)
+    return dict(A=A, D=D, P=P, N=N, delta=delta, labels=jets["label"][keep]), jets[keep]
 
-res, kept = {}, {}              # res[R][case], kept[R][case]
+
+data, kept = {}, {}
 for R in R_list:
-    res[R], kept[R] = {}, {}
+    data[R], kept[R] = {}, {}
     for case in ["v", "m"]:
-        res[R][case], kept[R][case] = analyze(case, R)
+        data[R][case], kept[R][case] = analyze(case, R)
+
+# Paired bootstrap: one multiplicity per hard event (label), shared by m, v and all R
+labels, inverse = np.unique(np.concatenate([d["labels"] for dR in data.values() for d in dR.values()]),
+                            return_inverse=True)
+offsets = np.cumsum([0] + [len(d["labels"]) for dR in data.values() for d in dR.values()])
+mult = rng.multinomial(len(labels), np.full(len(labels), 1.0 / len(labels)), size=n_bootstrap_samples).astype(float)
+res = {}
+k = 0
+for R in R_list:
+    res[R] = {}
+    for case in ["v", "m"]:
+        d = data[R][case]
+        idx = inverse[offsets[k]:offsets[k + 1]]
+        k += 1
+        ones = np.ones(len(idx))
+        m = mult[:, idx]                                   # (B, Nj)
+        num = m @ d["A"]
+        reps = num / (num.sum(axis=1, keepdims=True) * d["delta"]) if d["D"] is None else num / (m @ d["D"])
+        central = estimate(d["A"], d["D"], ones, d["delta"])
+        res[R][case] = dict(central=central, reps=reps, err=np.nanstd(reps, axis=0, ddof=1),
+                            cp=ones @ d["P"], cn=ones @ d["N"], bp=m @ d["P"], bn=m @ d["N"])
+print(f"\nbootstrap: {n_bootstrap_samples} replicates over {len(labels)} hard events")
 
 # ---------- derived quantities ----------
 groups = ["m", "v"] if plot_group == "both" else [plot_group]
@@ -233,8 +301,8 @@ def asym_series(R):
             for g in groups]
 
 # ---------- plot ----------
-bin_centers = (edges[1:] + edges[:-1]) / 2
-asym_centers = (asym_edges[1:] + asym_edges[:-1]) / 2
+def centers(e):
+    return (e[1:] + e[:-1]) / 2
 x_label = r'jet $x_j$' if bin_in_jet_x else r'$\Delta j$ (rad)'
 y_label_n = r'Mean $\Delta j$ (rad)' if bin_in_jet_x else r'(1/N)dN/d$\Delta j$'
 plot_xmin = jet_x_min if bin_in_jet_x else xmin
@@ -257,7 +325,7 @@ def band(ax, x, y, e, c, ls, lab, ms=7, hollow=False):
 
 for i, R in enumerate(R_list):
     for g, vals, errs, ls, suffix in top_series(R):
-        band(axis, bin_centers, vals, errs, colors[i], ls, f"R={R}{suffix}")
+        band(axis, centers(jet_x_bins if bin_in_jet_x else aco_edges(R)), vals, errs, colors[i], ls, f"R={R}{suffix}")
 
 if plot_group == "ratio":
     if deflection_dir == "phi":
@@ -285,6 +353,7 @@ if axr is not None:
     for i, R in enumerate(R_list):
         for g, vals, errs, ls, suffix in asym_series(R):
             y, e = vals[:-1], errs[:-1]
+            asym_centers = centers(asym_edges_of(R))
             band(axr, asym_centers, y, e, colors[i], ls, None, ms=4)
             if asym_mirror and not bin_in_jet_x:
                 band(axr, -asym_centers, -y, e, colors[i], ls, None, ms=4, hollow=True)
@@ -324,7 +393,7 @@ def inplot_label(ax, lines, x=0.04, y=0.96, dy=0.075, fs=9):
 fence_txt = rf"$\phi$ fence = {phi_fence_jet_axis}" + (", fence $y$" if fence_y else "")
 inplot_label(axis, [
     ("APE Work in Progress", dict(weight="bold", fontsize=11)),
-    (rf"Pb-Pb vs pp, {label}",                                   {}),
+    (rf"Pb-Pb vs pp, {label}, {mode}, " + (particles or ("cone - <soft>" if mode == "embedded" else "constituents")).replace("_", " "), {}),
     (rf"anti-$k_{{T}}$, $R$ = {', '.join(map(str, R_list))}",    {}),
     (rf"${jet_minpt:g} < p_{{T}}^{{jet}} < {jet_maxpt:g}$ GeV, "
      rf"${rap_min_jet_axis:g} < |y_{{jet}}| < {rap_max_jet_axis:g}$", {}),
@@ -342,7 +411,7 @@ axis.tick_params(which="major", length=6)
 axis.tick_params(which="minor", length=3)
 
 bin_suffix = "xj" if bin_in_jet_x else deflection_dir
-fname = f"delta_j_{bin_suffix}.png"
+fname = f"delta_j_{bin_suffix}_{mode}.png"
 fig.savefig(fname, dpi=150, bbox_inches='tight')
 print(fname)
 
