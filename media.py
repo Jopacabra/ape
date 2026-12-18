@@ -100,7 +100,7 @@ def make_medium(event, working_dir=None, seed=None):
         return collision.generate_event(working_dir=working_dir, IC_type=event, seed=seed)
     logging.info(f"Loading Plasma from {event}...")
     try:
-        return stored_event(event)
+        return stored_event(os.path.expanduser(event))
     except Exception as e:
         logging.error("Invalid event type or path.")
         raise ValueError(f"Invalid event type: {event}") from e
