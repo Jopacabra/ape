@@ -503,30 +503,17 @@ def _initialized_hadronizer(quiet):
     return pythia_had
 
 
-# Function to hadronize a list of particles already including colors and anticolors and get pythia event
-def ape_to_pythia(ape_event: hard_particles.EventRecord,
-                  seed=0, hadronize=True, quiet=True):
-    logging.info('Preparing final state Pythia event...')
-    # Settings
-    max_had_runs = 1000
-
-    ############################################
-    # Set up Pythia instance for hadronization #
-    ############################################
-
+def _partons_to_pythia(ape_event: hard_particles.EventRecord, seed, quiet):
+    """
+    The hadronizer, with its seed set unless it is 0 (then it goes on with the random numbers of the last event), and the
+    partons of ape_event as a Pythia event, a copy. Colors must already be assigned.
+    """
     pythia_had = _initialized_hadronizer(quiet)  # first seed based on time
-    if seed != 0:  # 0: go on with the random numbers of the last event
+    if seed != 0:
         pythia_had.rndm.init(int(seed))
 
-    #############################
-    # Assemble the event record #
-    #############################
-    # Clear the event
     pythia_had.event.clear()  # Completely clears the event record, including the 0th "event as a whole" particle
-
-    # Add in ape particles -- note that this requires color connections already handled elsewhere.
-    # Includes 0th "event as a whole" particle
-    for i, p in enumerate(ape_event.particles):  # Skip the first one that represents the event as a whole.
+    for p in ape_event.particles:  # Includes the 0th "event as a whole" particle
         scalein = 0.0 if p.scalein is None else float(p.scalein)
         pythia_had.event.append(
             id=int(p.id),
@@ -544,42 +531,42 @@ def ape_to_pythia(ape_event: hard_particles.EventRecord,
             daughter1=int(p.daughter1),
             daughter2=int(p.daughter2)
         )
+    return pythia_had, pythia8.Event(pythia_had.event)
 
-    # Save the event for repeated hadronization
-    saved_event = pythia_had.event
 
-    #################################
-    # Run the hadronization routine #
-    #################################
-    if hadronize:
-        logging.info('Running Pythia string hadronization...')
-        # Try to hadronize until we get one that clears the event check.
-        total_had_runs = 0
-        while total_had_runs < max_had_runs:
+def hadronizations(ape_event: hard_particles.EventRecord, seed=0, quiet=True):
+    """
+    Hadronize the partons of ape_event again and again: yields (success, event) for every attempt. Every attempt starts from
+    the partons. The event record is built only once, which takes longer than a hadronization.
 
-            # Reset to saved event state
-            pythia_had.event = saved_event
+    The event is the hadronizer's own and is overwritten by the next attempt: copy it to keep it, pythia8.Event(event).
+    seed: of the first attempt, see _partons_to_pythia.
+    """
+    pythia_had, partons = _partons_to_pythia(ape_event, seed, quiet)
+    while True:
+        pythia_had.event = partons  # copies
+        yield pythia_had.next(), pythia_had.event
 
-            # List particles for debug
-            # pythia_had.event.list()
 
-            # hadronize - retry if remaining event checks fail
-            event_success = pythia_had.next()
-            if not event_success:
-                total_had_runs += 1  # Add a total hadronization
-                continue
-            total_had_runs += 1  # Add a total hadronization
-            break
-
-        # List particles again for debug
-        logging.debug("Hadronization Event Check Success: {}".format(event_success))
-        # pythia_had.event.list()
-
-        logging.info('Hadronization complete.')
-        return pythia8.Event(pythia_had.event), event_success  # a copy: the next call overwrites the event
-    else:
+# Function to hadronize a list of particles already including colors and anticolors and get pythia event
+def ape_to_pythia(ape_event: hard_particles.EventRecord,
+                  seed=0, hadronize=True, quiet=True, max_attempts=1000):
+    """
+    String hadronization of the partons of ape_event: returns (hadrons, success), after up to max_attempts attempts.
+    With hadronize=False, returns the partons as a Pythia event. Returned events are copies.
+    """
+    logging.info('Preparing final state Pythia event...')
+    if not hadronize:
         logging.info('Skipping Pythia string hadronization...')
-        return pythia8.Event(pythia_had.event)
+        return _partons_to_pythia(ape_event, seed, quiet)[1]
+
+    logging.info('Running Pythia string hadronization...')
+    for _, (event_success, event) in zip(range(max_attempts), hadronizations(ape_event, seed, quiet)):
+        if event_success:
+            break
+    logging.debug("Hadronization Event Check Success: {}".format(event_success))
+    logging.info('Hadronization complete.')
+    return pythia8.Event(event), event_success  # a copy: the next call overwrites the event
 
 
 def pythia_to_fastjet(pythia_had: pythia8.Event, rap_max: float=1.5, R: float=0.4, pTmin: float=0.0):
