@@ -19,7 +19,7 @@ fit:  # Can be changed at any time. Repeat the fit with --fit-only. Only a wider
     BOOTSTRAP_REPLICAS: 500
 
 run:  # Can be changed at any time
-    WORKERS: 6  # Fewer if there is not enough memory
+    WORKERS: 12  # Fewer if there is not enough memory
     GB_PER_WORKER: 0.15  # Measured: ~0.1. Workers share the hydro event (0.5 GB).
     GB_RESERVE: 1.5  # Memory to leave free for other programs, and for the hydro event
     COUPLINGS: [1.4, 1.7, 2.0]  # g at the start, equally spaced. They move by one step if the fit ends up outside.
