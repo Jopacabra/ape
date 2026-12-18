@@ -16,7 +16,7 @@ jet_minpt = 20.0
 jet_maxpt = 200.0
 rap_min_jet_axis = 0.0
 rap_max_jet_axis = 0.5
-phi_fence_jet_axis = 0.6
+phi_fence_jet_axis = 0.4
 fence_y = True
 min_constituents = 2
 # jet-finder settings used only in the plot title
