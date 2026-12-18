@@ -340,6 +340,13 @@ def _worker_init(child_seeds, worker_counter, worker_counter_lock, log_queue, me
     # worker_id = os.getpid() % len(child_seeds)
     _rng = np.random.default_rng(child_seeds[worker_id % len(child_seeds)])
 
+    if config.mode.PARALLEL_EVENTS:
+        # Whole events run here. Without this, every worker would go on with the same copy of the module's generator
+        # (production points, colors of radiated gluons), and hadronizers seeded from the clock in the same second would
+        # share their random numbers.
+        utilities.rng.bit_generator.state = np.random.default_rng(_rng.integers(2 ** 63)).bit_generator.state
+        pythia._initialized_hadronizer(True).rndm.init(int(_rng.integers(1, 900_000_000)))
+
 def treat_particle(particle):
     """
     Evolve particle, then return modified particle and lists of emission momenta and emission coordinates
@@ -349,6 +356,10 @@ def treat_particle(particle):
     result = event_pipeline.evolve_parton(particle, _medium, _rng)
     logging.debug(f"pT0: {pT0}, delta pT: {particle.pT - pT0} GeV")
     return result
+
+def run_hard_event_in_worker(i, random_label):
+    """With mode.PARALLEL_EVENTS: one whole hard event in this worker, evolved in one process."""
+    run_hard_event(i, random_label, _medium, _rng)
 
 def evolve_round_in_pool(partons):
     """Evolve the partons of one round in the worker pool: yields the results as they complete."""
@@ -394,6 +405,10 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
     Hard event number i, from the hard scattering to the output files. The steps are those of event_pipeline.py.
     rng: for everything in this process. evolve_round: see event_pipeline.evolve_in_medium.
     """
+    logging.info("=" * 120)
+    logging.info(f"Starting new hard scattering event {i + 1} of {num_hard_events} with label {random_label}.")
+    logging.info("=" * 120)
+
     ##################
     # Jet Production #
     ##################
@@ -496,15 +511,20 @@ try:  # Try-except to handle issues during the parallel processing
     ###################
     # Hard Event Loop #
     ###################
-    # Process each hard event in turn, and the partons of each round of its evolution in parallel.
-    for i in range(num_hard_events):
-        random_label = int(utilities.rng.uniform(1000000000, 9999999999, 1)[0])
-        logging.info("=" * 120)
-        logging.info(
-            f"Starting new hard scattering event {i + 1} of {num_hard_events} with label {random_label}."
-        )
-        logging.info("=" * 120)
-        run_hard_event(i, random_label, plasma_object, utilities.rng, evolve_round=evolve_round_in_pool)
+    if config.mode.PARALLEL_EVENTS:
+        # Whole hard events in parallel, one per worker at a time.
+        futures = {}
+        for i in range(num_hard_events):
+            random_label = int(utilities.rng.uniform(1000000000, 9999999999, 1)[0])
+            futures[executor.submit(run_hard_event_in_worker, i, random_label)] = random_label
+        for n_done, future in enumerate(as_completed(futures)):
+            future.result()  # Raises what went wrong in the worker
+            logging.info(f"Hard event with label {futures[future]} done, {n_done + 1} of {num_hard_events}.")
+    else:
+        # Process each hard event in turn, and the partons of each round of its evolution in parallel.
+        for i in range(num_hard_events):
+            random_label = int(utilities.rng.uniform(1000000000, 9999999999, 1)[0])
+            run_hard_event(i, random_label, plasma_object, utilities.rng, evolve_round=evolve_round_in_pool)
 
 except KeyboardInterrupt:
     logging.info("Keyboard interrupt. Have a nice day! :)")

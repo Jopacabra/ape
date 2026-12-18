@@ -51,6 +51,7 @@ class mode:
     EVENT = str(cfg['mode']['EVENT'])
     NUM_HARD = int(cfg['mode']['NUM_HARD'])
     MAX_WORKERS = int(cfg['mode']['MAX_WORKERS'])
+    PARALLEL_EVENTS = bool(cfg['mode'].get('PARALLEL_EVENTS', False))  # Optional
     WRITE_HEPMC = bool(cfg['mode']['WRITE_HEPMC'])
     LOG_LEVEL = str(cfg['mode']['LOG_LEVEL'])
     if LOG_LEVEL == "INFO":
