@@ -18,7 +18,8 @@ Every file can also be read alone, by Rivet or pyhepmc:
 Attributes (HepMC3 event attributes, read with event.attributes[name].astype(type)):
 - every event: medium_id, and the scalar properties of the medium (medium.meta, from its observables.json) as medium_<key>.
   medium_v_n and medium_psi_n are those of collision.py: from the charged particles of all oversamples pooled, with
-  medium_psi_n the angle of Q_n, which is n times the event-plane angle.
+  medium_psi_n the event-plane angle Psi_n, in (-pi/n, pi/n]. (In the observables.json of media made before 2026-12, psi_n
+  is n Psi_n, the angle of Q_n.)
 - hard events: hard_label (a string: too large for an integer attribute), hadronization (index), n_hadronizations,
   pthat, hard_weight (Pythia's weight of the hard event), x0, y0 [fm] (production point). The weight "pythia" of each hadronization is hard_weight / n_hadronizations, so
   that every hard event counts once, however many hadronizations succeeded. A GenCrossSection holds Pythia's estimate.

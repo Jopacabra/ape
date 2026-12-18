@@ -672,8 +672,8 @@ def generate_event(grid_max_target=config.soft_transport.all.GRID_MAX, grid_step
         for n in np.arange(1, 8):  # Add in all flow vectors
             phases = np.exp(1j * n * phi_alice).sum()
 
-            results[f'psi_{n}'] = np.angle(np.real(phases)
-                                        + 1j * np.imag(phases))
+            # The event-plane angle Psi_n, in (-pi/n, pi/n]: Q_n = |Q_n| exp(i n Psi_n). (Before 2026-12, psi_n was n Psi_n.)
+            results[f'psi_{n}'] = np.angle(phases) / n
             results[f'v_{n}'] = np.abs(np.real(phases)
                                     + 1j * np.imag(phases)) / flow_N
     except:
