@@ -58,12 +58,12 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 
 ## Architecture
 
-`evolve_jet.py` is the driver: a top-level script with no main guard, so do not import it. The flow is:
+`evolve_jet.py` is the driver: a top-level script with no main guard, so do not import it. It makes the medium, the worker pool and the output; the steps of each hard event are the functions of `event_pipeline.py`, which the coupling fit and tests call directly. The flow is:
 
 1. **Medium**: `collision.py` runs trento → freestream → osu-hydro → frzout/UrQMD, or a saved/analytic medium is used. The result is a `plasma.plasma` object, which must stay picklable (raw arrays, no closures) because it is sent to worker processes.
-2. **Hard event**: `pythia.scattering` returns a `hard_particles.EventRecord` of `Particle`s. The vacuum event is hadronized first as the pp reference (with `jet.tauf.VACUUM`, a copy is first showered by `parton_evolution.evolve_event_in_vacuum`); `spawn_child_particles()` then creates live copies of the final-state partons, and only these are modified by the medium.
-3. **Evolution**: partons are evolved in a `ProcessPoolExecutor`, in rounds. Each call to `parton_evolution.evolve_particle` returns emitted gluons (with `jet.tauf.VACUUM` also quark pairs that replace a gluon, see `particle.emission_info`), which become new particles evolved in the next round, up to `RAD_GENS`; later ones are thermalized. Workers return modified copies that replace `hard_event.particles[tag]`, so a particle's `tag` must equal its list index.
-4. **Hadronization and output**: `pythia.ape_to_pythia` (string) and/or `fragmentation.py` (LHAPDF fragmentation functions), then HepMC files in `results/hepmc_before_cuts` (medium) and `results/hepmc_before_cuts` (vacuum), which share a random label per event, and optionally parquet through `event_dataset.py`.
+2. **Hard event** (`make_hard_event`): `pythia.scattering` returns a `hard_particles.EventRecord` of `Particle`s. The pp reference (`pp_reference`, a copy; with `jet.tauf.VACUUM` showered by `parton_evolution.evolve_event_in_vacuum`) is hadronized first.
+3. **Evolution** (`evolve_in_medium`): `spawn_child_particles()` creates live copies of the final-state partons, and only these are modified by the medium. They are evolved in rounds; `evolve_jet.py` evolves the partons of a round in a `ProcessPoolExecutor`. Each call to `parton_evolution.evolve_particle` returns emitted gluons (with `jet.tauf.VACUUM` also quark pairs that replace a gluon, see `particle.emission_info`), which become new particles evolved in the next round, up to `RAD_GENS`; later ones are thermalized. Workers return modified copies that replace `hard_event.particles[tag]`, so a particle's `tag` must equal its list index.
+4. **Hadronization and output** (`hadronize`, `fragment`): `pythia.ape_to_pythia` (string) and/or `fragmentation.py` (LHAPDF fragmentation functions), then HepMC files `results/hepmc/m/<label>.dat` (medium) and `results/hepmc/v/vac_<label>.dat` (vacuum), which share a random label per event, and optionally parquet through `event_dataset.py`. `hadronize_repeated` hadronizes the same partons many times, building the Pythia record once.
 
 `evolve_particle` dispatches on two config strings, implemented in `plasma_interaction.py`:
 
@@ -77,5 +77,5 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 - Partons are stored and stepped in lab-frame Cartesian coordinates (t, x, y, z; `DT` is lab time). The medium is queried in Milne coordinates (tau, x, y, eta_s): pass `particle.coords_milne`, not `coords_cart`. Positions are in fm, momenta and temperature in GeV.
 - Errors inside `evolve_particle` are logged and end that parton's evolution rather than raising. After changing the physics, check `results/log.log` for tracebacks: a "successful" run may have done no evolution.
 - `mode.SEED` does not make a full run reproducible: the worker RNGs are spawned from an unseeded `SeedSequence()`.
-- `results/hepmc_before_cuts` is copied only if absent, so it can be out of date when `results/` is reused.
+- `evolve_jet.py` copies `user_config.yml` of the repo root to `results/hepmc/` only if absent, so it can be out of date when `results/` is reused, and it is not the file used when `APE_CONFIG` is set.
 - The OSG path is out of date: `osg/ebe_ape.sh` calls `ebe_ape.py`, which no longer exists (the driver is now `evolve_jet.py`), and the README still describes `.pickle` outputs.

@@ -22,11 +22,10 @@ from IPython.display import display
 import config
 import pythia
 import plasma
-import parton_evolution
 import collision
 import plotting
 import event_dataset
-import fragmentation
+import event_pipeline
 import utilities
 
 
@@ -341,38 +340,122 @@ def _worker_init(child_seeds, worker_counter, worker_counter_lock, log_queue, me
     # worker_id = os.getpid() % len(child_seeds)
     _rng = np.random.default_rng(child_seeds[worker_id % len(child_seeds)])
 
-def should_evolve(particle):
-    """Mirror of the skip conditions in treat_particle, runs in the main process."""
-    if particle.status < 0:
-        return False
-    if config.jet.tauf.VACUUM:
-        # Everything showers in vacuum at least, except radiation thermalized because of RAD_GENS
-        return (particle.isg or particle.isq) and not particle.thermalized
-    if np.abs(particle.rap) > config.jet.RAP_MAX_EVOLVE:
-        return False
-    if not particle.isg and not particle.isq and not particle.isEWB:
-        return False
-    return True
-
 def treat_particle(particle):
     """
     Evolve particle, then return modified particle and lists of emission momenta and emission coordinates
     """
-    global _rng, _log_queue, _medium
     logging.debug('Particle {}...'.format(particle.printout()))
-
-    # Perform the evolution
     pT0 = particle.pT
-    if config.jet.tauf.VACUUM and np.abs(particle.rap) > config.jet.RAP_MAX_EVOLVE:
-        emission_momenta, emission_coords = parton_evolution.evolve_in_vacuum(particle, _medium.tau0, _rng)
+    result = event_pipeline.evolve_parton(particle, _medium, _rng)
+    logging.debug(f"pT0: {pT0}, delta pT: {particle.pT - pT0} GeV")
+    return result
+
+def evolve_round_in_pool(partons):
+    """Evolve the partons of one round in the worker pool: yields the results as they complete."""
+    futures = [executor.submit(treat_particle, p) for p in partons]
+    for future in as_completed(futures):
+        yield future.result()
+
+
+def write_hepmc(filename, pythia_event, record, weight):
+    """One event in a HepMC3 file, with the production point of the hard scattering as its vertex."""
+    tau_0, etas_0 = record.event_tau0, record.event_etas0
+    hepmc_event = pythia.pythia_to_hepmc(pythia_event, vt=tau_0 * np.cosh(etas_0), vx=record.event_x0, vy=record.event_y0,
+                                         vz=tau_0 * np.sinh(etas_0), weight=weight)
+    with hp.open(filename, "w") as f:
+        f.write(hepmc_event)
+
+
+def write_dataset(record, label):
+    """The partons of the event in the hierarchical parquet dataset."""
+    dataset_manager = event_dataset.HierarchicalEventDataset(os.path.join(results_path, "particle_dataset"))
+    job_id = int(os.environ.get("CONDOR_CLUSTER_ID", "0"))  # Extract from HTC job ID
+
+    # Get soft event property dictionary from the plasma event, if present
+    soft_dict = plasma_object.meta if plasma_object.meta is not None else {}
+
+    # Create a config dictionary
+    flat_config = {}
+    for name, cls in inspect.getmembers(config, inspect.isclass):
+        flat_config.update(utilities.config_to_dict(cls, prefix=name))
+
+    dataset_manager.save_job_output(
+        job_id=job_id,
+        hard_id=label,
+        soft_event_seed=seed,
+        event_record=record,
+        soft_event_props=soft_dict,
+        config_dict=flat_config,
+    )
+
+
+def run_hard_event(i, random_label, medium, rng, evolve_round=None):
+    """
+    Hard event number i, from the hard scattering to the output files. The steps are those of event_pipeline.py.
+    rng: for everything in this process. evolve_round: see event_pipeline.evolve_in_medium.
+    """
+    ##################
+    # Jet Production #
+    ##################
+    hard_event, event_weight = event_pipeline.make_hard_event(medium, pythia_seed=seed + i, vary_point=config.mode.VARY_POINT)
+    logging.info('Hard scattering done.')
+
+    # pp reference: with jet.tauf.VACUUM showered in vacuum by the same shells. See event_pipeline.pp_reference.
+    logging.info('Preparing the pp reference...')
+    vacuum_event = event_pipeline.pp_reference(hard_event, medium.tau0, rng)
+    vacuum_event_hadrons, pp_string_success = event_pipeline.hadronize(vacuum_event, keep_partons=config.mode.WRITE_HEPMC)
+    if not pp_string_success:
+        logging.error("pp event hadronization failure -- Aborting this event")
+        return
+
+    #################
+    # Jet Evolution #
+    #################
+    event_pipeline.evolve_in_medium(hard_event, medium, rng, evolve_round=evolve_round)
+
+    #################
+    # Hadronization #
+    #################
+    logging.info('Hadronizing in-medium result...')
+    AA_pythia_event, AA_string_success = event_pipeline.hadronize(hard_event, keep_partons=config.mode.WRITE_HEPMC)
+    if not AA_string_success:
+        logging.error("AA event hadronization failure -- Aborting this event")
+        return
+    if config.jet.hadronization.FRAG:
+        logging.info('Fragmenting hard particles...')
+        event_pipeline.fragment(hard_event)
+        logging.info('Fragmentation of hard particles complete.')
     else:
-        emission_momenta, emission_coords, evolution_complete = parton_evolution.evolve_particle(particle, _medium, rng=_rng)
-    pTF = particle.pT
-    logging.debug(f"pT0: {pT0}, delta pT: {pTF - pT0} GeV")
+        logging.info('Skipping fragmentation of hard particles.')
 
-    return particle, emission_momenta, emission_coords
+    ##########
+    # Output #
+    ##########
+    if config.mode.WRITE_HEPMC:
+        logging.info("Saving HepMC3 files...")
+        write_hepmc(f"results/hepmc/m/{random_label}.dat", AA_pythia_event, hard_event, event_weight)
+        write_hepmc(f"results/hepmc/v/vac_{random_label}.dat", vacuum_event_hadrons, hard_event, event_weight)
 
-num_jets = 0  # Counter for total jets analyzed
+    if config.mode.WRITE_DATAFRAME:
+        logging.info("Saving parquet files...")
+        write_dataset(hard_event, random_label)
+        logging.info("Particle dataset saved successfully")
+
+    ##########################
+    # Optional visualization #
+    ##########################
+    if visualize:
+        logging.info('Visualizing...')
+
+        # plotting.plot_trajectories(hard_event, z_axis=None, rap_max=1)
+        if visualize_2D:
+            plotting.plot_parton_hadron(hard_event=hard_event, hadrons=AA_pythia_event, plasma_object=medium,
+                                        rap_max=1.5)
+        if visualize_3Dz:
+            plotting.plot_trajectories(hard_event, z_axis="z", rap_max=None)
+        if visualize_3Detas:
+            plotting.plot_trajectories(hard_event, z_axis="etas", rap_max=None)
+
 
 # Try to get max workers of Slurm environment variable, else use number of cores read by os.cpu
 if config.mode.MAX_WORKERS > 0:
@@ -413,6 +496,7 @@ try:  # Try-except to handle issues during the parallel processing
     ###################
     # Hard Event Loop #
     ###################
+    # Process each hard event in turn, and the partons of each round of its evolution in parallel.
     for i in range(num_hard_events):
         random_label = int(utilities.rng.uniform(1000000000, 9999999999, 1)[0])
         logging.info("=" * 120)
@@ -420,241 +504,7 @@ try:  # Try-except to handle issues during the parallel processing
             f"Starting new hard scattering event {i + 1} of {num_hard_events} with label {random_label}."
         )
         logging.info("=" * 120)
-
-        ##################
-        # Jet Production #
-        ##################
-
-        """
-        Get a hard particle event from Pythia.
-        """
-        # Production point
-        if config.mode.VARY_POINT:
-            logging.debug('Sampling hard scattering point...')
-            point = collision.generate_jet_seed_point(plasma_object, seed=seed+i)
-            tau_0 = config.jet.TAU_PROD
-            x_0 = point[0]
-            y_0 = point[1]
-            etas_0 = 0.0
-
-        else:
-            logging.debug('Using central hard scattering point...')
-            tau_0 = config.jet.TAU_PROD
-            x_0 = 0
-            y_0 = 0
-            etas_0 = 0.0
-
-        logging.info(f"Embedding hard scattering at ({tau_0}, {x_0}, {y_0}, {etas_0})")
-        hard_event, event_weight = pythia.scattering(t=tau_0, x=x_0, y=y_0, z=etas_0, pythia_event=False, seed=seed + i, quiet=True,
-                                                    tau0=plasma_object.tau0)
-        num_hard_particles = len(hard_event.particles)
-        logging.info('Hard scattering done.')
-
-        if config.jet.hadronization.STRING and not config.jet.hadronization.COLOR_FLOW:
-            logging.debug('Color flow disabled, using proximity-based color reconnection.')
-            hard_event.proximity_color()
-
-        # pp reference. If the radiation shells make the late part of the vacuum shower (jet.tauf.VACUUM), the same partons
-        # go through the same shells without medium-induced radiation or elastic scattering, so that errors of the shower
-        # model largely cancel in medium / vacuum ratios.
-        vacuum_event = hard_event
-        if config.jet.tauf.VACUUM:
-            logging.info('Showering the pp reference in vacuum...')
-            vacuum_event = hard_event.copy()
-            vacuum_event.spawn_child_particles()
-            parton_evolution.evolve_event_in_vacuum(vacuum_event, plasma_object.tau0, utilities.rng)
-
-        if config.jet.hadronization.STRING:
-            logging.info('String hadronizing vacuum result...')
-            vacuum_event_hadrons, pp_string_success = pythia.ape_to_pythia(vacuum_event)
-            if not pp_string_success:
-                logging.error("pp event hadronization failure -- Aborting this event")
-                continue
-        elif config.mode.WRITE_HEPMC:
-            vacuum_event_hadrons = pythia.ape_to_pythia(vacuum_event, hadronize=False)
-        else:
-            vacuum_event_hadrons = None
-
-        # Create a "live" copy of every status > 0 particle in the event that will be modified by Ape.
-        hard_event.spawn_child_particles()
-
-
-        #################
-        # Jet Evolution #
-        #################
-        """
-        Process each particle in the jet in parallel, then process each emission in parallel, & so on.
-        
-        Only the direct descendents of a prompt hard particle are evolved -- thus we do not treat higher order in 
-        opacity radiation. They lose energy elastically and radiatively, but we drop the subsequently emitted particles.
-        """
-        round_no = 0
-        passed_particles = 0
-        max_rad_gens = config.jet.RAD_GENS  # Maximum number of emissions from a single hard particle lineage
-
-        if config.jet.RAD_MODEL == "None":
-            logging.warning("No radiation model enabled!")
-        if config.jet.COL_MODEL == "None":
-            logging.warning("No collisional model enabled!")
-
-        while True:  # Keep going until all particles are evolved
-            """
-            Perform the evolution on each particle
-            """
-            logging.info(f'Evolving particles, round {round_no}...')
-            round_particles = hard_event.particles[passed_particles:]
-
-            # Process particles in parallel
-            futures = {}
-            for p in round_particles:
-                if should_evolve(p):  # Only evolve accepted particles
-                    futures[executor.submit(treat_particle, p)] = p
-
-            # As they complete, spawn appropriate child particles
-            for future in as_completed(futures):
-                # Get result of this process
-                modified_particle, emission_momenta, emission_coords = future.result()
-
-                # Overwrite live particle with modified particle
-                live_tag = modified_particle.tag
-                hard_event.particles[live_tag] = modified_particle
-
-                # Spawn child particles, color rotating our live particle where necessary
-                og_tag = int(modified_particle.mother1)  # Modified particle's vacuum parent
-                color_target_tag = live_tag  # Modified particle itself gets the color modification
-                if config.jet.tauf.VACUUM:
-                    # RAD_GENS limits medium-induced radiation only: the vacuum shower ends at its infrared cutoff
-                    info = modified_particle.emission_info
-                    spawned = hard_event.spawn_emissions(live_tag, emission_momenta, emission_coords)
-                    if round_no >= max_rad_gens:
-                        for p_new, i_new in zip(spawned, info):
-                            if not i_new["vacuum"]:
-                                parton_evolution.thermalize(p_new, plasma_object, utilities.rng)
-                elif round_no < max_rad_gens:
-                    # For these rounds, create new particles and evolve them in the next round
-                    for j in range(0, len(emission_momenta)):
-                        hard_event.spawn_radiation(og_tag, color_target_tag, emission_momenta[j], emission_coords[j])
-                else:
-                    # For these particles, create the emissions and sample a thermalized momentum for them.
-                    if config.jet.SPAWN_THERMAL:
-                        for j in range(0, len(emission_momenta)):
-                            hard_event.spawn_radiation(og_tag, color_target_tag, emission_momenta[j],
-                                                       emission_coords[j])
-                            parton_evolution.thermalize(hard_event.particles[-1], plasma_object, utilities.rng)
-                            passed_particles += 1
-                        logging.debug(f"Spawned {len(emission_momenta)} thermalized particles.")
-
-            passed_particles += len(round_particles)
-
-            logging.info(f'Evolution round {round_no} complete.')
-            if passed_particles == len(hard_event.particles):
-                logging.info('Particle evolution complete.')
-                break
-            round_no += 1
-
-        #################
-        # Hadronization #
-        #################
-
-        """
-        Hadronize hard particles using Lund-String hadronization.
-        """
-        if config.jet.hadronization.STRING:
-            logging.info('String hadronizing in-medium result...')
-            AA_pythia_event, AA_string_success = pythia.ape_to_pythia(hard_event, quiet=True)
-            if not AA_string_success:
-                logging.error("AA event hadronization failure -- Aborting this event")
-                continue
-        elif config.mode.WRITE_HEPMC:
-            AA_pythia_event = pythia.ape_to_pythia(hard_event, hadronize=False)
-        else:
-            AA_pythia_event = None
-        """
-        Hadronize particles using fragmentation
-        """
-        if config.jet.hadronization.FRAG:
-            logging.info('Fragmenting hard particles...')
-            fragger = fragmentation.Fragger(seed=config.mode.SEED)
-            for particle in hard_event.particles:
-                particle.fragz = fragger.frag(particle)
-                particle.fragz0 = fragger.frag(particle, i=True)
-            logging.info('Fragmentation of hard particles complete.')
-        else:
-            logging.info('Skipping fragmentation of hard particles.')
-
-        ######################
-        # HepMC Event output #
-        ######################
-        """
-        Send the output of the Pythia events to a HepMC3 file.
-        """
-        if config.mode.WRITE_HEPMC:
-            logging.info("Saving HepMC3 files...")
-            logging.debug("Saving Medium HepMC3 file...")
-            hepmc_event = pythia.pythia_to_hepmc(AA_pythia_event, vt=tau_0 * np.cosh(etas_0), vx=x_0, vy=y_0, vz=tau_0 * np.sinh(etas_0), weight=event_weight)
-            hepmc_filename = f"results/hepmc/m/{random_label}.dat"
-            # os.remove(hepmc_filename)
-            with hp.open(hepmc_filename, "w") as f:
-                f.write(hepmc_event)
-            logging.debug("Saved Medium HepMC3 file.")
-
-            logging.debug("Saving Vacuum HepMC3 file...")
-            vac_hepmc_event = pythia.pythia_to_hepmc(vacuum_event_hadrons, vt=tau_0*np.cosh(etas_0), vx=x_0, vy=y_0, vz=tau_0*np.sinh(etas_0), weight=event_weight)
-            vac_hepmc_filename = f"results/hepmc/v/vac_{random_label}.dat"
-            # os.remove(hepmc_filename)
-            with hp.open(vac_hepmc_filename, "w") as f:
-                f.write(vac_hepmc_event)
-            logging.debug("Saved Vacuum HepMC3 file.")
-
-
-        ####################################
-        # Hard Particle Dataset Management #
-        ####################################
-        # Initialize dataset manager for saving particle data
-        if config.mode.WRITE_DATAFRAME:
-            logging.info("Saving parquet files...")
-            logging.debug("Writing dataframe to hierarchical dataset...")
-            dataset_manager = event_dataset.HierarchicalEventDataset(os.path.join(results_path, "particle_dataset"))
-            job_id = int(os.environ.get("CONDOR_CLUSTER_ID", "0"))  # Extract from HTC job ID
-
-            # Get soft event property dictionary from the plasma event, if present
-            if plasma_object.meta is not None:
-                soft_dict = plasma_object.meta
-            else:
-                soft_dict = {}
-
-            # Create a config dictionary
-            flat_config = {}
-            for name, cls in inspect.getmembers(config, inspect.isclass):
-                flat_config.update(utilities.config_to_dict(cls, prefix=name))
-
-            # Save particles to hierarchical dataset
-            dataset_manager.save_job_output(
-                job_id=job_id,
-                hard_id=random_label,
-                soft_event_seed=seed,
-                event_record=hard_event,
-                soft_event_props=soft_dict,
-                config_dict=flat_config,
-            )
-
-            logging.info("Particle dataset saved successfully")
-
-        ##########################
-        # Optional visualization #
-        ##########################
-        if visualize:
-            logging.info('Visualizing...')
-
-            # plotting.plot_trajectories(hard_event, z_axis=None, rap_max=1)
-            if visualize_2D:
-                plotting.plot_parton_hadron(hard_event=hard_event, hadrons=AA_pythia_event, plasma_object=plasma_object,
-                                            rap_max=1.5)
-            if visualize_3Dz:
-                plotting.plot_trajectories(hard_event, z_axis="z", rap_max=None)
-            if visualize_3Detas:
-                plotting.plot_trajectories(hard_event, z_axis="etas", rap_max=None)
-
+        run_hard_event(i, random_label, plasma_object, utilities.rng, evolve_round=evolve_round_in_pool)
 
 except KeyboardInterrupt:
     logging.info("Keyboard interrupt. Have a nice day! :)")
