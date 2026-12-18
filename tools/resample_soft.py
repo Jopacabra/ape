@@ -3,6 +3,7 @@ Resample the soft particles of a stored medium: new frzout (Cooper-Frye) oversam
 through UrQMD, without a new hydro evolution.
 
     python tools/resample_soft.py SOURCE_DIR OUT_DIR --samples 2000 [--workers 6] [--chunk 25] [--t-switch 0.151]
+                                  [--ymax 2]
 
 SOURCE_DIR is a stored event (stored_events/...): surface.dat, viscous_14_moments_evo.dat and observables.json. OUT_DIR,
 which must not exist, becomes a new stored event:
@@ -17,7 +18,9 @@ media.medium_id) differs from that of SOURCE_DIR: hard events made with SOURCE_D
 
 --t-switch must be the switching temperature of the hydro run that made the surface (soft_transport.hydro.T_SWITCH),
 which observables.json does not record; the default is the configured one. Compare the printed multiplicities with
-those of SOURCE_DIR to check it. frzout seeds itself from system entropy; each worker gets its own UrQMD seed.
+those of SOURCE_DIR to check it. --ymax is the half-width of the momentum rapidity range that frzout samples, 2 as
+collision.generate_event: the soft particles are flat in eta only up to |eta| ~ 1.75 (and have flow only there).
+For a boost-invariant (2+1D) medium a larger ymax extends the plateau exactly; the cost is proportional to it. frzout seeds itself from system entropy; each worker gets its own UrQMD seed.
 """
 import argparse
 import json
@@ -71,10 +74,10 @@ def is_soft_key(key):
 
 def run_chunk(args):
     """frzout oversamples and UrQMD in a directory of their own. Returns (directory, frzout particles per oversample)."""
-    surface_path, n_samples, t_switch, seed, workdir = args
+    surface_path, n_samples, t_switch, ymax, seed, workdir = args
     import frzout
     os.makedirs(workdir)
-    surface = frzout.Surface(**collision.read_surface(surface_path), ymax=2)  # as collision.generate_event
+    surface = frzout.Surface(**collision.read_surface(surface_path), ymax=ymax)  # 2 in collision.generate_event
     hrg = frzout.HRG(t_switch, species="urqmd", res_width=True)
     sizes = []
     with open(os.path.join(workdir, "particles_in.dat"), "w") as f:
@@ -110,6 +113,8 @@ def main(argv=None):
     parser.add_argument("--chunk", type=int, default=25, help="oversamples per UrQMD run (one worker each)")
     parser.add_argument("--t-switch", type=float, default=config.soft_transport.hydro.T_SWITCH,
                         help="[GeV] switching temperature of the hydro run (default: the configured one)")
+    parser.add_argument("--ymax", type=float, default=2.0,
+                        help="rapidity half-width of the frzout sample (default 2, as collision.generate_event)")
     parser.add_argument("--seed", type=int, default=None, help="for the UrQMD seeds of the workers (default: random)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", force=True)
@@ -130,7 +135,7 @@ def main(argv=None):
     logging.info(f"{args.samples} oversamples of {source} at T_switch = {args.t_switch} GeV, "
                  f"{len(counts)} chunks on {workers} workers")
     try:
-        jobs = [(str(source / "surface.dat"), n, args.t_switch, int(s), str(tmp / f"chunk_{i:04d}"))
+        jobs = [(str(source / "surface.dat"), n, args.t_switch, args.ymax, int(s), str(tmp / f"chunk_{i:04d}"))
                 for i, (n, s) in enumerate(zip(counts, seeds))]
         results = {}
         with ProcessPoolExecutor(workers) as pool:
@@ -155,6 +160,7 @@ def main(argv=None):
         new = {k: v for k, v in meta.items() if not is_soft_key(k)}
         new.update(soft)
         new.update(n_cf_samples=args.samples, resample_source=str(source), resample_t_switch=args.t_switch,
+                   resample_ymax=args.ymax,
                    resample_n_source_samples=meta.get("n_cf_samples"))
         with open(staging / "observables.json", "w") as f:
             json.dump(new, f, default=float)
