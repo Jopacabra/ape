@@ -8,6 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - The goal is the most principled shower procedure with simple ingredients. Judge it by physics consistency (correct limits, no double counting, conservation, frame independence), not by agreement with Pythia. The comparison with Pythia's vacuum shower is a diagnostic: explain differences, do not tune them away.
 - `claude_docs/event_storage.md` lists the open points of the HepMC output (`event_output.py`, `combine_events.py`). Update it when one is settled or found.
 - `claude_docs/production_analysis_notes.md` collects what production settings mean for an analysis and the conventions of the `analysis/` scripts (truth vs. soft background, comparability with data). Update it when one is settled or found.
+- `claude_docs/signed_delta_j.md` records the update of the signed per-particle Δj analysis and the background subtraction strategies tried for jet observables with the soft background (constituent subtraction, background cones, cone minus mean soft), with their closure numbers. Consult it before changing that analysis or `jet_background.py`.
 - The Pythia FSR veto and the vacuum fill of the shells must use the identical seam criterion (`formation.py`). Never change one side alone.
 - Tests may use several cores, but fewer than half of those available (at most 7 of 16). Check free memory first: a process with the hydro event needs ~0.7 GB.
 - Keep test runs under ~5 min. Ask before any full event generation or anything in `osg/`.
