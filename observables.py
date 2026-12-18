@@ -677,33 +677,34 @@ def signed_acoplanarity(jet: fastjet.PseudoJet=None, gamma: fastjet.PseudoJet=No
 
 
 # Signed deflection in phi or eta
-def signed_deflection(jet1: fastjet.PseudoJet=None, jet2: fastjet.PseudoJet=None, dir="phi"):
+def signed_deflection_phi(phi_jet, phi_c, psi2=0.0):
+    """
+    Signed azimuthal deflection of particles (phi_c) from their jet axis (phi_jet), relative to the event plane psi2:
+    positive if the particle lies on the side of the axis towards the nearest in-plane direction (psi2 or psi2 + pi).
+
+        Delta j = -sign(sin 2(phi_jet - psi2)) * wrap(phi_c - phi_jet),   wrap to (-pi, pi]
+
+    Continuous across the in-plane and out-of-plane axes (a particle past the in-plane axis counts as positive, its
+    true angle from the jet axis). NaN for a jet axis exactly on an axis, where the side is undefined. Arrays broadcast.
+    """
+    sign = -np.sign(np.sin(2 * (np.asarray(phi_jet) - psi2)))
+    d = np.mod(np.asarray(phi_c) - np.asarray(phi_jet) + np.pi, 2 * np.pi) - np.pi
+    with np.errstate(invalid="ignore"):
+        return np.where(sign == 0, np.nan, sign * d)
+
+
+def signed_deflection(jet1: fastjet.PseudoJet=None, jet2: fastjet.PseudoJet=None, dir="phi", psi2=0.0):
     """
     Function to compute signed deflection in transverse or longitudinal direction
 
     If jet2 is more towards the attractor, make positive. If jet2 is farther from the attractor, make negative.
+    "phi": the attractor is the nearest in-plane direction of the event plane psi2, see signed_deflection_phi.
+    (Before 2026-12 it was always psi2 = 0, and a jet2 across one of the axes wrapped by pi/2.)
+    "eta": larger |eta| than jet1.
     """
     # First, compute the appropriate angles
     if dir == "phi":
-        # Get phis
-        jet1_phi = np.mod(jet1.phi(), 2 * np.pi)  # Modulus to get on [0. 2pi)
-        # jet2_phi = np.mod(jet2.phi(), 2 * np.pi)
-
-        # Determine quadrant of jet1, thereby the sign
-        if jet1_phi >= 0 and jet1_phi < np.pi/2:
-            # Quadrant 1
-            sign = +1
-        elif jet1_phi >= np.pi/2 and jet1_phi < np.pi:
-            # Quadrant 2
-            sign = -1
-        elif jet1_phi >= np.pi and jet1_phi < 3*np.pi/2:
-            # Quadrant 3
-            sign = +1
-        elif jet1_phi >= 3*np.pi/2 and jet1_phi < 2*np.pi:
-            # Quadrant 4
-            sign = -1
-
-        return sign * (np.mod(jet1.phi(), np.pi / 2) - np.mod(jet2.phi(), np.pi / 2))
+        return float(signed_deflection_phi(jet1.phi(), jet2.phi(), psi2))
     elif dir == "eta":
         # Get pseudorapidities
         jet1_eta = jet1.eta()
