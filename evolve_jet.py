@@ -153,9 +153,34 @@ def treat_particle(particle):
     logging.debug(f"pT0: {pT0}, delta pT: {particle.pT - pT0} GeV")
     return result
 
+class _EventLogBuffer(logging.handlers.QueueHandler):
+    """Keeps the log records of one event in a list, prepared (message formatted, traceback as text) to be pickled."""
+    def __init__(self):
+        super().__init__(None)
+        self.records = []
+
+    def enqueue(self, record):
+        self.records.append(record)
+
 def run_hard_event_in_worker(i, random_label):
-    """With mode.PARALLEL_EVENTS: one whole hard event in this worker, evolved in one process."""
-    run_hard_event(i, random_label, _medium, _rng)
+    """
+    With mode.PARALLEL_EVENTS: one whole hard event in this worker, evolved in one process.
+    Its log is held back and returned with whether the event failed, so that the main process writes the log of each
+    event in one piece, instead of mixed with those of the events running in the other workers.
+    """
+    root = logging.getLogger()
+    worker_handlers = root.handlers[:]
+    buffer = _EventLogBuffer()
+    root.handlers[:] = [buffer]
+    failed = False
+    try:
+        run_hard_event(i, random_label, _medium, _rng)
+    except Exception:
+        logging.exception(f"Hard event with label {random_label} failed.")
+        failed = True
+    finally:
+        root.handlers[:] = worker_handlers
+    return buffer.records, failed
 
 def evolve_round_in_pool(partons):
     """Evolve the partons of one round in the worker pool: yields the results as they complete."""
@@ -309,7 +334,11 @@ try:  # Try-except to handle issues during the parallel processing
             random_label = int(utilities.rng.uniform(1000000000, 9999999999, 1)[0])
             futures[executor.submit(run_hard_event_in_worker, i, random_label)] = random_label
         for n_done, future in enumerate(as_completed(futures)):
-            future.result()  # Raises what went wrong in the worker
+            records, failed = future.result()
+            for record in records:  # The log of this event, in one piece
+                logging.getLogger().handle(record)
+            if failed:
+                raise RuntimeError(f"Hard event with label {futures[future]} failed: see its log above.")
             logging.info(f"Hard event with label {futures[future]} done, {n_done + 1} of {num_hard_events}.")
     else:
         # Process each hard event in turn, and the partons of each round of its evolution in parallel.
