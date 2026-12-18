@@ -25,7 +25,9 @@ Attributes (HepMC3 event attributes, read with event.attributes[name].astype(typ
   that every hard event counts once, however many hadronizations succeeded. A GenCrossSection holds Pythia's estimate.
 - soft events: sample (from 1), n_samples, and sample_<key> of sample_properties.
 
-Positions are in fm, although HepMC3 labels them mm. UrQMD gives no positions: the soft vertices are at the origin.
+Positions are in mm, the unit of HepMC3 (which has no fm): the production point of a hard event, in fm in the medium, is
+scaled by MM_PER_FM. UrQMD gives no positions: the soft vertices are at the origin. GenHeavyIon's impact parameter is in fm,
+as HepMC3 defines it.
 """
 import functools
 import logging
@@ -42,6 +44,7 @@ import pythia
 
 FIREBALL_ID = 90  # Pythia's code for a system of particles
 FIREBALL_STATUS = 11  # HepMC3: generator-specific, neither final nor a beam
+MM_PER_FM = 1e-12
 AMU = 0.931494  # [GeV] Mass of a nucleus of mass number A taken as A AMU
 NUCLEI = {"p": (1, 1), "d": (1, 2), "O": (8, 16), "Cu": (29, 63), "Zr": (40, 96), "Ru": (44, 96), "Xe": (54, 129),
           "Au": (79, 197), "Pb": (82, 208), "U": (92, 238)}  # trento's projectile names (without variant number): (Z, A)
@@ -272,9 +275,9 @@ def hard_events(pythia_events, record, weight, meta, label, nuclear=True):
     hi = heavy_ion(meta) if nuclear else None
     events = []
     for i, pythia_event in enumerate(pythia_events):
-        event = pythia.pythia_to_hepmc(pythia_event, event_no=i, vt=tau_0 * np.cosh(etas_0), vx=record.event_x0,
-                                       vy=record.event_y0, vz=tau_0 * np.sinh(etas_0), weight=weight / n,
-                                       run_info=info)
+        event = pythia.pythia_to_hepmc(pythia_event, event_no=i, vt=MM_PER_FM * tau_0 * np.cosh(etas_0),
+                                       vx=MM_PER_FM * record.event_x0, vy=MM_PER_FM * record.event_y0,
+                                       vz=MM_PER_FM * tau_0 * np.sinh(etas_0), weight=weight / n, run_info=info)
         if nuclear:
             set_beams(event, nuclear_beams(meta))
             if hi is not None:
