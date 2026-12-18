@@ -302,8 +302,11 @@ for label, color in zip(labels, label_colors):
         y_mean = np.repeat(r["RAA"], 2)
         y_upper = np.repeat(r["RAA"] + r["RAA_err"], 2)
         y_lower = np.repeat(r["RAA"] - r["RAA_err"], 2)
-        axis.fill_between(x, y_lower, y_upper, color=color, alpha=0.15 if r.get("soft") else 0.3,
-                          linewidth=0)  # Plot error band
+        if r.get("soft"):  # cross-hatched, without fill, to tell it from the truth band where they overlap
+            axis.fill_between(x, y_lower, y_upper, facecolor="none", edgecolor=color, hatch="xx", alpha=0.5,
+                              linewidth=0)
+        else:
+            axis.fill_between(x, y_lower, y_upper, color=color, alpha=0.3, linewidth=0)  # Plot error band
         axis.plot(x, y_mean, color=color, lw=1.8, ls=ls, label=key)  # Plot step line
         axis.plot(r["bin_avg_pT"], r["RAA"], markersize=6, marker="o", color=color,
                   mfc="none" if r.get("soft") else color, ls="none", zorder=10)  # Plot avg pT of bins
