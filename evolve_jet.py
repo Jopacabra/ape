@@ -14,7 +14,6 @@ import multiprocessing
 import numpy as np
 import matplotlib.pyplot as plt
 import pythia8
-import pyhepmc as hp
 # from particle import literals as lp
 from IPython.display import display
 
@@ -23,6 +22,7 @@ import pythia
 import plotting
 import event_dataset
 import event_pipeline
+import event_output
 import media
 import utilities
 
@@ -54,6 +54,7 @@ os.makedirs(results_path, exist_ok=True)  # Make results directory
 # Create result folders, if necessary
 Path(os.path.join(project_path, "results/hepmc/m")).mkdir(parents=True, exist_ok=True)
 Path(os.path.join(project_path, "results/hepmc/v")).mkdir(parents=True, exist_ok=True)
+Path(os.path.join(project_path, "results/hepmc/s")).mkdir(parents=True, exist_ok=True)
 
 # Clear any existing logging handlers
 for handler in logging.root.handlers[:]:
@@ -95,6 +96,14 @@ else:
 # An analytic medium, a new hydro event (in event_dir), or a saved one. See media.make_medium.
 plasma_object = media.make_medium(event_type, working_dir=event_dir, seed=seed)
 logging.info('Soft event created.')
+
+# Its soft particles (UrQMD), once for all hard events. See event_output.py.
+if config.mode.WRITE_HEPMC:
+    soft_particles = media.particles_file(event_type, event_dir)
+    if soft_particles is not None:
+        event_output.write_soft_file("results/hepmc/s", soft_particles, plasma_object.meta)
+    else:
+        logging.warning("This medium has no soft particles: no soft event written.")
 
 
 ####################
@@ -155,15 +164,6 @@ def evolve_round_in_pool(partons):
         yield future.result()
 
 
-def write_hepmc(filename, pythia_event, record, weight):
-    """One event in a HepMC3 file, with the production point of the hard scattering as its vertex."""
-    tau_0, etas_0 = record.event_tau0, record.event_etas0
-    hepmc_event = pythia.pythia_to_hepmc(pythia_event, vt=tau_0 * np.cosh(etas_0), vx=record.event_x0, vy=record.event_y0,
-                                         vz=tau_0 * np.sinh(etas_0), weight=weight)
-    with hp.open(filename, "w") as f:
-        f.write(hepmc_event)
-
-
 def write_dataset(record, label):
     """The partons of the event in the hierarchical parquet dataset."""
     dataset_manager = event_dataset.HierarchicalEventDataset(os.path.join(results_path, "particle_dataset"))
@@ -205,8 +205,9 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
     # pp reference: with jet.tauf.VACUUM showered in vacuum by the same shells. See event_pipeline.pp_reference.
     logging.info('Preparing the pp reference...')
     vacuum_event = event_pipeline.pp_reference(hard_event, medium.tau0, rng)
-    vacuum_event_hadrons, pp_string_success = event_pipeline.hadronize(vacuum_event, keep_partons=config.mode.WRITE_HEPMC)
-    if not pp_string_success:
+    n_hadronizations = config.jet.hadronization.REPEAT
+    vacuum_hadronizations = event_pipeline.hadronize_n(vacuum_event, n_hadronizations, keep_partons=config.mode.WRITE_HEPMC)
+    if config.jet.hadronization.STRING and not vacuum_hadronizations:
         logging.error("pp event hadronization failure -- Aborting this event")
         return
 
@@ -219,8 +220,8 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
     # Hadronization #
     #################
     logging.info('Hadronizing in-medium result...')
-    AA_pythia_event, AA_string_success = event_pipeline.hadronize(hard_event, keep_partons=config.mode.WRITE_HEPMC)
-    if not AA_string_success:
+    AA_hadronizations = event_pipeline.hadronize_n(hard_event, n_hadronizations, keep_partons=config.mode.WRITE_HEPMC)
+    if config.jet.hadronization.STRING and not AA_hadronizations:
         logging.error("AA event hadronization failure -- Aborting this event")
         return
     if config.jet.hadronization.FRAG:
@@ -235,8 +236,11 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
     ##########
     if config.mode.WRITE_HEPMC:
         logging.info("Saving HepMC3 files...")
-        write_hepmc(f"results/hepmc/m/{random_label}.dat", AA_pythia_event, hard_event, event_weight)
-        write_hepmc(f"results/hepmc/v/vac_{random_label}.dat", vacuum_event_hadrons, hard_event, event_weight)
+        ext = event_output.extension()
+        event_output.write_events(f"results/hepmc/m/{random_label}{ext}", event_output.hard_events(
+            AA_hadronizations, hard_event, event_weight, medium.meta, random_label, nuclear=True))
+        event_output.write_events(f"results/hepmc/v/vac_{random_label}{ext}", event_output.hard_events(
+            vacuum_hadronizations, vacuum_event, event_weight, medium.meta, random_label, nuclear=False))
 
     if config.mode.WRITE_DATAFRAME:
         logging.info("Saving parquet files...")
@@ -251,8 +255,8 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
 
         # plotting.plot_trajectories(hard_event, z_axis=None, rap_max=1)
         if visualize_2D:
-            plotting.plot_parton_hadron(hard_event=hard_event, hadrons=AA_pythia_event, plasma_object=medium,
-                                        rap_max=1.5)
+            plotting.plot_parton_hadron(hard_event=hard_event, hadrons=AA_hadronizations[0] if AA_hadronizations else None,
+                                        plasma_object=medium, rap_max=1.5)
         if visualize_3Dz:
             plotting.plot_trajectories(hard_event, z_axis="z", rap_max=None)
         if visualize_3Detas:

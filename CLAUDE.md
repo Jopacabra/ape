@@ -24,8 +24,8 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (123 tests, ~2-3 min)
-python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media -v
+# Maintained tests (131 tests, ~3-4 min)
+python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
 
@@ -63,7 +63,7 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 1. **Medium** (`media.make_medium`): `collision.py` runs trento → freestream → osu-hydro → frzout/UrQMD, or a saved/analytic medium is used. The result is a `plasma.plasma` object, which must stay picklable (raw arrays, no closures) because it is sent to worker processes.
 2. **Hard event** (`make_hard_event`): `pythia.scattering` returns a `hard_particles.EventRecord` of `Particle`s. The pp reference (`pp_reference`, a copy; with `jet.tauf.VACUUM` showered by `parton_evolution.evolve_event_in_vacuum`) is hadronized first.
 3. **Evolution** (`evolve_in_medium`): `spawn_child_particles()` creates live copies of the final-state partons, and only these are modified by the medium. They are evolved in rounds; `evolve_jet.py` evolves the partons of a round in a `ProcessPoolExecutor`, or with `mode.PARALLEL_EVENTS` (off by default) whole events, one per worker, each in one process. Each call to `parton_evolution.evolve_particle` returns emitted gluons (with `jet.tauf.VACUUM` also quark pairs that replace a gluon, see `particle.emission_info`), which become new particles evolved in the next round, up to `RAD_GENS`; later ones are thermalized. Workers return modified copies that replace `hard_event.particles[tag]`, so a particle's `tag` must equal its list index.
-4. **Hadronization and output** (`hadronize`, `fragment`): `pythia.ape_to_pythia` (string) and/or `fragmentation.py` (LHAPDF fragmentation functions), then HepMC files `results/hepmc/m/<label>.dat` (medium) and `results/hepmc/v/vac_<label>.dat` (vacuum), which share a random label per event, and optionally parquet through `event_dataset.py`. `hadronize_repeated` hadronizes the same partons many times, building the Pythia record once.
+4. **Hadronization and output** (`hadronize_n`, `fragment`): `pythia.ape_to_pythia` (string, `jet.hadronization.REPEAT` times) and/or `fragmentation.py` (LHAPDF fragmentation functions), then HepMC files through `event_output.py`: `results/hepmc/m/<label>.dat` (medium) and `results/hepmc/v/vac_<label>.dat` (vacuum), one GenEvent per hadronization, which share a random label per event; and once per medium `results/hepmc/s/<medium_id>.dat`, its UrQMD soft particles, one GenEvent per oversample. `combine_events.py` puts soft and hard events together into whole collisions for Rivet, at analysis time. Optionally parquet through `event_dataset.py`. `hadronize_repeated` hadronizes the same partons many times, building the Pythia record once.
 
 `evolve_particle` dispatches on two config strings, implemented in `plasma_interaction.py`:
 

@@ -449,7 +449,9 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
 
     # Make an ape hard_particles.EventRecord object
     info = pythia_process.infoPython()
-    metadata = {"pTHat": info.pTHat()}
+    # Pythia's running estimate of the cross section [mb] of the process over the events generated so far by this Pythia. It also
+    # counts the events rejected above for disallowed particles.
+    metadata = {"pTHat": info.pTHat(), "sigmaGen": info.sigmaGen(), "sigmaErr": info.sigmaErr()}
     if fsr_tauf_veto:
         metadata["fsr_tauf_counts"] = dict(hooks.fsr_counts)  # "early_*" emissions were kept, "late_*" vetoed
     ape_event = hard_particles.EventRecord(particles=output_particles, weight=weight, meta=metadata,
@@ -602,7 +604,8 @@ def pythia_to_fastjet(pythia_had: pythia8.Event, rap_max: float=1.5, R: float=0.
     return jets
 
 
-def pythia_to_hepmc(pythia_event: pythia8.Event, event_no=0, vx=None, vy=None, vz=None, vt=None, weight=1.0):
+def pythia_to_hepmc(pythia_event: pythia8.Event, event_no=0, vx=None, vy=None, vz=None, vt=None, weight=1.0,
+                    run_info=None):
     """
     Function to convert a pythia event to a HepMC3 event, preserving parentage, using pyhepmc.
 
@@ -617,6 +620,10 @@ def pythia_to_hepmc(pythia_event: pythia8.Event, event_no=0, vx=None, vy=None, v
         Event number for the HepMC event
     vx, vy, vz, vt : float, optional
         Vertex position (x, y, z, t) for all particles. If None, origin is used.
+    weight : float
+        The event's weight, named "pythia".
+    run_info : pyhepmc.GenRunInfo, optional
+        Shared by the events of one file, so that it is written once. It must name the weight "pythia". Default: a new one.
 
     Returns
     -------
@@ -639,8 +646,11 @@ def pythia_to_hepmc(pythia_event: pythia8.Event, event_no=0, vx=None, vy=None, v
     hepmc_event.read_data(event_info_object)
 
     # Set run info properties
-    run_info_object = pyhepmc.GenRunInfo()
-    run_info_object.weight_names = ["pythia"]
+    if run_info is None:
+        run_info_object = pyhepmc.GenRunInfo()
+        run_info_object.weight_names = ["pythia"]
+    else:
+        run_info_object = run_info
 
     # Attach to event object
     hepmc_event.run_info = run_info_object

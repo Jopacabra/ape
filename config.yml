@@ -5,6 +5,7 @@ mode:  # Operation mode flags
       KEEP_EVENT: False  # Keep plasma data for future analysis
       WRITE_DATAFRAME: True  # Whether to write a dataframe with initial and final parton properties
       WRITE_HEPMC: True  # Whether to write HepMC files
+      HEPMC_GZIP: False  # Optional. Write the HepMC files gzipped (.dat.gz), about 4x smaller. pyhepmc and Rivet read them directly.
       EVENT:  stored_events/Duke_avg/event_01/viscous_14_moments_evo.dat  # Event type string or path to hydro file
       MAX_WORKERS:  0  # Max number of workers to use for particle evolution. Set to 0 for automatic choice (e.g. HPC w/ slurm).
       PARALLEL_EVENTS: False  # Optional. True: each worker evolves whole hard events. False: the partons of one event are evolved in parallel.
@@ -86,6 +87,7 @@ jet:  # Parameters for the jet production processes to be run
         FRAG: True  # Whether to run fragmentation hadronization
         STRING: True  # Whether to run string hadronization
         COLOR_FLOW:  False  # Whether to retain Pythia shower & color connections of radiation for string hadronization
+        REPEAT: 1  # Optional. String hadronizations of each hard event, written as separate HepMC events of the same file, each with 1 / (number of successes) of the event's weight.
 global_constants:  # Physical constants to be set by the user.
     # Coupling is set by case selection in ebe scripts. Uses G_RAD by default.
     G: 2.0  # Coupling constant for IN-MEDIUM strong interaction

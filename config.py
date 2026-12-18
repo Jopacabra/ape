@@ -53,6 +53,7 @@ class mode:
     MAX_WORKERS = int(cfg['mode']['MAX_WORKERS'])
     PARALLEL_EVENTS = bool(cfg['mode'].get('PARALLEL_EVENTS', False))  # Optional
     WRITE_HEPMC = bool(cfg['mode']['WRITE_HEPMC'])
+    HEPMC_GZIP = bool(cfg['mode'].get('HEPMC_GZIP', False))  # Optional
     LOG_LEVEL = str(cfg['mode']['LOG_LEVEL'])
     if LOG_LEVEL == "INFO":
         LOG_LEVEL = logging.INFO
@@ -175,6 +176,9 @@ class jet:
         FRAG = bool(cfg['jet']['hadronization']['FRAG'])
         STRING = bool(cfg['jet']['hadronization']['STRING'])
         COLOR_FLOW = bool(cfg['jet']['hadronization']['COLOR_FLOW'])
+        REPEAT = int(cfg['jet']['hadronization'].get('REPEAT', 1))  # Optional
+        if REPEAT < 1:
+            raise ValueError("jet.hadronization.REPEAT must be at least 1.")
 
 
 # Global constants
