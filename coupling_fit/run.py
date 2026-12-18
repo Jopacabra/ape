@@ -29,9 +29,9 @@ import fit as fitting  # noqa: E402
 import pool  # noqa: E402
 
 # Everything that can change the generated events
-PHYSICS_CODE = ["collision.py", "config.py", "event_pipeline.py", "formation.py", "hard_particles.py", "parton_evolution.py",
-                "plasma.py", "plasma_interaction.py", "pythia.py", "radiation.py", "utilities.py", "vacuum_shower.py",
-                "coupling_fit/generate.py"]
+PHYSICS_CODE = ["collision.py", "config.py", "event_pipeline.py", "formation.py", "hard_particles.py", "media.py",
+                "parton_evolution.py", "plasma.py", "plasma_interaction.py", "pythia.py", "radiation.py", "utilities.py",
+                "vacuum_shower.py", "coupling_fit/generate.py"]
 
 
 class Stop(Exception):
@@ -239,8 +239,8 @@ def run(args):
     workers, available = number_of_workers(args.workers or rules["WORKERS"], rules["GB_PER_WORKER"], rules["GB_RESERVE"])
     out.say(f"{'Continuing' if os.path.isdir(out.file('chunks')) else 'Starting'} in {out.path} with {workers} workers "
             f"({available:.1f} GB of memory available). Ctrl-C at any time, the same command continues.")
-    import plasma
-    medium = plasma.plasma(hydro_file_path=os.path.expanduser(ape_config["mode"]["EVENT"]))
+    import media
+    medium = media.make_medium(ape_config["mode"]["EVENT"])
 
     while True:
         generate(out, cases(), state["chunks"], settings, edges, medium, workers)
