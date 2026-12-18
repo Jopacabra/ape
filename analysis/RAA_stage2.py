@@ -14,6 +14,8 @@ n_bootstrap_samples = 1000
 include_soft = True                   # also show R_AA with the soft particles of the medium (needs stage-1 case "s")
 sigma_NN_mb = 70.0                    # inelastic NN cross section [mb]: 10 x trento's CROSS_SECTION [fm^2] of the run
 soft_label_suffix = " + soft"
+pT_comparable_min = 6.0               # [GeV] bins wholly below are cross-hatched: the pp reference holds only the generated
+                                      # hard scatterings (no soft or MPI pp), so R_AA there is not comparable with data
 
 species = "charged hadrons"           # must match the stage-1 settings, for the labels
 pseudorapidity = True
@@ -302,11 +304,13 @@ for label, color in zip(labels, label_colors):
         y_mean = np.repeat(r["RAA"], 2)
         y_upper = np.repeat(r["RAA"] + r["RAA_err"], 2)
         y_lower = np.repeat(r["RAA"] - r["RAA_err"], 2)
-        if r.get("soft"):  # cross-hatched, without fill, to tell it from the truth band where they overlap
-            axis.fill_between(x, y_lower, y_upper, facecolor="none", edgecolor=color, hatch="xx", alpha=0.5,
-                              linewidth=0)
-        else:
-            axis.fill_between(x, y_lower, y_upper, color=color, alpha=0.3, linewidth=0)  # Plot error band
+        axis.fill_between(x, y_lower, y_upper, color=color, alpha=0.15 if r.get("soft") else 0.3,
+                          linewidth=0)  # Plot error band
+        # Cross-hatch the bins below pT_comparable_min: not comparable with data (see the settings)
+        low = np.repeat(pT_bins[1:] <= pT_comparable_min * (1 + 1e-9), 2)
+        if low.any():
+            axis.fill_between(x, y_lower, y_upper, where=low, facecolor="none", edgecolor=color, hatch="xx",
+                              alpha=0.5, linewidth=0)
         axis.plot(x, y_mean, color=color, lw=1.8, ls=ls, label=key)  # Plot step line
         axis.plot(r["bin_avg_pT"], r["RAA"], markersize=6, marker="o", color=color,
                   mfc="none" if r.get("soft") else color, ls="none", zorder=10)  # Plot avg pT of bins
