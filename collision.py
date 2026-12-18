@@ -244,6 +244,29 @@ def toFsIc(initial_file='initial.hdf', quiet=False):
 
 # Function adapted from DukeQCD to run osu-hydro from the freestreamed initial conditions yielded by freestream
 # Result files SHOULD be placed in the active folder.
+def read_surface(path='surface.dat'):
+    """osu-hydro's freeze-out surface file as a dict suitable for passing to frzout.Surface. Raises StopEvent if empty."""
+    surface = np.fromfile(path, dtype='f8').reshape(-1, 16)
+
+    # end event if the surface is empty -- this occurs in ultra-peripheral
+    # events where the initial condition doesn't exceed Tswitch
+    if surface.size == 0:
+        raise StopEvent('empty surface')
+
+    # surface columns:
+    #   0    1  2  3         4         5         6    7
+    #   tau  x  y  dsigma_t  dsigma_x  dsigma_y  v_x  v_y
+    #   8     9     10    11    12    13    14    15
+    #   pitt  pitx  pity  pixx  pixy  piyy  pizz  Pi
+
+    # pack surface data into a dict suitable for passing to frzout.Surface
+    return dict(
+        zip(['x', 'sigma', 'v'], np.hsplit(surface, [3, 6, 8])),
+        pi=dict(zip(['xx', 'xy', 'yy'], surface.T[11:14])),
+        Pi=surface.T[15]
+    )
+
+
 def run_hydro(fs, event_size, grid_step=0.1, tau_fs=0.5, eswitch=0.110, coarse: bool | float = False, hydro_args=None, quiet=False,
               time_step=0.1, maxTime=None):
     """
@@ -334,25 +357,7 @@ def run_hydro(fs, event_size, grid_step=0.1, tau_fs=0.5, eswitch=0.110, coarse: 
     if not quiet:
         logging.info('format: ITime, Time, Max Energy Density, Max Temp, iRegulateCounter, iRegulateCounterBulkPi')
 
-    surface = np.fromfile('surface.dat', dtype='f8').reshape(-1, 16)
-
-    # end event if the surface is empty -- this occurs in ultra-peripheral
-    # events where the initial condition doesn't exceed Tswitch
-    if surface.size == 0:
-        raise StopEvent('empty surface')
-
-    # surface columns:
-    #   0    1  2  3         4         5         6    7
-    #   tau  x  y  dsigma_t  dsigma_x  dsigma_y  v_x  v_y
-    #   8     9     10    11    12    13    14    15
-    #   pitt  pitx  pity  pixx  pixy  piyy  pizz  Pi
-
-    # pack surface data into a dict suitable for passing to frzout.Surface
-    return dict(
-        zip(['x', 'sigma', 'v'], np.hsplit(surface, [3, 6, 8])),
-        pi=dict(zip(['xx', 'xy', 'yy'], surface.T[11:14])),
-        Pi=surface.T[15]
-    )
+    return read_surface('surface.dat')
 
 
 # UrQMD raw particle format: the oversample (from 1), then the columns of the afterburner's output
@@ -389,6 +394,63 @@ def read_urqmd_output(path):
     if parts.size == 0:
         raise ValueError(f"No particles in {path}.")
     return parts
+
+
+SOFT_SPECIES = [('pion', 211), ('kaon', 321), ('proton', 2212), ('Lambda', 3122), ('Sigma0', 3212), ('Xi', 3312),
+                ('Omega', 3334)]  # (name, ID) for identified particle observables
+
+
+def soft_observables(parts, nsamples, species=SOFT_SPECIES):
+    """
+    The observables.json entries of the soft particles: the afterburner's output of nsamples oversamples (structured array
+    of URQMD_DTYPE, see read_urqmd_output). Multiplicities are per oversample; v_n and psi_n are from all oversamples
+    pooled.
+    """
+    results = {}
+    charged = (parts['charge'] != 0)
+    abs_eta = np.fabs(parts['eta'])
+
+    results['dNch_deta'] = \
+        np.count_nonzero(charged & (abs_eta < .5)) / nsamples
+
+    ET_eta = .6
+    results['dET_deta'] = \
+        parts['ET'][abs_eta < ET_eta].sum() / (2 * ET_eta) / nsamples
+
+    abs_ID = np.abs(parts['ID'])
+    midrapidity = (np.fabs(parts['y']) < .5)
+
+    pT = parts['pT']
+    phi = parts['phi']
+
+    for name, i in species:
+        cut = (abs_ID == i) & midrapidity
+        N = np.count_nonzero(cut)
+        results[f'dN_dy_{name}'] = N / nsamples
+        results[f'mean_pT_{name}'] = (0. if N == 0 else pT[cut].mean())
+
+    pT_alice = pT[charged & (abs_eta < .8) & (.15 < pT) & (pT < 2.)]
+    results['pT_fluct_N'] = pT_alice.size
+    results['pT_fluct_sum_pT'] = pT_alice.sum()
+    results['pT_fluct_sum_pTsq'] = np.inner(pT_alice, pT_alice)
+
+    phi_alice = phi[charged & (abs_eta < .8) & (.2 < pT) & (pT < 5.)]
+    flow_N = phi_alice.size
+    results['flow_N'] = flow_N
+
+    # Add soft flow vectors to result dictionary
+    try:
+        for n in np.arange(1, 8):  # Add in all flow vectors
+            phases = np.exp(1j * n * phi_alice).sum()
+
+            # The event-plane angle Psi_n, in (-pi/n, pi/n]: Q_n = |Q_n| exp(i n Psi_n). (Before 2026-12, psi_n was n Psi_n.)
+            results[f'psi_{n}'] = np.angle(phases) / n
+            results[f'v_{n}'] = np.abs(np.real(phases)
+                                    + 1j * np.imag(phases)) / flow_N
+    except:
+        logging.error('Problem pre-computing v_2 and psi_2!!!')
+        pass
+    return results
 
 
 # Function to generate a new HIC event and dump the files in the current working directory.
@@ -636,49 +698,7 @@ def generate_event(grid_max_target=config.soft_transport.all.GRID_MAX, grid_step
     # )
 
     logging.info('computing observables')
-    charged = (parts['charge'] != 0)
-    abs_eta = np.fabs(parts['eta'])
-
-    results['dNch_deta'] = \
-        np.count_nonzero(charged & (abs_eta < .5)) / nsamples
-
-    ET_eta = .6
-    results['dET_deta'] = \
-        parts['ET'][abs_eta < ET_eta].sum() / (2 * ET_eta) / nsamples
-
-    abs_ID = np.abs(parts['ID'])
-    midrapidity = (np.fabs(parts['y']) < .5)
-
-    pT = parts['pT']
-    phi = parts['phi']
-
-    for name, i in species:
-        cut = (abs_ID == i) & midrapidity
-        N = np.count_nonzero(cut)
-        results[f'dN_dy_{name}'] = N / nsamples
-        results[f'mean_pT_{name}'] = (0. if N == 0 else pT[cut].mean())
-
-    pT_alice = pT[charged & (abs_eta < .8) & (.15 < pT) & (pT < 2.)]
-    results['pT_fluct_N'] = pT_alice.size
-    results['pT_fluct_sum_pT'] = pT_alice.sum()
-    results['pT_fluct_sum_pTsq'] = np.inner(pT_alice, pT_alice)
-
-    phi_alice = phi[charged & (abs_eta < .8) & (.2 < pT) & (pT < 5.)]
-    flow_N = phi_alice.size
-    results['flow_N'] = flow_N
-
-    # Add soft flow vectors to result dictionary
-    try:
-        for n in np.arange(1, 8):  # Add in all flow vectors
-            phases = np.exp(1j * n * phi_alice).sum()
-
-            # The event-plane angle Psi_n, in (-pi/n, pi/n]: Q_n = |Q_n| exp(i n Psi_n). (Before 2026-12, psi_n was n Psi_n.)
-            results[f'psi_{n}'] = np.angle(phases) / n
-            results[f'v_{n}'] = np.abs(np.real(phases)
-                                    + 1j * np.imag(phases)) / flow_N
-    except:
-        logging.error('Problem pre-computing v_2 and psi_2!!!')
-        pass
+    results.update(soft_observables(parts, nsamples, species))
 
     # Save DukeQCD results file
     logging.info('Saving event UrQMD observables...')
