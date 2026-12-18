@@ -41,6 +41,11 @@ The layout and the attributes of the HepMC output are described in the docstring
   counts the events that `pythia.scattering` rejects for disallowed particles. It matters only for an absolute
   normalisation. To be settled by the cross-section pre-run of each batch (`production_analysis_notes.md`).
 
+- **`medium_*` attributes from few oversamples.** `medium_psi_n` and `medium_v_n` are copied from the medium's
+  `observables.json`, i.e. from as many oversamples as it had (one for `stored_events/Duke_avg/pbpb_30_50_cent_10k`:
+  psi_2 = -0.23, where 2000 resampled oversamples give 0.005). Analyses that need the event plane of an averaged
+  medium should take it from many soft oversamples (see `production_analysis_notes.md`).
+
 ## Conventions changed
 
 - From 2026-12, `psi_n` in `observables.json` is the event-plane angle Ψ_n, in (-π/n, π/n]. Media made before have

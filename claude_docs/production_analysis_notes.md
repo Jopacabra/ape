@@ -142,6 +142,47 @@ not needed then.
 - **Bootstrap.** Over hard events; the pp and medium versions of a hard event are resampled together (`hard_label`).
   The soft part: Poisson replicas of the counts (R_AA), or random particle groups of each oversample (v_n).
 
+## Jet observables with the soft background (2026-12-19)
+
+Studied for the signed per-particle deflection Δj (`signed_delta_j_per_particle_stage1/2.py`), pp and medium jets of
+`ape/results` (30-50% PbPb, averaged medium) embedded one to one in oversamples of the same hydro event (300 of the
+resampled abe1fcabdf12), jets 20-160 GeV, |y| < 0.3, constituents above 1 GeV, unweighted.
+
+- **The soft event.** frzout samples |y| < 2 (`ymax=2` in `collision.generate_event`): soft particles are flat in eta
+  (dN/deta ~ 640, pT density rho ~ 73 GeV per unit area, pT-weighted v_2 ~ 0.12) up to |eta| ~ 1.75 and fall beyond.
+  Jets at |y| < 0.3 with R <= 1 need |eta| < 1.3, so this range is enough here. For a boost-invariant medium a wider
+  range is exact and costs proportionally: `tools/resample_soft.py --ymax 3` gives the same plateau to |eta| ~ 3
+  (tested with 6 oversamples). It matters for forward jets or a forward event-plane reference, not for these jets.
+- **Constituent subtraction (CS) does not fit a per-particle count.** `jet_background.py` implements event-wide CS
+  (fjcontrib's ConstituentSubtractor is compiled in the env but has no Python binding), with rho(phi) modulated by
+  the background's v_2, v_4. A flat rho leaves the modulated background (more of it on the in-plane side of every cone),
+  which mimics the signal. Even with the modulation, CS keeps pT flow, not particle number. For pp jets of R = 1:
+  - it removes ~40% of the jet's particles above 1 GeV, the tails most;
+  - its soft survivors are ~40% of the constituents, and 2.4 times as many as in a cone of background alone (the
+    jet's particles take the ghosts);
+  - the modulation strips more pT from the in-plane side of the jet (A± -0.02), while the residual adds +0.09.
+  The net fake asymmetry for pp jets is A± = +0.010 ± 0.005 (R = 0.75) and +0.021 ± 0.005 (R = 1), with shape errors of
+  10-35%. Subtracting a background cone placed in another oversample does not fix it, because the residual depends on
+  the jet. CS stays the right tool for pT-flow observables (jet pT, mass, substructure): it is used to find the jets.
+- **Cone minus mean soft.** Count all particles within R of the jet axis, found on the CS event, without subtraction.
+  Then subtract the mean soft content of the same cone over all oversamples of the medium. In this model soft and
+  hard particles are independent and add, so this is exact on average. The flow at all orders, its eta dependence and
+  the frzout edge all enter, with no estimate of rho. Closure, against the truth-level cone:
+  - pp: the shape within a few % in all bins, A± equal within errors;
+  - medium jets: A± truth +0.010, +0.023, +0.024 against +0.015, +0.030, +0.029 (R = 0.4, 0.75, 1), each ± 0.005-0.008;
+    pp truth −0.009, −0.004, −0.003;
+  - the bias of selecting jets on the embedded event: about +1 particle per jet (+1% of the soft content at R = 1);
+  - the cost: errors on A± 1.0-1.5 times those of truth, from the soft fluctuations of the cone (~70 soft particles
+    above 1 GeV in R = 1).
+  This is the default of the embedded mode. The truth "constituents" (anti-kT) and the "cone" differ by ~10-15% in the
+  outer bins: compare truth and embedded with the same definition (`particles = "cone"` in truth mode).
+- **The event plane.** The `medium_psi_n`, `medium_v_n` attributes come from the stored medium's `observables.json`,
+  computed from the oversamples it had: one for `stored_events/Duke_avg/pbpb_30_50_cent_10k`, whose psi_2 = -0.23,
+  v_2 = 0.040. 2000 oversamples give psi_2 = 0.005, v_2 = 0.087. Stage 1's `psi2_source = "soft"` takes psi_2 from the
+  soft samples it is given (soft_file).
+- **The particle on the axis.** The WTA axis is the direction of a constituent, so each jet has one particle with
+  Δj = 0 exactly. Before 2026-12 it was counted in the bin just below 0; now it is left out.
+
 ## Data references in `analysis/`
 
 - `HEPData-ins1511868-v1-csv/`: CMS charged-hadron v_2{SP}, v_3{SP} (and cumulants), PbPb 5.02 TeV, up to 100 GeV
