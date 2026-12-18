@@ -49,6 +49,18 @@ class TestHadronization(unittest.TestCase):
         self.assertNotEqual(repeated[0], repeated[1])
         self.assertEqual(repeated, single)
 
+    def test_hadronize_n_is_hadronize_again(self):
+        """hadronize_n gives the hadrons of successive calls of hadronize, from the same random numbers."""
+        record = dijet()
+        hadronizer = pythia._initialized_hadronizer(True)
+        hadronizer.rndm.init(11)
+        repeated = [momenta(e) for e in event_pipeline.hadronize_n(record, 3)]
+        hadronizer.rndm.init(11)
+        single = [momenta(event_pipeline.hadronize(record)[0]) for _ in range(3)]
+        self.assertEqual(len(repeated), 3)
+        self.assertNotEqual(repeated[0], repeated[1])
+        self.assertEqual(repeated, single)
+
     def test_gives_up_on_records_that_never_succeed(self):
         attempts = []
         original = pythia.hadronizations

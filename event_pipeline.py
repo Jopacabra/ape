@@ -16,6 +16,7 @@ Read config at every call, never in default arguments: the coupling fit changes 
 import logging
 
 import numpy as np
+import pythia8
 
 import collision
 import config
@@ -175,6 +176,25 @@ def hadronize(record, keep_partons=False):
     if keep_partons:
         return pythia.ape_to_pythia(record, hadronize=False), True
     return None, True
+
+
+def hadronize_n(record, n, keep_partons=False, max_attempts=1000):
+    """
+    Up to n string hadronizations of the record, if jet.hadronization.STRING, within max_attempts attempts in all: returns
+    the successful ones as a list of Pythia events (copies), empty if none succeeded. With n = 1, the same as hadronize.
+    Without STRING, the list holds the partons once if keep_partons, else it is empty.
+    """
+    if not config.jet.hadronization.STRING:
+        return [pythia.ape_to_pythia(record, hadronize=False)] if keep_partons else []
+    events = []
+    for _, (success, event) in zip(range(max_attempts), pythia.hadronizations(record)):
+        if success:
+            events.append(pythia8.Event(event))
+            if len(events) == n:
+                break
+    if len(events) < n:
+        logging.warning(f"{len(events)} of {n} hadronizations succeeded in {max_attempts} attempts.")
+    return events
 
 
 def hadronize_repeated(record, n, seed=0, give_up_after=3):
