@@ -19,10 +19,21 @@ format itself and its open points are in `event_storage.md`. Update this file wh
 - **Soft oversamples per medium.** The soft particles of a medium (`s/`) are as many oversamples as frzout made
   (`soft_transport.frzout`). The stored `Duke_avg/pbpb_30_50_cent_10k` medium has a single one (2901 particles), so the
   soft v_n and the soft term of R_AA have large statistical errors (soft v_2 ~ +- 0.1 per pT bin), and its reference flow
-  vector for v_n is that of one event. More oversamples need only frzout and UrQMD on the stored `surface.dat`, no new
-  hydro. UrQMD (`urqmd-afterburner`, pinned submodule) builds with `local/ubuntu_install_duke.sh`'s commands and was
-  installed into the `ape` env on 2026-12-18. The medium id is the hash of `particles_out.dat`, so a resampled medium
-  is a new medium: hard events made before keep the old id. To be done.
+  vector for v_n is that of one event (v_2 = 0.040 from it, against 0.09 - 0.10 from 8 - 12 new oversamples).
+  `tools/resample_soft.py` makes new oversamples from the stored `surface.dat` (frzout and UrQMD, no new hydro), into a
+  new stored-event directory. UrQMD (`urqmd-afterburner`, pinned submodule) was installed into the `ape` env on
+  2026-12-18 with `local/ubuntu_install_duke.sh`'s commands. A resampled medium has a new medium id (the hash of its
+  `particles_out.dat`): hard events made before keep the old one, so new hard events are needed with it.
+  How many: the error of v_n per pT bin is ~ 1 / sqrt(2 N); a 30-50% oversample has ~93, 39, 15, 2, 1 charged hadrons
+  (|eta| < 1) in 1-1.5, 1.5-2, 2-3, 3-4, 4-6 GeV, so 2000 oversamples give ~0.002, 0.003, 0.004, 0.011, 0.016. Above
+  ~4 GeV the hard particles take over the yield. 2000 oversamples take ~1.7 GB on disk (`particles_in/out.dat`), and
+  each production's `s/<medium_id>.dat` grows to ~0.8 GB.
+  Done for `Duke_avg/pbpb_30_50_cent_10k` on 2026-12-18: 2000 oversamples in 20 min on 7 workers, made in the
+  `ape-claude` clone (`stored_events/Duke_avg/pbpb_30_50_cent_10k_os2000`, medium id abe1fcabdf12; its links point to the
+  source in `ape/stored_events`). Soft v_2 = 0.087 with Psi_2 = 0.005 and v_3 = 0.0007 (the smooth, aligned medium has
+  Psi_2 = 0 and v_3 = 0). Charged-hadron v_2{SP}(pT) (|eta| < 1, reference 1 <= |eta| < 2): 0.141 +- 0.002, 0.181 +-
+  0.003, 0.232 +- 0.005, 0.307 +- 0.014, 0.38 +- 0.03 in the bins above, equal to <cos 2 phi> about the known plane
+  Psi_2 = 0 (a check of the method); v_3{SP} is undefined (reference correlation <= 0).
 - **Rapidity window of the hard process.** `RAP_MAX` / `BOOST_MAX` of 0.1 generate hard scatterings near midrapidity
   only. Ratios (R_AA, v_n of hard particles) are hardly affected, but the absolute hard yield per collision in |eta| < 1
   is underestimated, and with it N_hard below (the soft term of R_AA is then too large).

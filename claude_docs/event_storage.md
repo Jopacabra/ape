@@ -32,6 +32,11 @@ The layout and the attributes of the HepMC output are described in the docstring
   only the generated hard scatterings, not the full pp yield per inelastic collision (no soft or MPI pp, no scattering
   outside the rapidity window), so the soft term is far too large there (≈ +20 at 1-2.4 GeV).
 
+- **`--pairing all` with many soft oversamples.** `combine_events.py` reads a hard event's file again for every soft
+  oversample (a GenEvent can't be copied), and writes as many events: with the 2000 oversamples of a resampled medium
+  (`tools/resample_soft.py`), 2000 times the work and output per hadronization. Use `--pairing one` there, or add a
+  pairing with a fixed number of oversamples per hadronization.
+
 - **Pythia's cross section is slightly too large.** `sigmaGen`, stored as the GenCrossSection of the hard events, also
   counts the events that `pythia.scattering` rejects for disallowed particles. It matters only for an absolute
   normalisation.
