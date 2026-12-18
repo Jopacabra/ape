@@ -1,0 +1,103 @@
+"""
+Tests for event_pipeline.py: the bookkeeping of the evolution in rounds, and the shared hadronization loop. No medium needed.
+
+Run from the project root (needs user_config.yml and pythia8):
+    python -m unittest tests.test_event_pipeline -v
+"""
+import os
+import sys
+import unittest
+from unittest import mock
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config  # noqa: E402
+import event_pipeline  # noqa: E402
+import hard_particles  # noqa: E402
+import pythia  # noqa: E402
+
+
+class Medium:
+    tau0 = 0.37
+
+
+def dijet(acol=None, **record):
+    """A q qbar pair at 80 GeV, color connected unless acol says otherwise, behind Pythia's 'event as a whole' entry."""
+    particles = [hard_particles.Particle(id=90, px=0.0, py=0.0, pz=0.0, t=0.01, col=0, acol=0, tag=0, status=-11),
+                 hard_particles.Particle(id=2, px=80.0, py=0.0, pz=5.0, t=0.01, col=101, acol=0, tag=1, status=23),
+                 hard_particles.Particle(id=-2, px=-80.0, py=0.0, pz=-5.0, t=0.01, col=0, acol=acol or 101, tag=2, status=23)]
+    return hard_particles.EventRecord(particles=particles, **record)
+
+
+def momenta(event):
+    return [(event[i].id(), event[i].px(), event[i].py(), event[i].pz()) for i in range(event.size())]
+
+
+class TestHadronization(unittest.TestCase):
+    def test_repeated_is_hadronize_again(self):
+        """hadronize_repeated gives the hadrons of successive calls of ape_to_pythia, the first one with the same seed."""
+        record = dijet()
+        repeated = [momenta(e) for e in event_pipeline.hadronize_repeated(record, 3, seed=17)]
+        single = []
+        for seed in (17, 0, 0):  # 0: go on with the random numbers of the last call
+            event, success = pythia.ape_to_pythia(record, seed=seed)
+            self.assertTrue(success)
+            single.append(momenta(event))
+        self.assertEqual(len(repeated), 3)
+        self.assertGreater(len(repeated[0]), 10)
+        self.assertNotEqual(repeated[0], repeated[1])
+        self.assertEqual(repeated, single)
+
+    def test_gives_up_on_records_that_never_succeed(self):
+        attempts = []
+        original = pythia.hadronizations
+
+        def counted(*args, **kwargs):
+            for result in original(*args, **kwargs):
+                attempts.append(result[0])
+                yield result
+
+        with mock.patch.object(pythia, "hadronizations", counted):
+            self.assertEqual(list(event_pipeline.hadronize_repeated(dijet(acol=102), 100, seed=5)), [])
+        self.assertEqual(attempts, [False] * 3)
+        event, success = pythia.ape_to_pythia(dijet(acol=102), seed=5, max_attempts=4)
+        self.assertFalse(success)
+
+
+class TestEvolution(unittest.TestCase):
+    def setUp(self):
+        self.saved = config.jet.tauf.VACUUM
+        config.jet.tauf.VACUUM = True
+
+    def tearDown(self):
+        config.jet.tauf.VACUUM = self.saved
+
+    def test_pp_reference_keeps_the_record(self):
+        record = dijet(event_x0=1.5, event_y0=-2.0, event_tau0=0.01, meta={"pTHat": 80.0})
+        vacuum = event_pipeline.pp_reference(record, Medium.tau0, np.random.default_rng(1))
+        self.assertEqual(len(record.particles), 3)  # not modified
+        self.assertGreater(len(vacuum.particles), 5)
+        self.assertEqual((vacuum.event_x0, vacuum.event_y0, vacuum.event_tau0, vacuum.meta), (1.5, -2.0, 0.01, {"pTHat": 80.0}))
+
+    def test_rounds_in_any_order(self):
+        """Results of a round that come back in any order, as from a pool, keep tag == index and evolve every parton once."""
+        rng = np.random.default_rng(2)
+        evolved = []
+
+        def backwards(partons):
+            evolved.extend(p.tag for p in partons)
+            results = [event_pipeline.evolve_parton(p.copy(), Medium(), rng, pT_min=1e9) for p in partons]  # copies, as from a pool
+            return reversed(results)
+
+        record = dijet()
+        event_pipeline.evolve_in_medium(record, Medium(), rng, evolve_round=backwards)
+        self.assertGreater(len(record.particles), 10)
+        self.assertEqual([p.tag for p in record.particles], list(range(len(record.particles))))
+        self.assertEqual(sorted(evolved), list(range(3, len(record.particles))))  # all live copies and emissions, once
+        with self.assertRaises(ValueError):
+            event_pipeline.evolve_in_medium(dijet(), Medium(), rng, pT_min=1.0, evolve_round=backwards)
+
+
+if __name__ == "__main__":
+    unittest.main()

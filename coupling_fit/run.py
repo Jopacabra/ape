@@ -29,8 +29,9 @@ import fit as fitting  # noqa: E402
 import pool  # noqa: E402
 
 # Everything that can change the generated events
-PHYSICS_CODE = ["collision.py", "config.py", "formation.py", "hard_particles.py", "parton_evolution.py", "plasma.py",
-                "plasma_interaction.py", "pythia.py", "radiation.py", "utilities.py", "vacuum_shower.py", "coupling_fit/generate.py"]
+PHYSICS_CODE = ["collision.py", "config.py", "event_pipeline.py", "formation.py", "hard_particles.py", "parton_evolution.py",
+                "plasma.py", "plasma_interaction.py", "pythia.py", "radiation.py", "utilities.py", "vacuum_shower.py",
+                "coupling_fit/generate.py"]
 
 
 class Stop(Exception):

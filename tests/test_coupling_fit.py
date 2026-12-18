@@ -23,8 +23,8 @@ import fit as fitting  # noqa: E402
 import pool  # noqa: E402
 import run as workflow  # noqa: E402
 import config  # noqa: E402
+import event_pipeline  # noqa: E402
 import hard_particles  # noqa: E402
-import parton_evolution  # noqa: E402
 
 DATA = os.path.join(PROJECT, "coupling_fit", "data", "CMS_PbPb_5020_30_50_RAA_Table11.csv")
 
@@ -245,22 +245,20 @@ class TestWorkflow(unittest.TestCase):
 
 class TestMediumEvolution(unittest.TestCase):
     def test_only_soft_partons_is_the_vacuum_shower(self):
-        """With all partons below pT_min, evolve_event_in_medium is evolve_event_in_vacuum."""
+        """With all partons below pT_min, the evolution in the medium is the vacuum shower."""
         def event():
             partons = [hard_particles.Particle(id=21, px=s * 80.0, py=0.0, pz=5.0, t=0.01, col=101 + i, acol=102 - i, tag=i, status=23)
                        for i, s in enumerate((1, -1))]
-            e = hard_particles.EventRecord(particles=partons)
-            e.spawn_child_particles()
-            return e
+            return hard_particles.EventRecord(particles=partons)
 
         class Medium:
             tau0 = 0.37
 
         saved, config.jet.tauf.VACUUM = config.jet.tauf.VACUUM, True
         try:
-            a, b = event(), event()
-            parton_evolution.evolve_event_in_vacuum(a, Medium.tau0, np.random.default_rng(3))
-            parton_evolution.evolve_event_in_medium(b, Medium(), np.random.default_rng(3), pT_min=1e9)
+            a = event_pipeline.pp_reference(event(), Medium.tau0, np.random.default_rng(3))
+            b = event()
+            event_pipeline.evolve_in_medium(b, Medium(), np.random.default_rng(3), pT_min=1e9)
         finally:
             config.jet.tauf.VACUUM = saved
         self.assertGreater(len(a.particles), 4)

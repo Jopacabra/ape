@@ -5,18 +5,16 @@ A case is "pp" (the same hard events in vacuum) or a coupling, e.g. "g2.000". Ev
 number), so every case sees the same hard events at the same production points, in any order and after any interruption. Couplings
 can be added later without redoing anything.
 
-Import only after APE_CONFIG has been set (run.py does).
+The steps of an event are those of event_pipeline.py, which evolve_jet.py also uses. Import only after APE_CONFIG has been set
+(run.py does).
 """
 import logging
 import os
 
 import numpy as np
 
-import collision
 import config
-import parton_evolution
-import pythia
-import utilities
+import event_pipeline
 
 MAX_SEED = 900_000_000  # of Pythia
 
@@ -39,34 +37,17 @@ def rng_for(seed, event, stream):
 def hard_event(event, seed, medium):
     """Hard scattering number `event` with its shower up to tau_0, at a production point sampled in the medium."""
     # The sampling of the production point and of some colors uses the module's generator. Restart it for every event.
-    utilities.rng.bit_generator.state = rng_for(seed, event, 0).bit_generator.state
-    x, y = collision.generate_jet_seed_point(medium)[:2]
-    record, weight = pythia.scattering(t=config.jet.TAU_PROD, x=x, y=y, z=0.0, seed=1 + (seed + event) % (MAX_SEED - 1),
-                                       tau0=medium.tau0)
-    if config.jet.hadronization.STRING and not config.jet.hadronization.COLOR_FLOW:
-        record.proximity_color()
-    record.spawn_child_particles()
-    return record, weight
+    return event_pipeline.make_hard_event(medium, pythia_seed=1 + (seed + event) % (MAX_SEED - 1),
+                                          restart_rng=rng_for(seed, event, 0))
 
 
 def hadron_yields(record, n_hadronizations, edges, eta_max, seed):
-    """
-    Mean number of charged hadrons per pT bin over many hadronizations of the same partons, and how many succeeded.
-
-    Same as calling pythia.ape_to_pythia many times, but the event record is built only once, which takes longer than to hadronize it.
-    Some events never succeed, because of their color connections: give up on them early.
-    """
-    partons = pythia.ape_to_pythia(record, seed=seed, hadronize=False)  # a copy. Also sets the seed of the hadronizer
-    hadronizer = pythia._initialized_hadronizer(True)
+    """Mean number of charged hadrons per pT bin over many hadronizations of the same partons, and how many succeeded."""
     counts, n_ok = np.zeros(len(edges) - 1), 0
-    for i in range(n_hadronizations):
-        hadronizer.event = partons
-        if hadronizer.next():
-            n_ok += 1
-            pT = [p.pT() for p in hadronizer.event if p.isFinal() and p.isCharged() and abs(p.eta()) < eta_max]
-            counts += np.histogram(pT, edges)[0]
-        elif n_ok == 0 and i >= 2:
-            break
+    for event in event_pipeline.hadronize_repeated(record, n_hadronizations, seed=seed):
+        n_ok += 1
+        pT = [p.pT() for p in event if p.isFinal() and p.isCharged() and abs(p.eta()) < eta_max]
+        counts += np.histogram(pT, edges)[0]
     return (counts / n_ok if n_ok else np.full(len(counts), np.nan)), n_ok
 
 
@@ -84,10 +65,10 @@ def run_event(event, case, gen, edges, medium):
         record, weight = hard_event(event, gen["SEED"], medium)
         rng = rng_for(gen["SEED"], event, 1 if i == 0 else 1_000_000 + i)
         if case == "pp":
-            parton_evolution.evolve_event_in_vacuum(record, medium.tau0, rng)
+            record = event_pipeline.pp_reference(record, medium.tau0, rng)
         else:
             pT_min = max(gen["PARTON_PT_MIN"], gen["PARTON_PT_MIN_OVER_PTHAT"] * record.meta["pTHat"])
-            parton_evolution.evolve_event_in_medium(record, medium, rng, pT_min=pT_min)
+            event_pipeline.evolve_in_medium(record, medium, rng, pT_min=pT_min)
         results.append(hadron_yields(record, n_had, edges, gen["ETA_MAX"], int(seeds[i])))
     good = [yields for yields, n_ok in results if n_ok]
     return (weight, record.meta["pTHat"], np.mean(good, axis=0) if good else np.full(len(edges) - 1, np.nan),

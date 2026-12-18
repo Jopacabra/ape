@@ -78,34 +78,6 @@ def evolve_event_in_vacuum(event: hard_particles.EventRecord, tau0, rng):
         i += 1
 
 
-def evolve_event_in_medium(event: hard_particles.EventRecord, medium: plasma.plasma, rng, pT_min=0.0):
-    """
-    Evolve every live parton of the event, and everything they emit, in the medium. Same steps as the event loop of evolve_jet.py with
-    jet.tauf.VACUUM, but in one process. Call after event.spawn_child_particles(). Modifies the event in place.
-
-    pT_min [GeV]: partons that start with less do not see the medium and only shower in vacuum, like those at large rapidity. Saves
-    most of the time if only hadrons far above pT_min matter, since nearly all partons are soft.
-    """
-    if not config.jet.tauf.VACUUM:
-        raise NotImplementedError("evolve_event_in_medium needs jet.tauf.VACUUM.")
-    generation = {}  # of partons radiated in the medium or in vacuum. Not in there: 0
-    i = 0
-    while i < len(event.particles):
-        particle = event.particles[i]
-        if particle.status > 0 and (particle.isg or particle.isq) and not particle.thermalized:
-            if np.abs(particle.rap) > config.jet.RAP_MAX_EVOLVE or particle.pT < pT_min:
-                momenta, coords = evolve_in_vacuum(particle, medium.tau0, rng)
-            else:
-                momenta, coords, _ = evolve_particle(particle, medium, rng=rng)
-            info = particle.emission_info
-            spawned = event.spawn_emissions(i, momenta, coords)
-            for p, emission in zip(spawned, info):
-                generation[p.tag] = generation.get(i, 0) + 1
-                if generation[p.tag] > config.jet.RAD_GENS and not emission["vacuum"]:
-                    thermalize(p, medium, rng)
-        i += 1
-
-
 def thermalize(particle, medium, rng):
     """
     Make a parton part of the fluid: it moves with its fluid cell until the medium ends there (T < T_HRG, or the end of the
