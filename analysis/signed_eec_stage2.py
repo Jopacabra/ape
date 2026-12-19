@@ -48,9 +48,12 @@ pair_metric = "dR"       # "proj": signed dphi (dy for "eta");  "dR": sgn * sqrt
 eec_power = 1.0          # pair weight (pT_i pT_j / pT_jet^2)^eec_power; pT_jet is the CS jet's in embedded mode
 normalization = "jets"   # "jets": (1/N_jet) dSigma/dxi ;  "area": unit integral
 
-# Binning -- mirror-symmetric about 0 (required for the fold). Pairs beyond rl_max are dropped (their weight is printed).
+# Binning -- mirror-symmetric about 0 (required for the fold), n_half bins per side for each R, from 0 (log: rl_min) to
+# the largest |xi| of that R. Pairs beyond it are dropped (their weight is printed).
 binning = "log"          # "log" or "linear"
-rl_min, rl_max, n_half = 0.01, 0.4, 10
+rl_min, n_half = 0.01, 10
+rl_max = None            # None: 2R for each R, the largest distance of two particles in the cone (constituents of the
+                         # WTA axis can lie slightly beyond R); a number: the same cutoff for every R
 max_pairs_per_block = 2_000_000
 
 plot_group = "ratio"     # "ratio", "diff", "both", "m", or "v"
@@ -63,19 +66,24 @@ diff_norm = "pp"         # "diff" only: "pp" -> (D+ - D-)/(S_pp+ + S_pp-);  "sel
 asym_mirror = False      # also draw the (redundant) antisymmetric copy at -|xi|
 
 # ---------- binning ----------
-def make_edges():
+def xi_max(R):
+    return 2.0 * R if rl_max is None else float(rl_max)
+
+def make_edges(R):
+    top = xi_max(R)
     if binning == "log":
-        pos = np.concatenate([[0.0], np.geomspace(rl_min, rl_max, n_half)])
+        if not rl_min < top:
+            raise ValueError(f"rl_min {rl_min} must be below the cutoff {top} of R = {R}")
+        pos = np.concatenate([[0.0], np.geomspace(rl_min, top, n_half)])
     else:
-        pos = np.linspace(0.0, rl_max, n_half + 1)
+        pos = np.linspace(0.0, top, n_half + 1)
     return np.concatenate([-pos[:0:-1], pos])
 
-edges = make_edges()
-widths = np.diff(edges)
-nb = len(edges) - 1
-h = nb // 2
-assert nb % 2 == 0 and np.allclose(edges, -edges[::-1]), "bins must be mirror-symmetric"
-asym_edges = edges[h:]
+EDGES = {R: make_edges(R) for R in R_list}
+nb = 2 * n_half
+h = n_half
+for _e in EDGES.values():
+    assert len(_e) - 1 == nb and np.allclose(_e, -_e[::-1]), "bins must be mirror-symmetric"
 
 def centers(e):
     lo, hi = e[:-1], e[1:]
@@ -117,7 +125,8 @@ def group_pairs(ca, cb, within):
 class Pairs:
     """Accumulates the signed EEC of the kept jets: C (Nk, nb), sum over pairs of (pT_i pT_j / pT_jet^2)^n."""
 
-    def __init__(self, kj):
+    def __init__(self, kj, edges):
+        self.edges = edges
         self.nk = len(kj)
         self.jpt2 = kj["pt"].astype(np.float64) ** 2
         if deflection_dir == "phi":
@@ -140,7 +149,7 @@ class Pairs:
             val = np.sign(toward) * np.hypot(dy, dphi) if pair_metric == "dR" else toward
             val = np.where(toward == 0, np.nan, val)              # no side -> excluded
             wgt = coef * (pa * pb / self.jpt2[j]) ** eec_power
-            bi = bin_index(val, edges)
+            bi = bin_index(val, self.edges)
             ok = bi >= 0
             self.C += np.bincount(j[ok] * nb + bi[ok], weights=wgt[ok], minlength=self.nk * nb)
             if coef > 0 and within:
@@ -172,7 +181,7 @@ def select(table, n, keep):
 def eec_matrix(case, R, jets, keep, use):
     kj = jets[keep]
     nk = len(kj)
-    pairs = Pairs(kj)
+    pairs = Pairs(kj, EDGES[R])
     jet = np.arange(nk)
     if use == "constituents":
         S, _, s0, sc = select(load(case, R, "cons"), jets["n"], keep)
@@ -249,8 +258,8 @@ def analyze(case, R):
     wj = np.ones(int(keep.sum())) if unweighted else jets["w"][keep].astype(np.float64)
     return dict(A=wj[:, None] * C, wj=wj, labels=jets["label"][keep]), jets[keep]
 
-def spectrum(num, norm):
-    return num / (norm * widths)
+def spectrum(num, norm, R):
+    return num / (norm * np.diff(EDGES[R]))
 
 data, kept = {}, {}
 for R in R_list:
@@ -276,7 +285,7 @@ for R in R_list:
             norm_c, norm_b = d["wj"].sum(), (m @ d["wj"])[:, None]
         else:
             norm_c, norm_b = num_c.sum(), num_b.sum(axis=1, keepdims=True)
-        res[R][case] = dict(central=spectrum(num_c, norm_c), reps=spectrum(num_b, norm_b))
+        res[R][case] = dict(central=spectrum(num_c, norm_c, R), reps=spectrum(num_b, norm_b, R))
 print(f"\nbootstrap: {n_bootstrap_samples} replicates over {len(labels)} hard events")
 
 # ---------- derived quantities ----------
@@ -299,10 +308,10 @@ def top_series(R):
     return [(g, top_value(R, g, "central"), finite_std(top_value(R, g, "reps")), *style[g])
             for g in groups]
 
-def pm(x):
+def pm(x, R):
     """Signed spectrum (..., nb) -> (S+, S-) each (..., nb/2 + 1), ordered by |xi|;
     last column = integral over all |xi| bins (bin widths mirror-symmetric -> consistent)."""
-    xw = x * widths
+    xw = x * np.diff(EDGES[R])
     p, n = x[..., h:], x[..., :h][..., ::-1]
     ip = np.asarray(np.nansum(xw[..., h:], axis=-1))[..., None]
     inn = np.asarray(np.nansum(xw[..., :h], axis=-1))[..., None]
@@ -310,8 +319,8 @@ def pm(x):
 
 def asym_value(R, g, key):
     """key = 'central' or 'reps'. Returns (..., nb/2 + 1); last entry = integrated."""
-    mp, mn = pm(res[R]["m"][key])
-    vp, vn = pm(res[R]["v"][key])
+    mp, mn = pm(res[R]["m"][key], R)
+    vp, vn = pm(res[R]["v"][key], R)
     if g == "m":
         return (mp - mn) / (mp + mn)
     if g == "v":
@@ -345,8 +354,7 @@ for R in R_list:
     print(f"  {R:>5} " + " ".join(f"{c:>20}" for c in cells))
 
 # ---------- plot ----------
-bin_centers = centers(edges)
-asym_centers = centers(asym_edges)
+x_max = max(xi_max(R) for R in R_list)
 
 side = r"\psi_2" if deflection_dir == "phi" else r"\eta"
 if pair_metric == "proj":
@@ -373,7 +381,7 @@ def band(ax, x, y, e, c, ls, lab, ms=7, hollow=False):
 
 for i, R in enumerate(R_list):
     for g, vals, errs, ls, suffix in top_series(R):
-        band(axis, bin_centers, vals, errs, colors[i], ls, f"R={R}{suffix}")
+        band(axis, centers(EDGES[R]), vals, errs, colors[i], ls, f"R={R}{suffix}")
 
 base = rf"$\Sigma_{{\rm EEC}}({var})$"
 top_ylabel = {"ratio": r"$\Sigma_{\rm EEC}^{\rm PbPb}/\Sigma_{\rm EEC}^{\rm pp}$",
@@ -386,20 +394,21 @@ if top_ylim is not None:
 # x scale (shared with the lower panel)
 if binning == "log":
     axis.set_xscale("symlog", linthresh=rl_min, linscale=0.5)
-axis.set_xlim(-rl_max, rl_max)
+axis.set_xlim(-x_max, x_max)
 
 # ---- asymmetry panel ----
 if axr is not None:
     axr.axhline(0, color="black", lw=1.2, ls="--", alpha=0.5, zorder=1)
     axr.axvline(0, color="0.6", lw=0.8, zorder=1)
     if not asym_mirror:
-        axr.axvspan(-rl_max, 0, color="0.92", lw=0, zorder=0)
+        axr.axvspan(-x_max, 0, color="0.92", lw=0, zorder=0)
         axr.text(0.02, 0.92, rf"folded: $A(|{var}|)$ at $+|{var}|$", transform=axr.transAxes,
                  fontsize=7, va="top", ha="left", color="0.35")
     ymax = 0.0
     ymin = 0.0
     print("\n=== asymmetry panel ===")
     for i, R in enumerate(R_list):
+        asym_centers = centers(EDGES[R][h:])
         for g, vals, errs, ls, suffix in asym_series(R):
             y, e = vals[:-1], errs[:-1]
             band(axr, asym_centers, y, e, colors[i], ls, None, ms=4)
@@ -450,7 +459,8 @@ inplot_label(axis, [
      rf"${rap_min_jet_axis:g} < |y_{{jet}}| < {rap_max_jet_axis:g}$", {}),
     (rf"$p_{{T}}^{{const}} > {cons_minpt:g}$ GeV, "
      rf"${rap_min_jet_finder:g} < |y_{{const}}| < {rap_max_jet_finder:g}$", {}),
-    (rf"$w = (p_{{T,i}}p_{{T,j}}/p_{{T,jet}}^2)^{{{eec_power:g}}}$, " + fence_txt, {}),
+    (rf"$w = (p_{{T,i}}p_{{T,j}}/p_{{T,jet}}^2)^{{{eec_power:g}}}$, " + fence_txt
+     + (r", $|\xi| < 2R$" if rl_max is None else rf", $|\xi| < {rl_max:g}$"), {}),
 ])
 
 # ---- ALICE/CMS-like axes styling ----

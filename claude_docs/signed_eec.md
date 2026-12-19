@@ -35,6 +35,9 @@ folded asymmetry A± in bins of |ξ|. Jets within φ_fence/2 of the in-plane or 
   the CS event. Stage 2's `particles`: `"constituents"` (truth default), `"cone"` (all particles within R of the axis),
   `"cone_minus_bkg"` (embedded default), `"cone_hard"` (embedded: the hard particles of the same cone, model truth, for
   closure only). `unweighted = True` for closure tests.
+- **R_L range per R.** Each R has `n_half` bins per side out to 2R, the largest distance of two particles in its cone
+  (`rl_max = None`); a number sets the same cutoff for all R (it was 0.4 for all R, which dropped 4% of the EEC weight at
+  R = 0.4 and 21-31% at R = 0.75 and 1, truth constituents). The integrated A± depends on the range.
 - **Loose rapidity cut.** The background cones take ~10 times the space of the cones (561 MB for 9252 events with
   `loose_jet_maxrap = 0.5`): set it in embedded mode.
 
