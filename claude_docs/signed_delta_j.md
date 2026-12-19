@@ -154,6 +154,10 @@ There are no committed scripts; this is the procedure.
 
 ## Open points
 
+- **Jet input threshold.** Stage 1 clusters the CS event with `pTmin_jet_finder = 1` GeV applied after CS. That puts
+  the CS jet pT ~9% below the truth jet's (median; `signed_eec.md`, "Jet pT after CS"), so the jet pT window selects
+  different jets in truth and embedded mode. The counts are per particle and A± is a ratio, so the effect is through the
+  selection only; not measured. The signed EEC clusters all particles (threshold 0) for this reason.
 - The rapidity range is enough for jets at |y| < 0.3 with R <= 1 (|η| < 1.3; CS within |y| < 1.6). Forward jets or a
   forward event-plane reference need a wider soft sample: `tools/resample_soft.py --ymax 3` extends the plateau to
   |η| ~ 3, exactly for a boost-invariant medium.

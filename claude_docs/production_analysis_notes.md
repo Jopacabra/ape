@@ -159,6 +159,14 @@ Found with the signed per-particle deflection Δj; the details, the strategies t
   event, without subtraction, and subtract the mean soft content of the same cone over all oversamples of the medium.
   Soft and hard particles are independent and add in this model, so this is exact on average, up to the bias of
   selecting jets on the embedded event (~+1 particle per jet).
+- **Pair observables: cone minus background pairs.** For pair sums (EEC) the same principle needs four terms,
+  Π(S) - Π(S x B) + Π(B x B') - Π(B), with cones B, B' of other oversamples (`signed_eec.md`). It is exact for pair
+  sums; a per-jet normalization by the CS jet pT, which holds residual soft of the same cone, biases it where the
+  soft terms dominate (R = 1, R_L > 0.2: -5 to -14%).
+- **Jet input threshold before CS, not after.** Cluster the CS event from all particles and apply pT cuts only to the
+  particles an observable uses. A 1 GeV threshold after CS drops the soft survivors that make up for the pT CS took from
+  hard particles: CS jets came out ~9% below their truth jets (median). Without it they agree at R = 0.4 (0.985) and
+  are ~3% above at R = 1 (CS keeps upward fluctuations). The Δj stage 1 still uses the threshold.
 - **Event plane of an averaged medium.** Take it from many soft oversamples, not from the `medium_psi_n` attribute
   (see `event_storage.md`).
 - **Closure tests are unweighted.** With N_eff ~ 100 the weighted results are noise, and a background artifact does
