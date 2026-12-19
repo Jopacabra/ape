@@ -37,7 +37,7 @@ sys.path.insert(0, '..')
 import observables
 import jet_background as jb
 from scipy.spatial import cKDTree
-from combine_events import SoftSamples, hepmc_files
+from combine_events import hepmc_files
 
 # ---------------- settings ----------------
 hepmc_dir = "../results/hepmc/"
@@ -126,27 +126,12 @@ def deflections(jet_phi, jet_rap, phi, rap, psi2):
     return np.sign(jet_rap) * (rap - jet_rap) if jet_rap != 0 else np.full(len(phi), np.nan)
 
 
-class Embedding:
-    """
-    The soft samples of a medium, their background density and the pool of all their particles (one medium at a time). One
-    per worker process (embedding()), kept across chunks, so that each worker reads a soft file once.
-    """
+class Embedding(jb.Embedding):
+    """jet_background.Embedding, with the pool of all soft particles of the medium for the mean soft cone."""
 
-    def __init__(self, hepmc_dir):
-        self.soft = SoftSamples(hepmc_dir)
-        if soft_file is not None:
-            self.soft.path = lambda _key: soft_file
-        self.key = None
-
-    def samples(self, event):
-        mid = soft_file if soft_file is not None else attr(event, "medium_id")
-        if mid != self.key:
-            self.key = mid
-            self.list = self.soft(mid)
-            self.background = jb.Background.from_samples(self.list, cs_max_rap, rho_harmonics)
-            self.psi2 = jb.Background.from_samples(self.list, cs_max_rap, (2,)).harmonics[2][1]
-            self.pool_tree, self.pool = self.make_pool(self.list)
-        return self.list
+    def load(self, samples):
+        super().load(samples)
+        self.pool_tree, self.pool = self.make_pool(samples)
 
     @staticmethod
     def make_pool(samples):
@@ -157,13 +142,6 @@ class Embedding:
         y, phi = jb.rapidity(px, py, pz, e)[sel], np.arctan2(py, px)[sel]
         tree = cKDTree(np.column_stack([y + 100.0, np.mod(phi, 2 * np.pi)]), boxsize=[1e6, 2 * np.pi])
         return tree, (pt[sel], y, phi, len(samples))
-
-    def subtract(self, px, py, pz, e):
-        bg = self.background
-        if rho_mode == "grid_median":
-            bg = bg.scaled(jb.grid_median_rho(px, py, pz, e, cs_max_rap))
-        return jb.constituent_subtraction(px, py, pz, e, bg, max_rap=cs_max_rap, ghost_area=cs_ghost_area,
-                                          max_distance=cs_max_distance, alpha=cs_alpha)
 
     def soft_mean(self, jet_phi, jet_rap, R, psi2):
         """Mean soft counts in the cone of radius R about the axis: (n_thresholds, 2 cone_bins_per_side) in Delta j / R."""
@@ -181,7 +159,9 @@ _embedding = None
 def embedding():
     global _embedding
     if _embedding is None:
-        _embedding = Embedding(hepmc_dir)
+        _embedding = Embedding(hepmc_dir, soft_file, max_rap=cs_max_rap, ghost_area=cs_ghost_area,
+                               max_distance=cs_max_distance, alpha=cs_alpha, rho_mode=rho_mode,
+                               rho_harmonics=rho_harmonics)
     return _embedding
 
 
@@ -224,9 +204,7 @@ def process_file(path, acc, embedding):
         cone_particles = (px, py, pz, e)
         rap_max = rap_max_jet_finder
         if mode == "embedded":
-            samples = embedding.samples(event)
-            sx, sy, sz, se = samples[(label + had) % len(samples)][:4]   # as combine_events.py --pairing one
-            cone_particles = tuple(np.concatenate(a) for a in ((px, sx), (py, sy), (pz, sz), (e, se)))
+            cone_particles = embedding.embed(event, px, py, pz, e, label, had)
             px, py, pz, e = embedding.subtract(*cone_particles)
             rap_max = min(rap_max_jet_finder, cs_max_rap)
         jpx, jpy, jpz, je = jet_input(px, py, pz, e, rap_max)

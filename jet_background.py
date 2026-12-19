@@ -128,3 +128,68 @@ def constituent_subtraction(px, py, pz, e, background, max_rap=1.6, ghost_area=0
     out_e = np.where(inside, mt * np.cosh(y), e)
     out = (out_px[keep], out_py[keep], out_pz[keep], out_e[keep])
     return out + (np.flatnonzero(keep),) if return_index else out
+
+
+class Embedding:
+    """
+    The soft samples of one medium at a time, to embed hard events in: their background density (for CS), their event
+    plane, and the oversample a hadronization is paired with. Keep one per worker process across files, so that each
+    worker reads a soft file once.
+
+    soft_file: None for hepmc_dir/s/<medium_id>.dat of each event (combine_events.SoftSamples), or one soft file for
+    every event (e.g. more oversamples of the same hydro event, tools/resample_soft.py). The CS settings are those of
+    constituent_subtraction; rho_mode "medium" takes rho_0 from the soft samples, "grid_median" each event's own
+    (FastJet), with the shape of the samples' v_n (rho_harmonics) in both.
+    """
+
+    def __init__(self, hepmc_dir, soft_file=None, max_rap=1.6, ghost_area=0.01, max_distance=0.4, alpha=0.0,
+                 rho_mode="medium", rho_harmonics=(2, 4)):
+        from combine_events import SoftSamples
+        self.soft = SoftSamples(hepmc_dir)
+        self.soft_file = soft_file
+        if soft_file is not None:
+            self.soft.path = lambda _key: soft_file
+        self.cs = dict(max_rap=max_rap, ghost_area=ghost_area, max_distance=max_distance, alpha=alpha)
+        if rho_mode not in ("medium", "grid_median"):
+            raise ValueError(rho_mode)
+        self.rho_mode, self.rho_harmonics = rho_mode, tuple(rho_harmonics)
+        self.key = None
+
+    def settings(self):
+        """For the stats of an analysis."""
+        return dict(soft_file=self.soft_file, rho_mode=self.rho_mode, rho_harmonics=list(self.rho_harmonics),
+                    **self.cs)
+
+    def samples(self, event):
+        """The soft samples (px, py, pz, e, m, pid) of the event's medium."""
+        if self.soft_file is not None:
+            key = self.soft_file
+        else:
+            key = event.attributes["medium_id"].astype(str)
+        if key != self.key:
+            self.key = key
+            self.load(self.soft(key))
+        return self.list
+
+    def load(self, samples):
+        """Called once per medium. Subclasses extend it."""
+        self.list = samples
+        max_rap = self.cs["max_rap"]
+        self.background = Background.from_samples(samples, max_rap, self.rho_harmonics)
+        self.psi2 = Background.from_samples(samples, max_rap, (2,)).harmonics[2][1]
+
+    def partner(self, event, label, hadronization):
+        """Index of the oversample a hadronization is embedded in, as combine_events.py --pairing one."""
+        return (label + hadronization) % len(self.samples(event))
+
+    def embed(self, event, px, py, pz, e, label, hadronization):
+        """The hard particles together with the soft ones of their partner oversample."""
+        sample = self.samples(event)[self.partner(event, label, hadronization)]
+        return tuple(np.concatenate([a, s]) for a, s in zip((px, py, pz, e), sample[:4]))
+
+    def subtract(self, px, py, pz, e):
+        """Event-wide CS of the medium's background."""
+        bg = self.background
+        if self.rho_mode == "grid_median":
+            bg = bg.scaled(grid_median_rho(px, py, pz, e, self.cs["max_rap"]))
+        return constituent_subtraction(px, py, pz, e, bg, **self.cs)
