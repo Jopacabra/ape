@@ -4,6 +4,10 @@ A record of the 2026-12 update of `analysis/signed_eec_stage1.py` / `_stage2.py`
 (hard + soft) version. It follows the update of the signed per-particle Δj (`signed_delta_j.md`); general conventions
 for analyses with the soft background are in `production_analysis_notes.md`.
 
+**Status (2026-12-19).** The background subtraction of the jet analyses (cone minus mean soft for Δj, cone minus
+background pairs for the EEC) is a placeholder for a more detailed look, not a settled method. Open choices, such as the
+jet input threshold of Δj and the EEC normalization, are deferred to it.
+
 ## The observable
 
 For each jet (anti-kT, WTA pT axis), the energy-energy correlator of the pairs of its particles above `cons_minpt`, with

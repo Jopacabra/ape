@@ -144,6 +144,10 @@ not needed then.
 
 ## Jet observables with the soft background (2026-12-19)
 
+**Status (2026-12-19).** The background subtraction of the jet analyses (cone minus mean soft for Δj, cone minus
+background pairs for the EEC) is a placeholder for a more detailed look, not a settled method. Open choices, such as the
+jet input threshold of Δj and the EEC normalization, are deferred to it.
+
 Found with the signed per-particle deflection Δj; the details, the strategies tried and their numbers are in
 `signed_delta_j.md`.
 
