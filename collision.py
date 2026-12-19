@@ -1,13 +1,8 @@
 import numpy as np
 import pandas as pd
-from scipy import interpolate
 from scipy import integrate
 from scipy.ndimage import rotate
 from scipy.ndimage import shift
-try:
-    import matplotlib.pyplot as plt
-except:
-    print('NO MATPLOTLIB')
 import h5py
 import math
 import os

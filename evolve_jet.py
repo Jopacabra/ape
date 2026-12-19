@@ -4,7 +4,6 @@ import logging.handlers
 import signal
 import sys
 import os
-import timeit
 from pathlib import Path
 import tempfile
 import inspect
@@ -12,10 +11,6 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 import multiprocessing
 
 import numpy as np
-import matplotlib.pyplot as plt
-import pythia8
-# from particle import literals as lp
-from IPython.display import display
 
 import config
 import pythia

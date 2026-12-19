@@ -1,18 +1,15 @@
 import bisect
 import logging
 import numpy as np
-from scipy.special import keip_zeros, kerp_zeros
-from typing_extensions import NoDefault
 
 import plasma
 import hard_particles
 import plasma_interaction
 import plasma_interaction as pi
 import config
-from plasma_interaction import NoMedium, rad_energy_integrand
+from plasma_interaction import NoMedium
 import utilities
 import time
-import math
 
 """
 This module takes a single hard_particles.Particle object and evolves it throughout the plasma phase of a

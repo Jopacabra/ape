@@ -1,5 +1,4 @@
 import logging
-import math
 import weakref
 from collections import Counter
 from functools import lru_cache
