@@ -1,6 +1,7 @@
 # usage: python signed_eec_stage2.py
-# Signed EEC (top) + folded toward/away asymmetry A(|xi|) (bottom panel).
-import os
+# Stage 2 of the signed EEC: cuts, pairs, paired bootstrap, and the plot of the signed EEC (top) with the folded
+# toward/away asymmetry A(|xi|) (bottom panel). See stage 1 for the modes and the background subtraction.
+import os, json
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.ticker import AutoMinorLocator, MaxNLocator
@@ -8,36 +9,49 @@ from matplotlib.ticker import AutoMinorLocator, MaxNLocator
 np.seterr(divide="ignore", invalid="ignore")
 
 feature_dir = "eec_features_taufshower/"
+mode = "truth"           # "truth" or "embedded": the subdirectory of feature_dir written by stage 1
+particles = None         # which particles of a jet are paired (None: "constituents" in truth mode, "cone_minus_bkg"
+                         # embedded): "constituents": anti-kT constituents (embedded: after constituent subtraction,
+                         #     biased); "cone": all particles within R of the axis (embedded: hard and soft, not
+                         #     subtracted); "cone_minus_bkg" (embedded): EEC(S) - EEC(S x B) + EEC(B x B') - EEC(B) with
+                         #     the background cones B of other oversamples (stage 1); "cone_hard" (embedded): the hard
+                         #     particles of the same cone, the model's truth (closure tests of cone_minus_bkg)
 label = "30-50% Cent."
 
 # Statistics
 n_bootstrap_samples = 1000
+# The replicates resample hard events (hard_label), the same draw for m and v and for every R, so that the m/v ratio
+# and the R dependence keep their correlations.
+unweighted = False       # True: every jet weight 1 (closure tests: a background artifact does not depend on the weight)
 
 # Jet cuts (identical to Delta j)
 jet_minpt = 40.0
 jet_maxpt = 160.0
 rap_min_jet_axis = 0.0
 rap_max_jet_axis = 0.3
-phi_fence_jet_axis = 0.4
-fence_y = True
+phi_fence_jet_axis = 0.4  # jets within phi_fence/2 of the in-plane axis (and, fence_y, the out-of-plane axis) of psi2
+fence_y = True            # are dropped: there the sign is undefined
 R_list = [0.4, 0.75, 1.0]
 colors = ["r", "g", "b", "m"]
 rap_min_jet_finder = 0.0  # LABEL ONLY
 rap_max_jet_finder = 2.0  # LABEL ONLY
 
-# Constituent cut -- applied BEFORE pairing
+# Constituent cut -- applied BEFORE pairing; at least stage 1's pTmin_particles (jets are clustered from all particles
+# above its pTmin_jet_finder, 0 by default: this cut does not change the jet definition)
 cons_minpt = 1.0
 
 # EEC definition
-deflection_dir = "phi"   # "phi": + if subleading partner toward the event plane; "eta": as signed_deflection
-pair_metric = "dR"     # "proj": signed dphi (dy for "eta");  "dR": sgn * sqrt(dy^2 + dphi^2)
-eec_power = 1.0          # pair weight (pT_i pT_j / pT_jet^2)^eec_power
+deflection_dir = "phi"   # "phi": + if the subleading partner is on the side of the leading one towards the nearest
+                         # in-plane direction of psi2 (as observables.signed_deflection_phi, about the jet axis's side);
+                         # "eta": + if it is at larger |y| (sign of the jet's rapidity)
+pair_metric = "dR"       # "proj": signed dphi (dy for "eta");  "dR": sgn * sqrt(dy^2 + dphi^2)
+eec_power = 1.0          # pair weight (pT_i pT_j / pT_jet^2)^eec_power; pT_jet is the CS jet's in embedded mode
 normalization = "jets"   # "jets": (1/N_jet) dSigma/dxi ;  "area": unit integral
 
-# Binning -- mirror-symmetric about 0 (required for the fold)
+# Binning -- mirror-symmetric about 0 (required for the fold). Pairs beyond rl_max are dropped (their weight is printed).
 binning = "log"          # "log" or "linear"
 rl_min, rl_max, n_half = 0.01, 0.4, 10
-max_pairs_per_block = 4_000_000
+max_pairs_per_block = 2_000_000
 
 plot_group = "ratio"     # "ratio", "diff", "both", "m", or "v"
 top_ylim = None          # e.g. (0.85, 1.65) for ratio; None = auto
@@ -79,81 +93,133 @@ def wrap(dphi):
     return (dphi + np.pi) % (2 * np.pi) - np.pi
 
 # ---------- per-jet pair histograms ----------
-def pair_hist(jets, cons, keep):
-    """C (Nk, nb): per kept jet, sum over pairs of (pT_i pT_j / pT_jet^2)^n binned in signed xi."""
-    nk = int(keep.sum())
-    jet_of = np.repeat(np.arange(len(jets)), jets["n"])
-    cm = keep[jet_of] & (cons["pt"] >= cons_minpt)
-    ji = (np.cumsum(keep) - 1)[jet_of[cm]]
-    pt = cons["pt"][cm].astype(np.float64)
-    y = cons["y"][cm].astype(np.float64)
-    ph = cons["phi"][cm].astype(np.float64)
+def group_pairs(ca, cb, within):
+    """
+    All pairs of groups g: one of the ca[g] members of set A and one of the cb[g] of set B (within: A = B, each unordered
+    pair once). Yields blocks (g, a, b): group and local indices, at most ~max_pairs_per_block pairs.
+    """
+    tot = ca.astype(np.int64) * cb
+    cum = np.cumsum(tot)
+    g0 = 0
+    while g0 < len(tot):
+        g1 = max(g0 + 1, int(np.searchsorted(cum, cum[g0] - tot[g0] + max_pairs_per_block, side="right")))
+        t = tot[g0:g1]
+        if t.sum():
+            g = np.repeat(np.arange(g0, g1), t)
+            k = np.arange(t.sum()) - np.repeat(np.cumsum(t) - t, t)
+            a, b = k // cb[g], k % cb[g]
+            if within:
+                g, a, b = g[a < b], a[a < b], b[a < b]
+            yield g, a, b
+        g0 = g1
 
-    kj = jets[keep]
-    jpt2 = kj["pt"].astype(np.float64) ** 2
-    if deflection_dir == "phi":
-        jsign = np.where(np.mod(kj["phi"].astype(np.float64), np.pi) < np.pi / 2, 1.0, -1.0)
-    else:
-        jsign = np.sign(kj["eta"].astype(np.float64))
 
-    cnt = np.bincount(ji, minlength=nk)
-    start = np.cumsum(cnt) - cnt
-    C = np.zeros((nk, nb))
-    n_pairs = n_zero = 0
-    for m in np.unique(cnt[cnt >= 2]):
-        rows = np.flatnonzero(cnt == m)
-        iu, ju = np.triu_indices(m, 1)
-        P = len(iu)
-        step = max(1, max_pairs_per_block // P)
-        for s in range(0, len(rows), step):
-            r = rows[s:s + step]
-            idx = start[r][:, None] + np.arange(m)
-            a, b = idx[:, iu], idx[:, ju]
-            a_lead = pt[a] >= pt[b]
-            lead = np.where(a_lead, a, b)
-            sub = np.where(a_lead, b, a)
-            dphi = wrap(ph[sub] - ph[lead])
-            dy = y[sub] - y[lead]
-            sg = jsign[r][:, None]
-            toward = -sg * dphi if deflection_dir == "phi" else sg * dy
+class Pairs:
+    """Accumulates the signed EEC of the kept jets: C (Nk, nb), sum over pairs of (pT_i pT_j / pT_jet^2)^n."""
+
+    def __init__(self, kj):
+        self.nk = len(kj)
+        self.jpt2 = kj["pt"].astype(np.float64) ** 2
+        if deflection_dir == "phi":
+            self.jsign = np.sign(np.sin(2 * kj["phi_rel"].astype(np.float64)))
+        else:
+            self.jsign = np.sign(kj["rap"].astype(np.float64))
+        self.C = np.zeros(self.nk * nb)
+        self.n_pairs = self.n_zero = 0
+        self.w_in = self.w_out = 0.0
+
+    def add(self, coef, A, sa, ca, B, sb, cb, jet, within=False):
+        """coef x the pairs of groups g (kept jet jet[g]): A[sa[g]:sa[g]+ca[g]] with B[sb[g]:sb[g]+cb[g]]."""
+        for g, a, b in group_pairs(ca, cb, within):
+            ia, ib, j = sa[g] + a, sb[g] + b, jet[g]
+            pa, pb = A["pt"][ia], B["pt"][ib]
+            sgn = np.where(pa >= pb, 1.0, -1.0)                   # sub - lead
+            dphi = sgn * wrap(B["phi"][ib] - A["phi"][ia])
+            dy = sgn * (B["y"][ib] - A["y"][ia])
+            toward = -self.jsign[j] * dphi if deflection_dir == "phi" else self.jsign[j] * dy
             val = np.sign(toward) * np.hypot(dy, dphi) if pair_metric == "dR" else toward
-            val = np.where(toward == 0, np.nan, val)          # no side -> excluded
-            n_zero += int((toward == 0).sum())
-            wgt = (pt[a] * pt[b] / jpt2[r][:, None]) ** eec_power
-            bi = bin_index(val.ravel(), edges)
+            val = np.where(toward == 0, np.nan, val)              # no side -> excluded
+            wgt = coef * (pa * pb / self.jpt2[j]) ** eec_power
+            bi = bin_index(val, edges)
             ok = bi >= 0
-            loc = np.repeat(np.arange(len(r)), P)[ok]
-            C[r] += np.bincount(loc * nb + bi[ok], weights=wgt.ravel()[ok],
-                                minlength=len(r) * nb).reshape(len(r), nb)
-            n_pairs += len(r) * P
-    if n_zero:
-        print(f"  WARNING: {n_zero} pairs ({n_zero / max(n_pairs, 1):.2%}) have zero "
-              f"toward-displacement; excluded")
-    return C, n_pairs
+            self.C += np.bincount(j[ok] * nb + bi[ok], weights=wgt[ok], minlength=self.nk * nb)
+            if coef > 0 and within:
+                self.n_pairs += len(g)
+                self.n_zero += int((toward == 0).sum())
+                self.w_in += wgt[ok].sum()
+                self.w_out += wgt[~ok].sum()
 
-# ---------- estimators ----------
-def spectrum(A, wj, m):
-    num = m @ A
-    norm = (m @ wj) if normalization == "jets" else num.sum()
-    return num / (norm * widths)
+    def matrix(self):
+        if self.n_zero:
+            print(f"  WARNING: {self.n_zero} pairs ({self.n_zero / max(self.n_pairs, 1):.2%}) have zero "
+                  f"toward-displacement; excluded")
+        if self.w_in + self.w_out > 0:
+            print(f"  EEC weight of the (S) pairs beyond the bins: {self.w_out / (self.w_in + self.w_out):.2%}")
+        return self.C.reshape(self.nk, nb)
 
-def bootstrap_spectra(A, wj, B, rng):
-    N = A.shape[0]
-    out = np.empty((B, nb))
-    for i in range(B):
-        m = np.bincount(rng.integers(0, N, N), minlength=N).astype(np.float64)
-        out[i] = spectrum(A, wj, m)
-    return out
+
+def select(table, n, keep):
+    """The rows of a flat particle table (n rows per jet) of the kept jets with pT >= cons_minpt, their kept-jet index,
+    and the start and count of each kept jet's rows."""
+    jet_of = np.repeat(np.arange(len(n)), n)
+    sel = keep[jet_of] & (table["pt"] >= cons_minpt)
+    ji = (np.cumsum(keep) - 1)[jet_of[sel]]
+    t = {k: table[k][sel].astype(np.float64) for k in ("pt", "y", "phi")}
+    cnt = np.bincount(ji, minlength=int(keep.sum()))
+    return t, ji, np.cumsum(cnt) - cnt, cnt
+
+
+def eec_matrix(case, R, jets, keep, use):
+    kj = jets[keep]
+    nk = len(kj)
+    pairs = Pairs(kj)
+    jet = np.arange(nk)
+    if use == "constituents":
+        S, _, s0, sc = select(load(case, R, "cons"), jets["n"], keep)
+    elif use == "cone_hard":
+        S, _, s0, sc = select(load(case, R, "cone_hard"), jets["n_hard"], keep)
+    else:
+        S, _, s0, sc = select(load(case, R, "cone"), jets["n_cone"], keep)
+    pairs.add(1.0, S, s0, sc, S, s0, sc, jet, within=True)
+    print(f"  Mean particles (pT>={cons_minpt}): {sc.mean():.2f};  pairs / jet: {pairs.n_pairs / max(nk, 1):.1f}")
+    if use == "cone_minus_bkg":
+        K = stats(case, R)["n_bkg_cones"]
+        bkg = load(case, R, "bkg")
+        jet_of = np.repeat(np.arange(len(jets)), jets["n_bkg"])
+        sel = keep[jet_of] & (bkg["pt"] >= cons_minpt)
+        B = {k: bkg[k][sel].astype(np.float64) for k in ("pt", "y", "phi")}
+        seg = (np.cumsum(keep) - 1)[jet_of[sel]] * K + bkg["k"][sel]    # (kept jet, cone), in stage 1's order
+        assert np.all(np.diff(seg) >= 0)
+        bc = np.bincount(seg, minlength=nk * K)
+        b0 = np.cumsum(bc) - bc
+        jk = np.repeat(jet, K)                                          # group (jet, cone k) -> kept jet
+        nxt = (np.arange(nk * K) // K) * K + (np.arange(nk * K) + 1) % K  # cone k+1 of the same jet
+        print(f"  Mean particles per background cone: {bc.mean():.2f} ({K} cones)")
+        pairs.add(-1.0 / K, S, s0[jk], sc[jk], B, b0, bc, jk)                 # S x B
+        pairs.add(+1.0 / K, B, b0, bc, B, b0[nxt], bc[nxt], jk)              # B x B'
+        pairs.add(-1.0 / K, B, b0, bc, B, b0, bc, jk, within=True)          # B
+    elif use not in ("constituents", "cone", "cone_hard"):
+        raise ValueError(use)
+    return pairs.matrix()
 
 # ---------- load, cut, pair ----------
 rng = np.random.default_rng()
+fdir = os.path.join(feature_dir, mode)
+
+def load(case, R, name):
+    return np.load(os.path.join(fdir, f"{name}_{case}_{R}.npy"))
+
+def stats(case, R):
+    with open(os.path.join(fdir, f"stats_{case}_{R}.json")) as fh:
+        return json.load(fh)
 
 def analyze(case, R):
-    jets = np.load(os.path.join(feature_dir, f"jets_{case}_{R}.npy"))
-    cons = np.load(os.path.join(feature_dir, f"cons_{case}_{R}.npy"))
-    assert cons.size == jets["n"].sum()
-    pt, eta, phi = jets["pt"], jets["eta"], jets["phi"]
-    phim = np.mod(phi, np.pi / 2)
+    jets = load(case, R, "jets")
+    pt, eta = jets["pt"], jets["eta"]
+    phim = np.mod(jets["phi_rel"], np.pi / 2)            # azimuth relative to psi2, folded
+    st = stats(case, R)
+    if cons_minpt < st["pTmin_particles"]:
+        print(f"  WARNING: cons_minpt {cons_minpt} below stage 1's pTmin_particles {st['pTmin_particles']}")
 
     cuts = [
         ("too small pT",  pt < jet_minpt),
@@ -164,28 +230,54 @@ def analyze(case, R):
         ("too large rap", np.abs(eta) > rap_max_jet_axis),
     ]
     if deflection_dir == "eta":
-        cuts.append(("eta == 0", eta == 0))
+        cuts.append(("rap == 0", jets["rap"] == 0))
     alive = np.ones(len(jets), bool)
-    print(f"\n=== R={R} case={case} ===  ({len(jets)} stored jets)")
+    print(f"\n=== R={R} case={case} mode={mode} ===  ({len(jets)} stored jets)")
     for name, bad in cuts:
         print(f"  {name:<14}: {(alive & bad).sum()}")
         alive &= ~bad
     keep = alive
     print(f"  Accepted jets : {keep.sum()}")
+    if st.get("loose_jet_maxrap") is not None and rap_max_jet_axis > st["loose_jet_maxrap"]:
+        print(f"  WARNING: rap_max_jet_axis above stage 1's loose_jet_maxrap {st['loose_jet_maxrap']}")
 
-    C, n_pairs = pair_hist(jets, cons, keep)
-    print(f"  Pairs (pT>={cons_minpt}) : {n_pairs}  ({n_pairs / max(keep.sum(), 1):.1f} / jet)")
-    wj = jets["w"][keep].astype(np.float64)
-    A = wj[:, None] * C
-    central = spectrum(A, wj, np.ones(A.shape[0]))
-    reps = bootstrap_spectra(A, wj, n_bootstrap_samples, rng)
-    return dict(central=central, reps=reps), jets[keep]
+    use = particles or ("cone_minus_bkg" if mode == "embedded" else "constituents")
+    if use in ("cone_minus_bkg", "cone_hard") and mode != "embedded":
+        raise ValueError(f"{use} needs the embedded features")
+    print(f"  Particles: {use}")
+    C = eec_matrix(case, R, jets, keep, use)
+    wj = np.ones(int(keep.sum())) if unweighted else jets["w"][keep].astype(np.float64)
+    return dict(A=wj[:, None] * C, wj=wj, labels=jets["label"][keep]), jets[keep]
 
-res, kept = {}, {}
+def spectrum(num, norm):
+    return num / (norm * widths)
+
+data, kept = {}, {}
 for R in R_list:
-    res[R], kept[R] = {}, {}
+    data[R], kept[R] = {}, {}
     for case in ["v", "m"]:
-        res[R][case], kept[R][case] = analyze(case, R)
+        data[R][case], kept[R][case] = analyze(case, R)
+
+# Paired bootstrap: one multiplicity per hard event (label), shared by m, v and all R
+labels, inverse = np.unique(np.concatenate([d["labels"] for dR in data.values() for d in dR.values()]),
+                            return_inverse=True)
+offsets = np.cumsum([0] + [len(d["labels"]) for dR in data.values() for d in dR.values()])
+mult = rng.multinomial(len(labels), np.full(len(labels), 1.0 / len(labels)), size=n_bootstrap_samples).astype(float)
+res = {}
+k = 0
+for R in R_list:
+    res[R] = {}
+    for case in ["v", "m"]:
+        d = data[R][case]
+        m = mult[:, inverse[offsets[k]:offsets[k + 1]]]       # (B, Nj)
+        k += 1
+        num_c, num_b = d["A"].sum(axis=0), m @ d["A"]
+        if normalization == "jets":
+            norm_c, norm_b = d["wj"].sum(), (m @ d["wj"])[:, None]
+        else:
+            norm_c, norm_b = num_c.sum(), num_b.sum(axis=1, keepdims=True)
+        res[R][case] = dict(central=spectrum(num_c, norm_c), reps=spectrum(num_b, norm_b))
+print(f"\nbootstrap: {n_bootstrap_samples} replicates over {len(labels)} hard events")
 
 # ---------- derived quantities ----------
 groups = ["m", "v"] if plot_group == "both" else [plot_group]
@@ -351,7 +443,8 @@ def inplot_label(ax, lines, x=0.04, y=0.96, dy=0.075, fs=9):
 fence_txt = rf"$\phi$ fence = {phi_fence_jet_axis}" #+ (", fence $y$" if fence_y else "")
 inplot_label(axis, [
     ("APE Work in Progress", dict(weight="bold", fontsize=11)),
-    (rf"Pb-Pb vs pp, {label}", {}),
+    (rf"Pb-Pb vs pp, {label}, {mode}, "
+     + (particles or ("cone - bkg" if mode == "embedded" else "constituents")).replace("_", " "), {}),
     (rf"anti-$k_{{T}}$, $R$ = {', '.join(map(str, R_list))}", {}),
     (rf"${jet_minpt:g} < p_{{T}}^{{jet}} < {jet_maxpt:g}$ GeV, "
      rf"${rap_min_jet_axis:g} < |y_{{jet}}| < {rap_max_jet_axis:g}$", {}),
@@ -370,7 +463,7 @@ axis.tick_params(which="both", direction="in", top=True, right=True)
 axis.tick_params(which="major", length=6)
 axis.tick_params(which="minor", length=3)
 
-fname = f"aeec_{deflection_dir}_{pair_metric}_{plot_group}" + ("_asym" if show_asym_panel else "") + ".png"
+fname = f"aeec_{deflection_dir}_{pair_metric}_{plot_group}_{mode}" + ("_asym" if show_asym_panel else "") + ".png"
 fig.savefig(fname, dpi=150, bbox_inches='tight')
 print(fname)
 
