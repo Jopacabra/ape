@@ -95,13 +95,14 @@ else:
 ########################
 # An analytic medium, a new hydro event (in event_dir), or a saved one. See media.make_medium.
 plasma_object = media.make_medium(event_type, working_dir=event_dir, seed=seed)
-logging.info('Soft event created.')
+logging.info('Soft event plasma object created.')
 
-# Its soft particles (UrQMD), once for all hard events. See event_output.py.
+# Write a hepmc file with its soft particles from UrQMD, once for all hard events. See event_output.py.
 if config.mode.WRITE_HEPMC:
     soft_particles = media.particles_file(event_type, event_dir)
     if soft_particles is not None:
         event_output.write_soft_file("results/hepmc/s", soft_particles, plasma_object.meta)
+        logging.info('Soft event hepmc created.')
     else:
         logging.warning("This medium has no soft particles: no soft event written.")
 
