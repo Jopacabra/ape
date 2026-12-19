@@ -14,8 +14,6 @@ import numpy as np
 
 import config
 import pythia
-import plotting
-import event_dataset
 import event_pipeline
 import event_output
 import media
@@ -187,6 +185,7 @@ def evolve_round_in_pool(partons):
 
 def write_dataset(record, label):
     """The partons of the event in the hierarchical parquet dataset."""
+    import event_dataset  # Needs pyarrow, which is optional
     dataset_manager = event_dataset.HierarchicalEventDataset(os.path.join(results_path, "particle_dataset"))
     job_id = int(os.environ.get("CONDOR_CLUSTER_ID", "0"))  # Extract from HTC job ID
 
@@ -272,6 +271,7 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
     # Optional visualization #
     ##########################
     if visualize:
+        import plotting  # Needs matplotlib, which is optional
         logging.info('Visualizing...')
 
         # plotting.plot_trajectories(hard_event, z_axis=None, rap_max=1)

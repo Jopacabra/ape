@@ -49,13 +49,6 @@ from scipy.interpolate import RegularGridInterpolator
 
 import config
 
-try:
-    import matplotlib.colors as colors
-    import matplotlib.pyplot as plt
-    import matplotlib.ticker as tkr
-except ImportError:
-    print('NO MATPLOTLIB')
-
 ##############################
 # Equation of State Business #
 ##############################
@@ -716,6 +709,10 @@ class plasma:
              grad_resolution=100, temptype='contour', veltype='stream',
              gradtype='stream', plot_temp=True, plot_vel=True, plot_grad=False,
              numContours=15, zoom=1, eta_s=0):
+        # Only for plotting: matplotlib is optional
+        import matplotlib.colors as colors
+        import matplotlib.pyplot as plt
+        import matplotlib.ticker as tkr
         if time is None:
             time = self.tau0
 

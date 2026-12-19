@@ -3,7 +3,6 @@ import pandas as pd
 from scipy import integrate
 from scipy.ndimage import rotate
 from scipy.ndimage import shift
-import h5py
 import math
 import os
 import json
@@ -231,6 +230,7 @@ def toFsIc(initial_file='initial.hdf', quiet=False):
     if not quiet:
         logging.info('Packaging initial conditions array for: {}'.format(initial_file))
 
+    import h5py  # Only for generating events (trento output)
     with h5py.File(initial_file, 'r') as f:
         for dset in f.values():
             logging.info(dset)
