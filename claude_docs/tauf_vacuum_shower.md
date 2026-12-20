@@ -173,7 +173,11 @@ gluons, for every phase from 1 to 2 pi.
   the branching, and an axis from before the last recoil would spoil that.
 - **At medium exit** everything is released in order of emission time, and placed by the same rule, inside or outside the
   medium. Partons born outside the medium, or beyond `RAP_MAX_EVOLVE`, still shower in vacuum.
-- **`RAD_GENS`** thermalizes only medium-induced radiation. The vacuum shower ends at its own cutoff.
+- **`RAD_GENS`** (2026-12-20) limits the generations that radiate at all, N_0 and N_1 alike: the partons handed over by Pythia
+  are generation 0, an emission is one more than its emitter. In g -> q qbar the sampled quark is the emission and the other
+  continues the gluon's generation, as the emitter does in g -> g g. Later generations still scatter (`COL_MODEL`). `null`, the
+  default, sets no limit; the vacuum shower then ends at its own cutoff. Before, it thermalized medium-induced radiation of later
+  rounds, and without `VACUUM` dropped or thermalized it (`SPAWN_THERMAL`, removed).
 
 **pp reference.** With `VACUUM` on, `evolve_jet.py` sends a copy of the same handed-over partons through the same shells,
 without N_1 and without elastic scattering. Errors of the shower model then largely cancel in medium / vacuum ratios.
@@ -239,9 +243,9 @@ changes the mass excess. Damping of beam recoil is not the cause either.
 
 ### Tests
 
-`tests/test_vacuum_shells.py` (21 tests): kernels and coupling; the seam against the hook's functions; filled N_0 against
+`tests/test_vacuum_shells.py` (24 tests): kernels and coupling; the seam against the hook's functions; filled N_0 against
 independent quadrature, with and without angular ordering; limits after every release; suppression by negative N_1;
-stepping through a brick against a single flush; recoil of N_0 and N_1; momentum, flavour and colour conservation; limits handed over by Pythia.
+stepping through a brick against a single flush; recoil of N_0 and N_1; momentum, flavour and colour conservation; limits handed over by Pythia; the generation limit `RAD_GENS`.
 
 ## 7. Open decisions
 

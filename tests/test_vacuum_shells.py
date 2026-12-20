@@ -390,6 +390,71 @@ class TestEvolution(VacuumCase):
                 self.assertTrue((p.col > 0) == (p.isg or p.id > 0) and (p.acol > 0) == (p.isg or p.id < 0))
 
 
+class TestGenerations(VacuumCase):
+    """jet.RAD_GENS: only partons of generation < RAD_GENS radiate, vacuum or medium-induced. Later ones only scatter."""
+
+    def setUp(self):
+        super().setUp()
+        self._rad_gens = config.jet.RAD_GENS
+        config.jet.tauf.VACUUM = True
+
+    def tearDown(self):
+        config.jet.RAD_GENS = self._rad_gens
+        super().tearDown()
+
+    def cascade(self, rad_gens, seed):
+        config.jet.RAD_GENS = rad_gens
+        a = parton(21, 80.0, (1.0, 0.0, 0.0), kt_max=80.0)
+        b = parton(21, 80.0, (-1.0, 0.1, 0.0), kt_max=80.0)
+        a.col, a.acol, b.col, b.acol, b.tag = 101, 102, 102, 101, 1
+        event = hard_particles.EventRecord(particles=[a, b])
+        event.spawn_child_particles()
+        parton_evolution.evolve_event_in_vacuum(event, TAU0, np.random.default_rng(seed))
+        return event
+
+    def test_vacuum_cascade(self):
+        """One generation: the hard partons radiate, their emissions do not. No limit: a full cascade."""
+        for seed in range(5):
+            event = self.cascade(1, seed)
+            generations = [p.generation for p in event if p.status > 0]
+            self.assertEqual(max(generations), 1)
+            for p in event:
+                if p.generation == 1:
+                    self.assertEqual(p.status, 23)  # never radiated, never split
+            self.assertEqual(len(self.cascade(0, seed).particles), 4)  # live copies only
+        self.assertGreater(max(p.generation for p in self.cascade(float("inf"), 0)), 1)
+
+    def test_splitting(self):
+        """In g -> q qbar the sampled quark is the emission, the other one continues the gluon's generation."""
+        g = parton(21, 50.0, (1.0, 0.0, 0.0))
+        g.generation = 2
+        event = hard_particles.EventRecord(particles=[g])
+        event.spawn_splitting(0, 2, [np.array([20.0, 1.0, 0.0]), np.array([30.0, -1.0, 0.0])], (0.5, 0.5, 0.0, 0.0))
+        self.assertEqual([(p.id, p.generation) for p in event.particles[1:]], [(2, 3), (-2, 2)])
+        event.spawn_radiation(0, 1, np.array([5.0, 1.0, 0.0]), (0.6, 0.6, 0.0, 0.0))
+        self.assertEqual(event.particles[-1].generation, 4)
+
+    def test_medium(self):
+        """Beyond RAD_GENS a parton in the medium neither radiates nor showers in vacuum, but still scatters elastically."""
+        use_spectrum(self, stub_spectrum)
+        config.jet.COL_MODEL = "flow_sampled"
+        medium = BrickMedium(T=0.4, rmax=3.0)
+        n = {}
+        for rad_gens in (0, 1):
+            config.jet.RAD_GENS = rad_gens
+            rng = np.random.default_rng(4)
+            n[rad_gens] = 0
+            for _ in range(10):
+                p = parton(E=60.0, direction=(1.0, 0.2, 0.0), kt_max=60.0)
+                p0 = p.p3.copy()
+                k, x, _ = parton_evolution.evolve_particle(p, medium, rng=rng)
+                n[rad_gens] += len(k)
+                if rad_gens == 0:
+                    self.assertGreater(np.linalg.norm(p.p3 - p0), 0.0)  # kicked
+        self.assertEqual(n[0], 0)
+        self.assertGreater(n[1], 0)
+
+
 class TestHandover(unittest.TestCase):
     def test_limits_from_pythia(self):
         import pythia

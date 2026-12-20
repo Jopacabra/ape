@@ -90,7 +90,7 @@ test of section 5.
   (3 GeV is 2 sqrt(2) mu at T = 0.46 GeV) and depended on rapidity.
 - **Validity:** at p.u = 3 mu the cutoff Q reaches p.u. Below, neither the expansion in q/E nor static centres hold.
 - `jet.thermalization` takes partons below p.u = 3 mu out of the shower. They follow their fluid cell to the end of the medium and get
-  a thermal momentum in its frame there. Their energy is lost. `RAD_GENS` uses the same function. It is on by default with `flow`,
+  a thermal momentum in its frame there. Their energy is lost. It is on by default with `flow`,
   `flow_lla` and `flow_sampled`, and off with `flow_sampled_exact`.
 - **Uncertainty:** static centres never thermalize a parton. They only make its direction isotropic in the fluid's frame, so
   `flow_sampled_exact` without thermalization keeps too many soft partons (with the Braaten-Thoma estimate, real ones have
@@ -116,6 +116,8 @@ test of section 5.
   virtualities. kappa in {1/2, 1, 2} is its uncertainty band, not a tuning parameter.
 - Partons from Pythia get the scale where their shower *started*, not `event[i].scale()`, which would lose vetoed emissions.
 - N_1 is never limited: its virtuality comes from the medium after the daughter exists.
+- `RAD_GENS` counts the generations that radiate, N_0 and N_1 alike (2026-12-20); later ones only scatter. `null`, no limit, is the
+  standard. `RAD_GENS = 1` (only the handed-over partons radiate) is meant to stay close to single-emitter GLV.
 - Emissions that recoil has made impossible are dropped, not sampled again.
 - N_0 conserves three-momentum, not energy: there is no scattering centre that could take up the difference (section 5).
 - Its kinematic edges are taken where the parton has rapidity 0 (E -> p_T), so N_0 does not depend on rapidity.

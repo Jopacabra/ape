@@ -71,7 +71,7 @@ def should_evolve(particle):
     if particle.status < 0:
         return False
     if config.jet.tauf.VACUUM:
-        # Everything showers in vacuum at least, except radiation thermalized because of RAD_GENS
+        # Everything showers in vacuum at least (if its generation radiates), except partons thermalized in the medium
         return (particle.isg or particle.isq) and not particle.thermalized
     if np.abs(particle.rap) > config.jet.RAP_MAX_EVOLVE:
         return False
@@ -97,9 +97,9 @@ def evolve_in_medium(record, medium, rng, pT_min=0.0, evolve_round=None):
     Spawn live copies of the partons of the hard event, and evolve them and everything they emit in the medium. Modifies
     the record in place. Call once, on a record from make_hard_event.
 
-    Goes in rounds: round n + 1 evolves what was emitted in round n. Partons emitted in rounds RAD_GENS and later are
-    thermalized: with jet.tauf.VACUUM only the medium-induced ones, since the vacuum shower ends at its infrared cutoff;
-    without it, they are only kept with jet.SPAWN_THERMAL.
+    Goes in rounds: round n + 1 evolves what was emitted in round n. Only partons of generation < jet.RAD_GENS radiate
+    (Particle.generation, parton_evolution.radiates); later ones are evolved without radiation, with elastic scattering
+    if COL_MODEL has it.
 
     rng: for the evolution, and for the thermalization.
     pT_min [GeV]: see evolve_parton. Saves most of the time if only hadrons far above pT_min matter, since nearly all
@@ -127,7 +127,7 @@ def evolve_in_medium(record, medium, rng, pT_min=0.0, evolve_round=None):
         n_round = len(record.particles) - passed
         partons = [p for p in record.particles[passed:] if should_evolve(p)]
         for particle, momenta, coords in evolve_round(partons):
-            passed += _add_emissions(record, particle, momenta, coords, round_no, medium, rng)
+            _add_emissions(record, particle, momenta, coords)
         passed += n_round
         logging.info(f'Evolution round {round_no} complete.')
         if passed == len(record.particles):
@@ -136,34 +136,16 @@ def evolve_in_medium(record, medium, rng, pT_min=0.0, evolve_round=None):
         round_no += 1
 
 
-def _add_emissions(record, particle, momenta, coords, round_no, medium, rng):
-    """
-    Put an evolved parton back into the record and add its emissions. Returns how many of them are already final
-    (thermalized without jet.tauf.VACUUM), which the next round must skip.
-    """
+def _add_emissions(record, particle, momenta, coords):
+    """Put an evolved parton back into the record and add its emissions, which the next round evolves."""
     live_tag = particle.tag
     record.particles[live_tag] = particle
     if config.jet.tauf.VACUUM:
-        info = particle.emission_info
-        spawned = record.spawn_emissions(live_tag, momenta, coords)
-        if round_no >= config.jet.RAD_GENS:
-            for p, emission in zip(spawned, info):
-                if not emission["vacuum"]:
-                    parton_evolution.thermalize(p, medium, rng)
-        return 0
-
+        record.spawn_emissions(live_tag, momenta, coords)
+        return
     og_tag = int(particle.mother1)  # The particle's vacuum parent
-    if round_no < config.jet.RAD_GENS:  # Evolved in the next round
-        for k, x in zip(momenta, coords):
-            record.spawn_radiation(og_tag, live_tag, k, x)
-        return 0
-    if not config.jet.SPAWN_THERMAL:
-        return 0
     for k, x in zip(momenta, coords):
         record.spawn_radiation(og_tag, live_tag, k, x)
-        parton_evolution.thermalize(record.particles[-1], medium, rng)
-    logging.debug(f"Spawned {len(momenta)} thermalized particles.")
-    return len(momenta)
 
 
 def hadronize(record, keep_partons=False):

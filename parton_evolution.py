@@ -44,6 +44,11 @@ def _record_vacuum_released(particle, released, emission_momenta_total, emission
         particle.emission_info.insert(n, info)
 
 
+def radiates(particle: hard_particles.Particle):
+    """Whether the parton radiates at all, vacuum or medium-induced: only generations below jet.RAD_GENS do."""
+    return particle.generation < config.jet.RAD_GENS
+
+
 def evolve_in_vacuum(particle: hard_particles.Particle, tau0, rng):
     """
     Vacuum radiation of one parton, without any medium: fill its shells and release all of them in order of formation
@@ -54,7 +59,7 @@ def evolve_in_vacuum(particle: hard_particles.Particle, tau0, rng):
     """
     momenta, coords = [], []
     particle.emission_info = []
-    if particle.isq or particle.isg:
+    if (particle.isq or particle.isg) and radiates(particle):
         shells = pi.ShellAccumulator(particle, rng=rng, vacuum=True, tau0=tau0)
         _record_vacuum_released(particle, shells.release_all(particle), momenta, coords)
         shells.finalize(particle, discarded=shells.split)
@@ -121,6 +126,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
     try:
         # Read settings and object properties
         dt = config.jet.DT
+        rad_model = config.jet.RAD_MODEL if radiates(particle) else "None"  # Beyond RAD_GENS: elastic scattering only
 
         # Freestream until thermalization of medium using very small steps
         # Note that the condition here is placed on the particle's MILNE time, not lab frame time.
@@ -151,7 +157,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
 
             # Formation-time ordered radiation keeps a per-parton shell accumulator for the whole evolution
             shells = None
-            if config.jet.RAD_MODEL == "tauf_aniso_nn":
+            if rad_model == "tauf_aniso_nn":
                 shells = pi.ShellAccumulator(particle, rng=rng, vacuum=config.jet.tauf.VACUUM, tau0=plasma_object.tau0)
             # With vacuum radiation in the shells, the parton may end in g -> q qbar
             record = _record_vacuum_released if shells is not None and shells.vacuum else _record_released
@@ -198,7 +204,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 # Compute simple GLV energy loss
                 try:
                     rad_t0 = time.time()
-                    if config.jet.RAD_MODEL == "aniso_NN":
+                    if rad_model == "aniso_NN":
                         # Sample emissions from this step's spectrum
                         emission_momenta = pi.aniso_nn(particle=particle, plasma_object=plasma_object, dt=dt)
 
@@ -219,15 +225,15 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                         rad_delta = hard_particles.ParticleDelta(dpx=-total_k[0], dpy=-total_k[1], dpz=-total_k[2])
 
 
-                    elif config.jet.RAD_MODEL == "tauf_aniso_nn":
+                    elif rad_model == "tauf_aniso_nn":
                         # Accumulate this step's spectrum into the shells. Release happens after propagation.
                         shells.accumulate(particle=particle, medium=plasma_object, dt=dt)
                         emission_momenta = []
                         rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
 
-                    elif config.jet.RAD_MODEL == "iso_analytic":
+                    elif rad_model == "iso_analytic":
                         rad_delta = pi.rad_delta(particle, plasma_object, dt)
-                    elif config.jet.RAD_MODEL == "None":
+                    elif rad_model == "None":
                         rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
                     else:
                         logging.error("Unknown RAD_MODEL, defaulting to iso_analytic")

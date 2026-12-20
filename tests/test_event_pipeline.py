@@ -111,5 +111,19 @@ class TestEvolution(unittest.TestCase):
             event_pipeline.evolve_in_medium(dijet(), Medium(), rng, pT_min=1.0, evolve_round=backwards)
 
 
+    def test_rad_gens(self):
+        """With RAD_GENS = 1 only the partons of the hard event radiate, in the medium and in the pp reference."""
+        saved = config.jet.RAD_GENS
+        self.addCleanup(setattr, config.jet, "RAD_GENS", saved)
+        config.jet.RAD_GENS = 1
+        rng = np.random.default_rng(5)
+        record = dijet()
+        vacuum = event_pipeline.pp_reference(record, Medium.tau0, rng)
+        event_pipeline.evolve_in_medium(record, Medium(), rng, pT_min=1e9)
+        for r in (record, vacuum):
+            generations = [p.generation for p in r.particles if p.status > 0]
+            self.assertEqual(max(generations), 1)
+            self.assertGreater(generations.count(1), 2)
+
 if __name__ == "__main__":
     unittest.main()

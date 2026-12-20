@@ -176,6 +176,7 @@ class Particle:
     py_0: float = field(init=False)
     pz_0: float = field(init=False)
     thermalized: bool = False
+    generation: int = 0  # Radiation generation: 0 for the partons of the hard event, the emitter's + 1 for an emission (RAD_GENS)
 
     # Shower history information
     index : int = None # unique identifier for this parton in the shower -- usually from Pythia index
@@ -846,6 +847,7 @@ class EventRecord(Generic[ParticleT]):
             mother2=0,
             daughter1=0,  # No radiation from this particle yet, so no daughters
             daughter2=0,
+            generation=color_target.generation + 1,  # Emitted by color_target, the live parton
         )
 
         # Add radiation to event record and update parent particle's daughters
@@ -861,6 +863,9 @@ class EventRecord(Generic[ParticleT]):
         """
         Replace the live gluon `live_tag` by a quark and an antiquark (g -> q qbar) at the given position.
         flavour: pid of the parton with momentum momenta[0]; the other one is its antiparticle.
+
+        Generations: momenta[0] is the sampled daughter, the emission, one generation after the gluon. momenta[1] is the
+        rest of the gluon and continues its generation, as the emitter does in g -> g g.
         """
         gluon = self.particles[live_tag]
         n = len(self.particles)
@@ -872,6 +877,7 @@ class EventRecord(Generic[ParticleT]):
                 col=gluon.col if pid > 0 else 0,  # The quark takes the gluon's color, the antiquark its anticolor
                 acol=gluon.acol if pid < 0 else 0,
                 tag=n + i, status=23, mother1=live_tag, mother2=0, daughter1=0, daughter2=0,
+                generation=gluon.generation + (1 if i == 0 else 0),
             ))
 
     def spawn_emissions(self, live_tag, momenta, coords) -> list["Particle"]:

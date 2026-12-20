@@ -139,7 +139,13 @@ class jet:
             warnings.warn("jet.thermalization.EMIN and MED were removed and are ignored. See config.yml for the new options.")
     RAD_MODEL = str(cfg['jet']['RAD_MODEL'])
     COL_MODEL = str(cfg['jet']['COL_MODEL'])
-    RAD_GENS = int(cfg['jet']['RAD_GENS'])
+    # Generations that radiate: partons of generation < RAD_GENS radiate (the partons of the hard event are generation 0, what
+    # they emit generation 1, ...). Later generations still scatter elastically (COL_MODEL). null: no limit.
+    RAD_GENS = cfg['jet']['RAD_GENS']
+    if RAD_GENS is None:
+        RAD_GENS = float('inf')
+    elif isinstance(RAD_GENS, bool) or not isinstance(RAD_GENS, int) or RAD_GENS < 0:
+        raise ValueError(f"jet.RAD_GENS must be a whole number >= 0, or null for no limit, not {RAD_GENS!r}.")
     class elastic:
         # Optional block -- defaults apply if absent from user_config.yml. Both options apply to the integral over the momentum
         # transfer in the radiation too, see plasma_interaction.momentum_transfer_cutoff.
@@ -175,7 +181,8 @@ class jet:
     if tauf.VACUUM and not (pythia.FSR_TAUF_VETO and pythia.SHOWER and RAD_MODEL == "tauf_aniso_nn"):
         raise ValueError("jet.tauf.VACUUM needs jet.pythia.SHOWER and FSR_TAUF_VETO (else radiation is double-counted), "
                          "and RAD_MODEL 'tauf_aniso_nn'.")
-    SPAWN_THERMAL = bool(cfg['jet']['SPAWN_THERMAL'])
+    if 'SPAWN_THERMAL' in cfg['jet']:
+        warnings.warn("jet.SPAWN_THERMAL was removed and is ignored: partons beyond RAD_GENS are kept and only stop radiating.")
     class hadronization:
         FRAG = bool(cfg['jet']['hadronization']['FRAG'])
         STRING = bool(cfg['jet']['hadronization']['STRING'])
