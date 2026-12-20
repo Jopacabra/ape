@@ -28,7 +28,7 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (144 tests, ~3-4 min)
+# Maintained tests (151 tests, ~2-4 min)
 python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
@@ -44,6 +44,8 @@ python tests/validate_fsr_veto_pp.py report --out DIR --mpi off
 # Full run: medium + NUM_HARD hard events. Ask first. Output in results/<run name>/, see run_setup.py.
 python evolve_jet.py                      # usual config; run name = config file name (user_config)
 python evolve_jet.py --config runs/X.yml --run-name X --task 3   # --task defaults to $SLURM_ARRAY_TASK_ID, else 0
+# The same as a job array on NMSU Discovery's normal partition (limits, sizing and config settings in its header). Ask first.
+sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch
 
 # Automatic fit of the coupling g to R_AA (coupling_fit/README.md): resumable, takes hours. Ask first.
 python coupling_fit/run.py
