@@ -28,7 +28,7 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (151 tests, ~2-4 min)
+# Maintained tests (154 tests, ~2-4 min)
 python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
@@ -84,6 +84,7 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 
 - Partons are stored and stepped in lab-frame Cartesian coordinates (t, x, y, z; `DT` is lab time). The medium is queried in Milne coordinates (tau, x, y, eta_s): pass `particle.coords_milne`, not `coords_cart`. Positions are in fm, momenta and temperature in GeV.
 - Errors inside `evolve_particle` are logged and end that parton's evolution rather than raising. After changing the physics, check `results/<run>/logs/task_<n>.log` for tracebacks: a "successful" run may have done no evolution.
+- An exception in a hard event (outside `evolve_particle`) is logged and the event skipped, with no files; at least 10 failed events that are more than 10% of those finished end the task (`run_setup.EventFailures`), and so does a dead worker (`BrokenProcessPool`, e.g. out of memory). `evolve_jet.py` exits with status 1 if any event failed or the task ended early (130 on Ctrl-C), so SLURM marks it FAILED: look for "failed and is skipped" in the log. Hadronization failures are drops, not failures.
 - Every random number of task n comes from `SeedSequence(mode.SEED, spawn_key=(n,))` (`run_setup.TaskSeeds`): tasks of a run differ, and a task run again makes the same Pythia hard scatterings under the same labels, so it replaces its earlier files instead of duplicating them. The rest is not reproducible: which worker gets which parton or event depends on timing, and the medium evolution draws from `utilities.rng` too, which then moves the production points and pp references of later events. Pythia seeds are `SEED + n * NUM_HARD + i`, distinct within a run up to 9e8 events; a generated medium gets `SEED + n`. With `SEED` unset (`mode.SEED_SET` false), the tasks of a SLURM job array share a seed hashed from `SLURM_ARRAY_JOB_ID` (`run_setup.run_seed`); resubmitting then makes new events instead of replacing, so set `SEED` for production.
 - Hard event labels are random integers in [1e9, 1e18), unique within a run in practice (about 0.005 expected collisions at 1e8 events); analysis features store them as i8 or str.
 - About 2.6% of hard events fail the pp hadronization ("pp event hadronization failure", 480 of 18593 in one production log) and are dropped with no files; this predates the run setup.

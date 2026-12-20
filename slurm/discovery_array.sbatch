@@ -16,6 +16,11 @@
 #     mode.NUM_HARD         what fits in --time, see the sizing below
 # More events: submit the same configuration again with other task numbers, e.g. --array=10-19.
 #
+# A task that SLURM marks FAILED (exit status 1) skipped failed hard events, or ended early: after 10 failed events that
+# are more than 10% of those finished, or when a worker died (often memory: raise --mem-per-cpu). Its log says which
+# ("failed and is skipped", "ending the task", BrokenProcessPool), and its finished events are kept. With a fixed SEED,
+# submitting that task again (--array=<n>) makes the same hard scatterings and replaces its files.
+#
 # Limits of normal (hpc.nmsu.edu/discovery/home/partitions/ and /slurm/qos/, read 2026-12-20): at most 10 running and 20
 # submitted jobs per user, each array task counting as one, so an array has at most 20 tasks (fewer if other jobs are
 # queued) of which 10 run; walltime at most 7-01:00:00, default 1 minute. A CPU is a hyperthread, 2 per core. Its nodes

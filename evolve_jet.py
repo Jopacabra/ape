@@ -7,6 +7,7 @@ import os
 import tempfile
 import inspect
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 import multiprocessing
 
 import numpy as np
@@ -322,6 +323,20 @@ executor =  ProcessPoolExecutor(
                 initializer=_worker_init,
                 initargs=(child_seeds, worker_counter, worker_counter_lock, log_queue, plasma_object)
             )
+# A failed hard event is logged and skipped; too many end the task (run_setup.EventFailures). The exit status is not 0 if
+# any event failed or the task ended early, so that SLURM marks the task FAILED.
+failures = run_setup.EventFailures()
+exit_status = 0
+
+def record_event(label, failed):
+    failures.record(failed)
+    if failed:
+        logging.error(f"Hard event with label {label} failed and is skipped, {failures.failed} of {failures.finished} so far.")
+    else:
+        logging.info(f"Hard event with label {label} done, {failures.finished} of {num_hard_events}.")
+    if failures.too_many:
+        raise RuntimeError(f"{failures.failed} of {failures.finished} hard events failed: ending the task.")
+
 try:  # Try-except to handle issues during the parallel processing
     ###################
     # Hard Event Loop #
@@ -332,27 +347,40 @@ try:  # Try-except to handle issues during the parallel processing
         for i in range(num_hard_events):
             random_label = seeds.new_label()
             futures[executor.submit(run_hard_event_in_worker, i, random_label)] = random_label
-        for n_done, future in enumerate(as_completed(futures)):
-            records, failed = future.result()
+        for future in as_completed(futures):
+            records, failed = future.result()  # Raises BrokenProcessPool if a worker died (e.g. out of memory)
             for record in records:  # The log of this event, in one piece
                 logging.getLogger().handle(record)
-            if failed:
-                raise RuntimeError(f"Hard event with label {futures[future]} failed: see its log above.")
-            logging.info(f"Hard event with label {futures[future]} done, {n_done + 1} of {num_hard_events}.")
+            record_event(futures[future], failed)
     else:
         # Process each hard event in turn, and the partons of each round of its evolution in parallel.
         for i in range(num_hard_events):
             random_label = seeds.new_label()
-            run_hard_event(i, random_label, plasma_object, utilities.rng, evolve_round=evolve_round_in_pool)
+            try:
+                run_hard_event(i, random_label, plasma_object, utilities.rng, evolve_round=evolve_round_in_pool)
+                failed = False
+            except BrokenProcessPool:
+                raise  # Not this event's fault, and every later one would fail alike
+            except Exception:
+                logging.exception(f"Hard event with label {random_label} failed.")
+                failed = True
+            record_event(random_label, failed)
 
 except KeyboardInterrupt:
     logging.info("Keyboard interrupt. Have a nice day! :)")
+    exit_status = 130
     executor.shutdown(wait=False, cancel_futures=True)
     for p in executor._processes.values():  # private API, but commonly used for exactly this
         p.kill()
 except Exception as e:
-    logging.error("ACK! Something went wrong.")
+    logging.error("ACK! Something went wrong: the task ends here.")
     logging.exception(e)
+    exit_status = 1
+    try:
+        for p in list((executor._processes or {}).values()):  # the events still running or queued are abandoned
+            p.kill()
+    except Exception:  # a broken pool may have none left
+        pass
 finally:
     # Clean temp directory
     try:
@@ -368,6 +396,13 @@ finally:
     log_listener.stop()
     mp_manager.shutdown()
 
-    logging.info("All events complete. Have a nice day! :)")
+    if exit_status == 0 and failures.failed:
+        exit_status = 1
+    logging.info(f"{failures.finished} of {num_hard_events} hard events finished, {failures.failed} of them failed"
+                 f"{'' if exit_status else '. Have a nice day! :)'}")
+    if exit_status:
+        logging.error(f"The task ends with exit status {exit_status}.")
+
+sys.exit(exit_status)
 
 

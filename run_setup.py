@@ -178,6 +178,26 @@ class RunDirectory:
         return info
 
 
+class EventFailures:
+    """
+    The failed hard events of a task. A failed event (an exception in it) is logged and skipped. Too many failures end the
+    task, since a systematic error would fail every event of a long job: at least min_failures, and more than max_fraction
+    of the events finished. Hadronization failures are not counted: the event is dropped as before, and it is not an error.
+    """
+
+    def __init__(self, min_failures=10, max_fraction=0.1):
+        self.min_failures, self.max_fraction = min_failures, max_fraction
+        self.finished = self.failed = 0
+
+    def record(self, failed):
+        self.finished += 1
+        self.failed += bool(failed)
+
+    @property
+    def too_many(self):
+        return self.failed >= self.min_failures and self.failed > self.max_fraction * self.finished
+
+
 def git_state(project_path):
     """(commit, diff of tracked files against it) of the checkout, or (None, "") outside of one or without git."""
     def git(*args):

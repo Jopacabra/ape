@@ -5,6 +5,10 @@ format itself and its open points are in `event_storage.md`. Update this file wh
 
 ## Production
 
+- **Skipped hard events (2026-12-20).** A hard event that raises is skipped (`evolve_jet.py`, logged as "failed and is
+  skipped"), as are those whose hadronization fails (~2.6%). If the failures depend on the event (pTHat, flavour, a
+  rare medium region), the sample is biased by them: count them per run from the logs before an analysis, and look at
+  what the failed events have in common if they are more than a few per mille.
 - **Effective sample size of weighted hard events.** Pythia's hard events are generated with a pTHat bias
   (`jet.pythia.BIAS_POWER`) and carry weights. With `PTHATMIN: 1` and `BIAS_POWER: 4`, a few low-pTHat events get
   enormous weights: in the 30-50% run of `ape/results` (2026-12), 5221 hard events have a Kish effective size

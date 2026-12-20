@@ -56,6 +56,29 @@ class TestRunSeed(unittest.TestCase):
         self.assertEqual(run_setup.run_seed(7, False, {"SLURM_JOB_ID": "5"}), (7, "random"))
 
 
+class TestEventFailures(unittest.TestCase):
+    def run_events(self, outcomes, **kwargs):
+        failures = run_setup.EventFailures(**kwargs)
+        for n, failed in enumerate(outcomes):
+            failures.record(failed)
+            if failures.too_many:
+                return n + 1, failures
+        return None, failures
+
+    def test_systematic_error_ends_the_task(self):
+        stop, failures = self.run_events([True] * 100)
+        self.assertEqual((stop, failures.failed), (10, 10))
+
+    def test_rare_failures_are_skipped(self):
+        stop, failures = self.run_events(([True] + [False] * 19) * 50)  # 5%
+        self.assertIsNone(stop)
+        self.assertEqual((failures.finished, failures.failed), (1000, 50))
+
+    def test_fraction_after_the_minimum(self):
+        stop, _ = self.run_events([False] * 200 + [True] * 100)  # k failures: k > (200 + k) / 10 first at k = 23
+        self.assertEqual(stop, 223)
+
+
 class TestTaskSeeds(unittest.TestCase):
     def test_pythia_seeds_distinct_in_a_run(self):
         num_hard = 50
