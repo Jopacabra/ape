@@ -124,6 +124,11 @@ not needed then.
 
 ## Analysis conventions
 
+- **Output of a run (2026-12-20).** `evolve_jet.py` now writes to `results/<run name>/hepmc/{m,v,s}/` (see
+  `run_setup.py`), not `results/hepmc/`. The stage-1 scripts and the older analysis scripts still default to
+  `../results/hepmc/`: point their settings at the run. Labels are now up to 18 digits (i8 and str both hold them).
+  A run of many tasks shares one directory; each task's seeds and git commit are in `tasks/task_<n>.json`.
+
 - **Truth level and soft background.** Each observable can be computed for the hard events alone (`m/`, "truth") or
   with the soft particles of their medium (`s/`). For yields and other observables additive in particles, the soft part
   is added per collision: a collision has N_hard = <Ncoll> sigma_gen / sigma_NN hard scatterings of the generated kind
