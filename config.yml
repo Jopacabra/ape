@@ -1,5 +1,5 @@
 mode:  # Operation mode flags
-      SEED: None  # Seed of the run; each task (--task) derives its own from it, see run_setup.py. None: random.
+      SEED: None  # Seed of the run; each task (--task) derives its own from it, see run_setup.py. None: from the SLURM array job id, else random. Set it for production.
       VARY_POINT: True  # Determines if we vary the prod point or set it to (0,0)
       NUM_HARD: 100      # Number of hard jet production processes to run in each event, per task of a run (see run_setup.py)
       KEEP_EVENT: False  # Keep plasma data for future analysis

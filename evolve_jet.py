@@ -37,7 +37,7 @@ visualize_3Detas = False
 # Event options
 num_hard_events = config.mode.NUM_HARD
 event_type = config.mode.EVENT
-seed = config.mode.SEED
+seed, seed_source = run_setup.run_seed(config.mode.SEED, config.mode.SEED_SET)  # mode.SEED, or of a SLURM job array
 
 #############################
 # Logging and File Handling #
@@ -70,8 +70,8 @@ logging.getLogger('matplotlib.ticker').disabled = True
 logging.info(f"Run {run_dir.name}, task {run_dir.task}, in {run_dir.path}, with the configuration {config.CONFIG_PATH}.")
 run_dir.install_config(config.CONFIG_PATH)  # Raises if the run has another configuration
 seeds = run_setup.TaskSeeds(seed, args.task, num_hard_events)
-task_info = run_dir.write_task_info(seeds, config.CONFIG_PATH, project_path)
-logging.info(f"Seed {seed}, medium seed {seeds.medium_seed}, Pythia seeds {task_info['pythia_seeds']}, "
+task_info = run_dir.write_task_info(seeds, config.CONFIG_PATH, project_path, seed_source)
+logging.info(f"Seed {seed} ({seed_source}), medium seed {seeds.medium_seed}, Pythia seeds {task_info['pythia_seeds']}, "
              f"git commit {task_info['git_commit']}{' with uncommitted changes' if task_info['git_dirty'] else ''}.")
 
 # The generators of the main process. Workers set their own, see _worker_init.

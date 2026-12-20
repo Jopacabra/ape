@@ -40,6 +40,22 @@ class TestParseArgs(unittest.TestCase):
         self.assertEqual(run_setup.default_run_name("/x/runs/tauf_g2.yml"), "tauf_g2")
 
 
+class TestRunSeed(unittest.TestCase):
+    def test_config_seed_wins(self):
+        self.assertEqual(run_setup.run_seed(42, True, {"SLURM_ARRAY_JOB_ID": "1000"}), (42, "config"))
+
+    def test_from_array_job(self):
+        """Shared by the tasks of an array; arrays with close job ids get far apart seeds."""
+        seeds = [run_setup.run_seed(7, False, {"SLURM_ARRAY_JOB_ID": str(job)}) for job in (1000, 1000, 1001)]
+        self.assertEqual(seeds[0], seeds[1])
+        self.assertEqual(seeds[0][1], "slurm_array_job")
+        self.assertGreater(abs(seeds[0][0] - seeds[2][0]), 10 ** 6)
+        self.assertTrue(all(0 <= s < run_setup.PYTHIA_MAX_SEED for s, _ in seeds))
+
+    def test_random_without_array(self):
+        self.assertEqual(run_setup.run_seed(7, False, {"SLURM_JOB_ID": "5"}), (7, "random"))
+
+
 class TestTaskSeeds(unittest.TestCase):
     def test_pythia_seeds_distinct_in_a_run(self):
         num_hard = 50
@@ -94,7 +110,7 @@ class TestRunDirectory(unittest.TestCase):
         for kind in "mvs":
             self.assertTrue((self.root / "results/run/hepmc" / kind).is_dir())
         self.assertEqual(run.log, self.root / "results/run/logs/task_4.log")
-        self.assertEqual(run.task_info, self.root / "results/run/tasks/task_4.json")
+        self.assertEqual(run.task_info, self.root / "results/run/tasks/task_4.jsonl")
 
     def test_config_same_content_accepted(self):
         run = self.directory()
@@ -131,13 +147,22 @@ class TestRunDirectory(unittest.TestCase):
     def test_task_info(self):
         run = self.directory(2)
         with mock.patch.dict(os.environ, {"SLURM_JOB_ID": "99"}):
-            info = run.write_task_info(run_setup.TaskSeeds(5, 2, 2), self.config, PROJECT)
+            info = run.write_task_info(run_setup.TaskSeeds(5, 2, 2), self.config, PROJECT, "slurm_array_job")
         self.assertEqual(json.loads(run.task_info.read_text()), info)
-        self.assertEqual((info["task"], info["seed"], info["pythia_seeds"], info["slurm"]), (2, 5, [9, 10], {"SLURM_JOB_ID": "99"}))
-        self.assertEqual(run.task_diff.exists(), info["git_dirty"])
-        not_a_checkout = run_setup.RunDirectory(self.root / "results", "run", 3)
-        info = not_a_checkout.write_task_info(run_setup.TaskSeeds(5, 3, 2), self.config, self.root)
-        self.assertEqual((info["git_commit"], info["git_dirty"]), (None, False))
+        self.assertEqual((info["task"], info["seed"], info["seed_source"], info["pythia_seeds"], info["slurm"]),
+                         (2, 5, "slurm_array_job", [9, 10], {"SLURM_JOB_ID": "99"}))
+        self.assertEqual(info["git_diff"] is not None, info["git_dirty"])
+        if info["git_diff"]:
+            self.assertTrue((run.task_info.parent / info["git_diff"]).exists())
+
+    def test_task_info_kept_when_started_again(self):
+        """A task started again appends: the seed of the first start (random, e.g. locally) is not lost."""
+        run = self.directory(0)
+        run.write_task_info(run_setup.TaskSeeds(111, 0, 2), self.config, self.root, "random")
+        run.write_task_info(run_setup.TaskSeeds(222, 0, 2), self.config, self.root, "random")
+        lines = [json.loads(line) for line in run.task_info.read_text().splitlines()]
+        self.assertEqual([line["seed"] for line in lines], [111, 222])
+        self.assertEqual((lines[0]["git_commit"], lines[0]["git_dirty"], lines[0]["git_diff"]), (None, False, None))
 
 
 if __name__ == "__main__":

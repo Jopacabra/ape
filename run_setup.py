@@ -8,24 +8,27 @@ A run is one configuration and a name. Any number of tasks of it (e.g. those of 
     hepmc/m, hepmc/v, hepmc/s   the HepMC files, see event_output.py
     particle_dataset/       with mode.WRITE_DATAFRAME
     logs/task_<n>.log       the log of task n, appended to when the task is run again
-    tasks/task_<n>.json     what task n ran with: seeds, git commit, SLURM job, host, start time
-    tasks/task_<n>.diff     the uncommitted changes of the checkout it ran from, if any
+    tasks/task_<n>.jsonl    what task n ran with, one line per start: seeds, git commit, SLURM job, host, start time
+    tasks/diff_<hash>.diff  the uncommitted changes of the checkout a task ran from, if any (named in its line)
 
 mode.NUM_HARD is the number of hard events of each task.
 
-Random numbers. Task n of a run with seed mode.SEED draws its numbers from SeedSequence(SEED, spawn_key=(n,)), so the tasks of
+Random numbers. The seed of the run is mode.SEED; if it is not set, a SLURM job array's tasks share one derived from its
+job id (run_seed), otherwise it is random. Task n of a run with seed SEED draws its numbers from SeedSequence(SEED, spawn_key=(n,)), so the tasks of
 a run differ even though they share one configuration. The Pythia seed of hard event i of task n is SEED + n * NUM_HARD + i
 (within Pythia's 1 to 900 000 000), so that no two hard scatterings of a run share one, up to 900 million events; the medium
 seed of a generated medium is SEED + n. Task n run again therefore makes the same Pythia hard scatterings, under the same
 labels, and replaces the files of its first attempt instead of adding to them. The rest is not reproducible: which worker evolves
 which parton or event depends on timing, and the evolution in the medium draws from utilities.rng too, which then moves the
-production points and pp references of later events.
+production points and pp references of later events. With SEED unset, an array submitted again (also for one task) is a
+new job with a new seed: it adds events instead of replacing them. Set SEED for production runs.
 
 This module must not import config: evolve_jet.py reads its command line, which picks the configuration, before config is
 imported.
 """
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import shutil
@@ -73,6 +76,22 @@ def default_run_name(config_path):
     return Path(config_path).stem
 
 
+def run_seed(config_seed, seed_set, environ=os.environ):
+    """
+    (seed of the run, where it came from). mode.SEED if set in the configuration. Otherwise, in a SLURM job array, one derived
+    from the array's job id, so that its tasks share it: each one drawing its own (config.py's random fallback) could make
+    the Pythia seed ranges of two tasks overlap, i.e. repeat hard scatterings. Hashed, not the job id itself: arrays
+    submitted one after another have close ids, and SEED + n * NUM_HARD + i would overlap. Else config_seed, random.
+    """
+    if seed_set:
+        return int(config_seed), "config"
+    job = environ.get("SLURM_ARRAY_JOB_ID")
+    if job:
+        state = np.random.SeedSequence(int(job)).generate_state(1, dtype=np.uint64)[0]
+        return int(state % PYTHIA_MAX_SEED), "slurm_array_job"
+    return int(config_seed), "random"
+
+
 class TaskSeeds:
     """The random numbers of task `task` of a run with seed `seed` and num_hard hard events per task. See the module docstring."""
 
@@ -106,8 +125,7 @@ class RunDirectory:
         self.dataset = self.path / "particle_dataset"
         self.log = self.path / "logs" / f"task_{task}.log"
         self.config = self.path / "config.yml"
-        self.task_info = self.path / "tasks" / f"task_{task}.json"
-        self.task_diff = self.path / "tasks" / f"task_{task}.diff"
+        self.task_info = self.path / "tasks" / f"task_{task}.jsonl"
 
     def make(self):
         for directory in (*self.hepmc.values(), self.log.parent, self.task_info.parent):
@@ -136,23 +154,27 @@ class RunDirectory:
         if ours != theirs:
             raise RunConflict(f"{self.config} differs from {config_path}: use another --run-name, or the same configuration.")
 
-    def write_task_info(self, seeds, config_path, project_path):
-        """tasks/task_<n>.json, and tasks/task_<n>.diff if the checkout has uncommitted changes (removed otherwise)."""
+    def write_task_info(self, seeds, config_path, project_path, seed_source="config"):
+        """
+        Append a line to tasks/task_<n>.jsonl: a task started again (e.g. locally, as task 0 with a random seed) keeps the
+        record of the earlier start. Uncommitted changes go to tasks/diff_<hash>.diff, shared by the tasks with the same.
+        """
         commit, diff = git_state(project_path)
+        diff_file = None
+        if diff:
+            diff_file = self.task_info.parent / f"diff_{hashlib.sha1(diff.encode()).hexdigest()[:12]}.diff"
+            if not diff_file.exists():
+                diff_file.write_text(diff)
         info = {
             "run": self.name, "task": self.task, "config": str(config_path),
-            "seed": seeds.seed, "medium_seed": seeds.medium_seed, "num_hard": seeds.num_hard,
+            "seed": seeds.seed, "seed_source": seed_source, "medium_seed": seeds.medium_seed, "num_hard": seeds.num_hard,
             "pythia_seeds": [seeds.pythia_seed(0), seeds.pythia_seed(seeds.num_hard - 1)] if seeds.num_hard else [],
-            "git_commit": commit, "git_dirty": bool(diff),
+            "git_commit": commit, "git_dirty": bool(diff), "git_diff": diff_file.name if diff_file else None,
             "host": socket.gethostname(), "start": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
             "argv": sys.argv, "slurm": {k: os.environ[k] for k in SLURM_VARIABLES if k in os.environ},
         }
-        with open(self.task_info, "w") as f:
-            json.dump(info, f, indent=2)
-        if diff:
-            self.task_diff.write_text(diff)
-        elif self.task_diff.exists():
-            self.task_diff.unlink()
+        with open(self.task_info, "a") as f:
+            f.write(json.dumps(info) + "\n")
         return info
 
 

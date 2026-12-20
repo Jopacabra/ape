@@ -42,10 +42,12 @@ except:
 class mode:
     try:
         SEED = int(cfg['mode']['SEED'])
+        SEED_SET = True
     except:
         logging.info("No seed provided. Using random seed.")
         import random
         SEED = random.randint(0, 900000000)  # 900 million seeds -- pythia limitation
+        SEED_SET = False  # evolve_jet.py then takes the seed of a SLURM job array, see run_setup.run_seed
 
     VARY_POINT = bool(cfg['mode']['VARY_POINT'])
     KEEP_EVENT = bool(cfg['mode']['KEEP_EVENT'])
