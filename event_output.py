@@ -33,6 +33,8 @@ import functools
 import logging
 import math
 import os
+import socket
+import time
 from pathlib import Path
 
 import numpy as np
@@ -243,19 +245,65 @@ def soft_events(parts, meta):
     return events
 
 
-def write_soft_file(directory, particles_path, meta):
+SOFT_LOCK_STALE = 2 * 3600  # seconds: a lock of the soft file this old, with no file, is of a task that died
+
+
+def write_soft_file(directory, particles_path, meta, stale_after=SOFT_LOCK_STALE):
     """
     Write the soft event of the medium, from its afterburner output, to directory/<medium_id>, unless it is there already:
-    the name depends only on the soft particles (media.medium_id). Returns the path.
+    the name depends only on the soft particles (media.medium_id). Returns the path, also when another task writes it.
+
+    Of the tasks of a run that start together on one medium, one claims the write with a lock file, directory/.<medium_id>.lock
+    created exclusively, and the others skip it: the afterburner output can be ~1 GB. A lock older than stale_after with no
+    file is taken over. The lock only saves work: two tasks writing at once (a stale lock taken over by both) write the same
+    content through their own temporary files, and the file is whole either way.
     """
     path = os.path.join(directory, f"{meta['medium_id']}{extension()}")
     if os.path.exists(path):
         logging.info(f"Soft event {path} exists already.")
         return path
-    events = soft_events(collision.read_urqmd_output(particles_path), meta)
-    write_events(path, events)
-    logging.info(f"Wrote the soft event, {len(events)} oversamples, to {path}.")
+    lock = os.path.join(directory, f".{meta['medium_id']}.lock")
+    if not _claim(lock, stale_after):
+        logging.info(f"Soft event {path} is written by another task (lock {lock}). If no task is, and the file never "
+                     f"appears, remove the lock and run a task again.")
+        return path
+    try:
+        if os.path.exists(path):  # written by the task that held the lock before
+            logging.info(f"Soft event {path} exists already.")
+            return path
+        events = soft_events(collision.read_urqmd_output(particles_path), meta)
+        write_events(path, events)
+        logging.info(f"Wrote the soft event, {len(events)} oversamples, to {path}.")
+    finally:
+        try:
+            os.unlink(lock)
+        except FileNotFoundError:
+            pass
     return path
+
+
+def _claim(lock, stale_after):
+    """Create the file lock, if it does not exist or is older than stale_after seconds. Returns whether this process holds it."""
+    for _ in range(3):
+        try:
+            handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                age = time.time() - os.path.getmtime(lock)
+            except FileNotFoundError:
+                continue  # released meanwhile
+            if age < stale_after:
+                return False
+            logging.warning(f"Taking over the lock {lock}, {age / 3600:.1f} h old: its task seems to have died.")
+            try:
+                os.unlink(lock)
+            except FileNotFoundError:
+                pass
+            continue
+        with os.fdopen(handle, "w") as f:
+            f.write(f"{socket.gethostname()} {os.getpid()}\n")
+        return True
+    return False
 
 
 ###############
@@ -296,10 +344,14 @@ def hard_events(pythia_events, record, weight, meta, label, nuclear=True):
 
 
 def write_events(path, events):
-    """Write events to path, through a temporary file in the same directory: an existing file is never left half written."""
+    """
+    Write events to path, through a temporary file in the same directory: an existing file is never left half written. The
+    temporary name holds the host and process, which tasks on other nodes writing the same file do not share.
+    """
     path = Path(path)
     suffix = "".join(path.suffixes)  # pyhepmc compresses by suffix
-    tmp = path.with_name(f".{path.name[:-len(suffix)] if suffix else path.name}.{os.getpid()}.tmp{suffix}")
+    stem = path.name[:-len(suffix)] if suffix else path.name
+    tmp = path.with_name(f".{stem}.{socket.gethostname()}.{os.getpid()}.tmp{suffix}")
     with pyhepmc.open(tmp, "w") as f:
         for event in events:
             f.write(event)

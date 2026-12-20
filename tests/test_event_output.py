@@ -109,6 +109,37 @@ class TestSoftEvents(SyntheticOutput):
         soft_events.assert_not_called()
         self.assertEqual([f for f in os.listdir(self.dir.name) if f.startswith(".")], [])  # no temporary file left
 
+    def lock(self, age):
+        lock = os.path.join(self.dir.name, ".testmedium.lock")
+        with open(lock, "w") as f:
+            f.write("othernode 123\n")
+        os.utime(lock, (os.path.getmtime(lock) - age,) * 2)
+        return lock
+
+    def test_soft_file_locked_by_another_task(self):
+        """A fresh lock: another task writes the file, this one skips the work."""
+        lock = self.lock(age=60)
+        with mock.patch.object(event_output, "soft_events") as soft_events:
+            path = event_output.write_soft_file(self.dir.name, self.urqmd, META)
+        soft_events.assert_not_called()
+        self.assertFalse(os.path.exists(path))
+        self.assertTrue(os.path.exists(lock))  # not ours to remove
+
+    def test_soft_file_stale_lock_taken_over(self):
+        lock = self.lock(age=event_output.SOFT_LOCK_STALE + 60)
+        with self.assertLogs(level="WARNING"):
+            path = event_output.write_soft_file(self.dir.name, self.urqmd, META)
+        self.assertEqual(len(read(path)), 2)
+        self.assertFalse(os.path.exists(lock))
+
+    def test_soft_file_lock_released_on_failure(self):
+        with mock.patch.object(event_output, "soft_events", side_effect=RuntimeError("bad output")):
+            with self.assertRaises(RuntimeError):
+                event_output.write_soft_file(self.dir.name, self.urqmd, META)
+        self.assertEqual([f for f in os.listdir(self.dir.name) if f.startswith(".")], [])
+        event_output.write_soft_file(self.dir.name, self.urqmd, META)  # a later task writes it
+        self.assertTrue(os.path.exists(os.path.join(self.dir.name, "testmedium" + event_output.extension())))
+
 
 class TestHardEvents(SyntheticOutput):
     @classmethod

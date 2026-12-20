@@ -46,7 +46,14 @@ The layout and the attributes of the HepMC output are described in the docstring
   psi_2 = -0.23, where 2000 resampled oversamples give 0.005). Analyses that need the event plane of an averaged
   medium should take it from many soft oversamples (see `production_analysis_notes.md`).
 
+- **Two files per hard event.** `m/<label>` and `v/vac_<label>`: 2e6 files for 1e6 hard events in two directories, a
+  problem for file-count quotas and directory listings on cluster file systems (Discovery documents none, but has a
+  1 TB scratch quota). One stream per task (many GenEvents per file, `combine_events.py` reading streams) would fix it.
+
 ## Conventions changed
+
+- From 2026-12-20, the output of a run is in `results/<run name>/hepmc/` (`run_setup.py`), labels have up to 18 digits,
+  and the soft file of a medium is written by one task of a run (lock `s/.<medium_id>.lock`, taken over after 2 h).
 
 - From 2026-12, `psi_n` in `observables.json` is the event-plane angle Ψ_n, in (-π/n, π/n]. Media made before have
   n Ψ_n (the angle of Q_n) there; the copies with the collision-system entries (`proj1`, `proj2`, `root_s_nn`) made for
