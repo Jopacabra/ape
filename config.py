@@ -20,6 +20,7 @@ try:
         # Note the usage of yaml.safe_load()
         # Using yaml.load() exposes the system to running any Python commands in the config file.
         cfg = yaml.safe_load(ymlfile)
+        CONFIG_PATH = os.path.abspath(ymlfile.name)  # The file read: evolve_jet.py copies it to the run directory
 except:
     if os.environ.get('APE_CONFIG'):
         raise  # Never fall back to another configuration than the one asked for
@@ -29,6 +30,7 @@ except:
             # Note the usage of yaml.safe_load()
             # Using yaml.load() exposes the system to running any Python commands in the config file.
             cfg = yaml.safe_load(ymlfile)
+            CONFIG_PATH = os.path.abspath(ymlfile.name)
     except:
         logging.error("No config file. Please provide user_config.yml.")
         print("No config file. Please provide user_config.yml.")

@@ -28,8 +28,8 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (131 tests, ~3-4 min)
-python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output -v
+# Maintained tests (144 tests, ~3-4 min)
+python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
 
@@ -41,8 +41,9 @@ python tests/validate_tauf_glv_brick.py --nsub 32 --events 300
 python tests/validate_fsr_veto_pp.py run --out DIR --arms none,shells_0.37 --events 6000 --mpi off --workers 7
 python tests/validate_fsr_veto_pp.py report --out DIR --mpi off
 
-# Full run: medium + NUM_HARD hard events. Ask first.
-python evolve_jet.py
+# Full run: medium + NUM_HARD hard events. Ask first. Output in results/<run name>/, see run_setup.py.
+python evolve_jet.py                      # usual config; run name = config file name (user_config)
+python evolve_jet.py --config runs/X.yml --run-name X --task 3   # --task defaults to $SLURM_ARRAY_TASK_ID, else 0
 
 # Automatic fit of the coupling g to R_AA (coupling_fit/README.md): resumable, takes hours. Ask first.
 python coupling_fit/run.py
@@ -57,6 +58,7 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 - `config.py` loads YAML at import time into nested classes (`config.jet.RAD_MODEL`, ...) and raises if there is none. It tries `/srv/scratch/user_config.yml` (OSG) first, then `user_config.yml` in the repo root. `config.yml` is only the documented template and is never read.
   The environment variable `APE_CONFIG` overrides both, and `coupling_fit/` uses it for its own fixed `ape_config.yml`.
 - A new option needs an entry in `config.py` and `config.yml`. The `jet.tauf` and `jet.elastic` blocks are optional in the user's file, with defaults in `config.py`.
+- `evolve_jet.py --config FILE` sets `APE_CONFIG` before `config` is imported (`run_setup.py` must not import `config`). A run is one config and a name: all its tasks write to `results/<run name>/` (`config.yml`, `hepmc/{m,v,s}/`, `logs/task_<n>.log`, `tasks/task_<n>.json` with seeds and git commit, `task_<n>.diff` if the checkout was dirty), and a task whose config differs in content from the run's `config.yml` refuses to start. `mode.NUM_HARD` is per task.
 - Many function defaults bind `config` values at definition time, so changing `config` afterwards does not affect them.
 - `mode.EVENT` picks the medium: a path to a saved hydro file (`stored_events/.../viscous_14_moments_evo.dat`), `Duke` / `Duke_avg` (generates a new hydro event, slow), or an analytic medium (`brick`, `BI-brick`, `slab`, ...) with its parameters in `media.ANALYTIC`. `media.make_medium` builds it.
 
@@ -67,7 +69,7 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 1. **Medium** (`media.make_medium`): `collision.py` runs trento → freestream → osu-hydro → frzout/UrQMD, or a saved/analytic medium is used. The result is a `plasma.plasma` object, which must stay picklable (raw arrays, no closures) because it is sent to worker processes.
 2. **Hard event** (`make_hard_event`): `pythia.scattering` returns a `hard_particles.EventRecord` of `Particle`s. The pp reference (`pp_reference`, a copy; with `jet.tauf.VACUUM` showered by `parton_evolution.evolve_event_in_vacuum`) is hadronized first.
 3. **Evolution** (`evolve_in_medium`): `spawn_child_particles()` creates live copies of the final-state partons, and only these are modified by the medium. They are evolved in rounds; `evolve_jet.py` evolves the partons of a round in a `ProcessPoolExecutor`, or with `mode.PARALLEL_EVENTS` (off by default) whole events, one per worker, each in one process. Each call to `parton_evolution.evolve_particle` returns emitted gluons (with `jet.tauf.VACUUM` also quark pairs that replace a gluon, see `particle.emission_info`), which become new particles evolved in the next round, up to `RAD_GENS`; later ones are thermalized. Workers return modified copies that replace `hard_event.particles[tag]`, so a particle's `tag` must equal its list index.
-4. **Hadronization and output** (`hadronize_n`, `fragment`): `pythia.ape_to_pythia` (string, `jet.hadronization.REPEAT` times) and/or `fragmentation.py` (LHAPDF fragmentation functions), then HepMC files through `event_output.py`: `results/hepmc/m/<label>.dat` (medium) and `results/hepmc/v/vac_<label>.dat` (vacuum), one GenEvent per hadronization, which share a random label per event; and once per medium `results/hepmc/s/<medium_id>.dat`, its UrQMD soft particles, one GenEvent per oversample. `combine_events.py` puts soft and hard events together into whole collisions for Rivet, at analysis time. Optionally parquet through `event_dataset.py`. `hadronize_repeated` hadronizes the same partons many times, building the Pythia record once.
+4. **Hadronization and output** (`hadronize_n`, `fragment`): `pythia.ape_to_pythia` (string, `jet.hadronization.REPEAT` times) and/or `fragmentation.py` (LHAPDF fragmentation functions), then HepMC files through `event_output.py`: `results/<run>/hepmc/m/<label>.dat` (medium) and `hepmc/v/vac_<label>.dat` (vacuum), one GenEvent per hadronization, which share a random label per event; and once per medium `hepmc/s/<medium_id>.dat`, its UrQMD soft particles, one GenEvent per oversample. `combine_events.py` puts soft and hard events together into whole collisions for Rivet, at analysis time. Optionally parquet through `event_dataset.py`. `hadronize_repeated` hadronizes the same partons many times, building the Pythia record once.
 
 `evolve_particle` dispatches on two config strings, implemented in `plasma_interaction.py`:
 
@@ -79,7 +81,8 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 ## Conventions and pitfalls
 
 - Partons are stored and stepped in lab-frame Cartesian coordinates (t, x, y, z; `DT` is lab time). The medium is queried in Milne coordinates (tau, x, y, eta_s): pass `particle.coords_milne`, not `coords_cart`. Positions are in fm, momenta and temperature in GeV.
-- Errors inside `evolve_particle` are logged and end that parton's evolution rather than raising. After changing the physics, check `results/log.log` for tracebacks: a "successful" run may have done no evolution.
-- `mode.SEED` does not make a full run reproducible: the worker RNGs are spawned from an unseeded `SeedSequence()`.
-- `evolve_jet.py` copies `user_config.yml` of the repo root to `results/hepmc/` only if absent, so it can be out of date when `results/` is reused, and it is not the file used when `APE_CONFIG` is set.
+- Errors inside `evolve_particle` are logged and end that parton's evolution rather than raising. After changing the physics, check `results/<run>/logs/task_<n>.log` for tracebacks: a "successful" run may have done no evolution.
+- Every random number of task n comes from `SeedSequence(mode.SEED, spawn_key=(n,))` (`run_setup.TaskSeeds`): tasks of a run differ, and a task run again makes the same Pythia hard scatterings under the same labels, so it replaces its earlier files instead of duplicating them. The rest is not reproducible: which worker gets which parton or event depends on timing, and the medium evolution draws from `utilities.rng` too, which then moves the production points and pp references of later events. Pythia seeds are `SEED + n * NUM_HARD + i`, distinct within a run up to 9e8 events; a generated medium gets `SEED + n`.
+- Hard event labels are random integers in [1e9, 1e18), unique within a run in practice (about 0.005 expected collisions at 1e8 events); analysis features store them as i8 or str.
+- About 2.6% of hard events fail the pp hadronization ("pp event hadronization failure", 480 of 18593 in one production log) and are dropped with no files; this predates the run setup.
 - The OSG path is out of date: `osg/ebe_ape.sh` calls `ebe_ape.py`, which no longer exists (the driver is now `evolve_jet.py`), and the README still describes `.pickle` outputs.

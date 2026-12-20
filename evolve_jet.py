@@ -4,13 +4,18 @@ import logging.handlers
 import signal
 import sys
 import os
-from pathlib import Path
 import tempfile
 import inspect
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import multiprocessing
 
 import numpy as np
+
+# The command line picks the configuration, so it is read before config is imported. See run_setup.py.
+import run_setup
+args = run_setup.parse_args()
+if args.config is not None:
+    os.environ['APE_CONFIG'] = os.path.abspath(args.config)  # for config.py, also in the workers
 
 import config
 import pythia
@@ -37,17 +42,11 @@ seed = config.mode.SEED
 #############################
 # Logging and File Handling #
 #############################
-# File paths
-# Set running location as current directory - whatever the pwd was when running the script
 project_path = os.path.dirname(os.path.realpath(__file__))  # Gets directory the EBE.py script is located in
-home_path = os.getcwd()  # Gets working directory when script was run - results directory will be placed here
-results_path = os.path.join(home_path, "results")  # Absolute path of dir where results files will live
-os.makedirs(results_path, exist_ok=True)  # Make results directory
 
-# Create result folders, if necessary
-Path(os.path.join(project_path, "results/hepmc/m")).mkdir(parents=True, exist_ok=True)
-Path(os.path.join(project_path, "results/hepmc/v")).mkdir(parents=True, exist_ok=True)
-Path(os.path.join(project_path, "results/hepmc/s")).mkdir(parents=True, exist_ok=True)
+# All output of the run in one directory: <results dir>/<run name>/, see run_setup.py
+run_dir = run_setup.RunDirectory(args.results_dir, args.run_name or run_setup.default_run_name(config.CONFIG_PATH), args.task)
+run_dir.make()
 
 # Clear any existing logging handlers
 for handler in logging.root.handlers[:]:
@@ -58,7 +57,7 @@ logging.basicConfig(
     level=config.mode.LOG_LEVEL,
     handlers=[
         logging.StreamHandler(sys.stderr),
-        logging.FileHandler(os.path.join(project_path, "results/log.log"))
+        logging.FileHandler(run_dir.log)
     ],
     force=True
 )
@@ -67,12 +66,17 @@ logging.basicConfig(
 logging.getLogger('matplotlib.font_manager').disabled = True
 logging.getLogger('matplotlib.ticker').disabled = True
 
-# Copy config file to the results directory
-config_file_path = os.path.join(project_path, 'user_config.yml')
-config_file_dest = os.path.join(results_path, "hepmc", 'user_config.yml')
-if not os.path.exists(config_file_dest):
-    logging.info(f"Copying {config_file_path} to {config_file_dest}")
-    os.system(f"cp {config_file_path} {config_file_dest}")
+# The configuration of the run, and what this task runs with
+logging.info(f"Run {run_dir.name}, task {run_dir.task}, in {run_dir.path}, with the configuration {config.CONFIG_PATH}.")
+run_dir.install_config(config.CONFIG_PATH)  # Raises if the run has another configuration
+seeds = run_setup.TaskSeeds(seed, args.task, num_hard_events)
+task_info = run_dir.write_task_info(seeds, config.CONFIG_PATH, project_path)
+logging.info(f"Seed {seed}, medium seed {seeds.medium_seed}, Pythia seeds {task_info['pythia_seeds']}, "
+             f"git commit {task_info['git_commit']}{' with uncommitted changes' if task_info['git_dirty'] else ''}.")
+
+# The generators of the main process. Workers set their own, see _worker_init.
+utilities.rng.bit_generator.state = seeds.module_state  # production points, colors of radiated gluons
+pythia._initialized_hadronizer(True).rndm.init(seeds.hadronizer_seed)  # else seeded from the clock, alike in tasks started together
 
 # Create event folders, if necessary
 event_dir = None
@@ -87,14 +91,14 @@ else:
 # Soft Event Evolution #
 ########################
 # An analytic medium, a new hydro event (in event_dir), or a saved one. See media.make_medium.
-plasma_object = media.make_medium(event_type, working_dir=event_dir, seed=seed)
+plasma_object = media.make_medium(event_type, working_dir=event_dir, seed=seeds.medium_seed)
 logging.info('Soft event plasma object created.')
 
 # Write a hepmc file with its soft particles from UrQMD, once for all hard events. See event_output.py.
 if config.mode.WRITE_HEPMC:
     soft_particles = media.particles_file(event_type, event_dir)
     if soft_particles is not None:
-        event_output.write_soft_file("results/hepmc/s", soft_particles, plasma_object.meta)
+        event_output.write_soft_file(str(run_dir.hepmc["s"]), soft_particles, plasma_object.meta)
         logging.info('Soft event hepmc created.')
     else:
         logging.warning("This medium has no soft particles: no soft event written.")
@@ -186,7 +190,7 @@ def evolve_round_in_pool(partons):
 def write_dataset(record, label):
     """The partons of the event in the hierarchical parquet dataset."""
     import event_dataset  # Needs pyarrow, which is optional
-    dataset_manager = event_dataset.HierarchicalEventDataset(os.path.join(results_path, "particle_dataset"))
+    dataset_manager = event_dataset.HierarchicalEventDataset(str(run_dir.dataset))
     job_id = int(os.environ.get("CONDOR_CLUSTER_ID", "0"))  # Extract from HTC job ID
 
     # Get soft event property dictionary from the plasma event, if present
@@ -200,7 +204,7 @@ def write_dataset(record, label):
     dataset_manager.save_job_output(
         job_id=job_id,
         hard_id=label,
-        soft_event_seed=seed,
+        soft_event_seed=seeds.medium_seed,
         event_record=record,
         soft_event_props=soft_dict,
         config_dict=flat_config,
@@ -219,7 +223,7 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
     ##################
     # Jet Production #
     ##################
-    hard_event, event_weight = event_pipeline.make_hard_event(medium, pythia_seed=seed + i, vary_point=config.mode.VARY_POINT)
+    hard_event, event_weight = event_pipeline.make_hard_event(medium, pythia_seed=seeds.pythia_seed(i), vary_point=config.mode.VARY_POINT)
     logging.info('Hard scattering done.')
 
     # pp reference: with jet.tauf.VACUUM showered in vacuum by the same shells. See event_pipeline.pp_reference.
@@ -257,9 +261,9 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
     if config.mode.WRITE_HEPMC:
         logging.info("Saving HepMC3 files...")
         ext = event_output.extension()
-        event_output.write_events(f"results/hepmc/m/{random_label}{ext}", event_output.hard_events(
+        event_output.write_events(str(run_dir.hepmc["m"] / f"{random_label}{ext}"), event_output.hard_events(
             AA_hadronizations, hard_event, event_weight, medium.meta, random_label, nuclear=True))
-        event_output.write_events(f"results/hepmc/v/vac_{random_label}{ext}", event_output.hard_events(
+        event_output.write_events(str(run_dir.hepmc["v"] / f"vac_{random_label}{ext}"), event_output.hard_events(
             vacuum_hadronizations, vacuum_event, event_weight, medium.meta, random_label, nuclear=False))
 
     if config.mode.WRITE_DATAFRAME:
@@ -304,9 +308,8 @@ log_listener = logging.handlers.QueueListener(
 # Start listening for logs from your workers
 log_listener.start()
 
-# One seed sequence for all events
-seed_sequence = np.random.SeedSequence()
-child_seeds = seed_sequence.spawn(max_workers)
+# The seeds of the workers, from those of the task
+child_seeds = seeds.worker_seeds(max_workers)
 
 # Create a shared atomic counter so each worker gets a guaranteed-unique index
 # Use manager-backed Value and Lock — safe across pool boundaries
@@ -327,7 +330,7 @@ try:  # Try-except to handle issues during the parallel processing
         # Whole hard events in parallel, one per worker at a time.
         futures = {}
         for i in range(num_hard_events):
-            random_label = int(utilities.rng.uniform(1000000000, 9999999999, 1)[0])
+            random_label = seeds.new_label()
             futures[executor.submit(run_hard_event_in_worker, i, random_label)] = random_label
         for n_done, future in enumerate(as_completed(futures)):
             records, failed = future.result()
@@ -339,7 +342,7 @@ try:  # Try-except to handle issues during the parallel processing
     else:
         # Process each hard event in turn, and the partons of each round of its evolution in parallel.
         for i in range(num_hard_events):
-            random_label = int(utilities.rng.uniform(1000000000, 9999999999, 1)[0])
+            random_label = seeds.new_label()
             run_hard_event(i, random_label, plasma_object, utilities.rng, evolve_round=evolve_round_in_pool)
 
 except KeyboardInterrupt:

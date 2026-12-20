@@ -1,5 +1,5 @@
 """
-The HepMC3 output of evolve_jet.py, in results/hepmc/:
+The HepMC3 output of evolve_jet.py, in results/<run name>/hepmc/ (see run_setup.py):
 
     s/<medium_id>.dat      the soft event of the medium: one GenEvent per oversample of the afterburner (UrQMD) output
     m/<label>.dat          a hard event after the medium: one GenEvent per hadronization (jet.hadronization.REPEAT)

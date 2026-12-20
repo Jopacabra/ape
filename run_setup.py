@@ -1,0 +1,166 @@
+"""
+The command line, output directory and random seeds of a run of evolve_jet.py.
+
+A run is one configuration and a name. Any number of tasks of it (e.g. those of a SLURM job array) write to
+<results dir>/<run name>/:
+
+    config.yml              the configuration of the run: a task with a different one refuses to start
+    hepmc/m, hepmc/v, hepmc/s   the HepMC files, see event_output.py
+    particle_dataset/       with mode.WRITE_DATAFRAME
+    logs/task_<n>.log       the log of task n, appended to when the task is run again
+    tasks/task_<n>.json     what task n ran with: seeds, git commit, SLURM job, host, start time
+    tasks/task_<n>.diff     the uncommitted changes of the checkout it ran from, if any
+
+mode.NUM_HARD is the number of hard events of each task.
+
+Random numbers. Task n of a run with seed mode.SEED draws its numbers from SeedSequence(SEED, spawn_key=(n,)), so the tasks of
+a run differ even though they share one configuration. The Pythia seed of hard event i of task n is SEED + n * NUM_HARD + i
+(within Pythia's 1 to 900 000 000), so that no two hard scatterings of a run share one, up to 900 million events; the medium
+seed of a generated medium is SEED + n. Task n run again therefore makes the same Pythia hard scatterings, under the same
+labels, and replaces the files of its first attempt instead of adding to them. The rest is not reproducible: which worker evolves
+which parton or event depends on timing, and the evolution in the medium draws from utilities.rng too, which then moves the
+production points and pp references of later events.
+
+This module must not import config: evolve_jet.py reads its command line, which picks the configuration, before config is
+imported.
+"""
+import argparse
+import datetime
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+PYTHIA_MAX_SEED = 900_000_000  # Pythia's Random:seed takes 1 to 900 000 000; 0 means a seed from the clock
+LABEL_RANGE = (10 ** 9, 10 ** 18)  # Labels of hard events: at least 10 digits as before, and within a signed 64-bit integer
+SLURM_VARIABLES = ("SLURM_JOB_ID", "SLURM_ARRAY_JOB_ID", "SLURM_ARRAY_TASK_ID", "SLURM_CPUS_PER_TASK", "SLURM_MEM_PER_NODE",
+                   "SLURM_MEM_PER_CPU", "SLURM_JOB_PARTITION")
+
+
+class RunConflict(Exception):
+    """The run directory holds a configuration different from the one of this task."""
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Hard events in a medium (see CLAUDE.md). Without --config, the configuration is the usual one: "
+                    "$APE_CONFIG, /srv/scratch/user_config.yml or user_config.yml of the repository.")
+    parser.add_argument("--config", help="configuration file (YAML, see config.yml)")
+    parser.add_argument("--run-name", help="name of the run, its directory in the results directory; "
+                                           "default: the name of the configuration file without its extension")
+    parser.add_argument("--results-dir", default="results",
+                        help="directory of the runs, relative to the working directory (default: results)")
+    parser.add_argument("--task", type=int, default=None,
+                        help="index of this task in the run, for its seeds and log; default: $SLURM_ARRAY_TASK_ID, else 0")
+    args = parser.parse_args(argv)
+    if args.task is None:
+        args.task = int(os.environ.get("SLURM_ARRAY_TASK_ID", 0))
+    if args.task < 0:
+        parser.error("--task must be 0 or more")
+    if args.run_name is not None and (not args.run_name or os.sep in args.run_name or args.run_name in (".", "..")):
+        parser.error("--run-name must be a plain directory name")
+    return args
+
+
+def default_run_name(config_path):
+    return Path(config_path).stem
+
+
+class TaskSeeds:
+    """The random numbers of task `task` of a run with seed `seed` and num_hard hard events per task. See the module docstring."""
+
+    def __init__(self, seed, task, num_hard):
+        self.seed, self.task, self.num_hard = int(seed), int(task), int(num_hard)
+        root = np.random.SeedSequence(entropy=self.seed, spawn_key=(self.task,))
+        labels, module, self._workers, hadronizer = root.spawn(4)
+        self._labels = np.random.default_rng(labels)
+        self.module_state = np.random.default_rng(module).bit_generator.state  # for utilities.rng
+        self.hadronizer_seed = int(np.random.default_rng(hadronizer).integers(1, PYTHIA_MAX_SEED + 1))
+        self.medium_seed = self.seed + self.task
+
+    def pythia_seed(self, i):
+        """Of hard event i of the task: SEED + task * num_hard + i, mapped into 1 to 900 000 000 (unchanged inside it)."""
+        return 1 + (self.seed + self.task * self.num_hard + i - 1) % PYTHIA_MAX_SEED
+
+    def new_label(self):
+        """The label of the next hard event: the same sequence each time the task runs."""
+        return int(self._labels.integers(*LABEL_RANGE))
+
+    def worker_seeds(self, n):
+        """Seeds of the n workers of the pool. Call once."""
+        return self._workers.spawn(n)
+
+
+class RunDirectory:
+    def __init__(self, results_dir, name, task):
+        self.path = Path(results_dir).resolve() / name
+        self.name, self.task = name, task
+        self.hepmc = {kind: self.path / "hepmc" / kind for kind in ("m", "v", "s")}
+        self.dataset = self.path / "particle_dataset"
+        self.log = self.path / "logs" / f"task_{task}.log"
+        self.config = self.path / "config.yml"
+        self.task_info = self.path / "tasks" / f"task_{task}.json"
+        self.task_diff = self.path / "tasks" / f"task_{task}.diff"
+
+    def make(self):
+        for directory in (*self.hepmc.values(), self.log.parent, self.task_info.parent):
+            directory.mkdir(parents=True, exist_ok=True)
+
+    def install_config(self, config_path):
+        """
+        Copy config_path to config.yml of the run, unless it is there already. Raises RunConflict if the one there differs
+        in content (comments and layout do not count). The copy appears whole or not at all (a hard link of a complete
+        temporary copy), so that tasks starting together agree on it.
+        """
+        handle, temporary = tempfile.mkstemp(dir=self.path, prefix=".config.yml.")
+        os.close(handle)
+        temporary = Path(temporary)
+        shutil.copyfile(config_path, temporary)
+        try:
+            os.link(temporary, self.config)
+        except FileExistsError:
+            pass
+        finally:
+            temporary.unlink()
+        with open(config_path) as f:
+            ours = yaml.safe_load(f)
+        with open(self.config) as f:
+            theirs = yaml.safe_load(f)
+        if ours != theirs:
+            raise RunConflict(f"{self.config} differs from {config_path}: use another --run-name, or the same configuration.")
+
+    def write_task_info(self, seeds, config_path, project_path):
+        """tasks/task_<n>.json, and tasks/task_<n>.diff if the checkout has uncommitted changes (removed otherwise)."""
+        commit, diff = git_state(project_path)
+        info = {
+            "run": self.name, "task": self.task, "config": str(config_path),
+            "seed": seeds.seed, "medium_seed": seeds.medium_seed, "num_hard": seeds.num_hard,
+            "pythia_seeds": [seeds.pythia_seed(0), seeds.pythia_seed(seeds.num_hard - 1)] if seeds.num_hard else [],
+            "git_commit": commit, "git_dirty": bool(diff),
+            "host": socket.gethostname(), "start": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+            "argv": sys.argv, "slurm": {k: os.environ[k] for k in SLURM_VARIABLES if k in os.environ},
+        }
+        with open(self.task_info, "w") as f:
+            json.dump(info, f, indent=2)
+        if diff:
+            self.task_diff.write_text(diff)
+        elif self.task_diff.exists():
+            self.task_diff.unlink()
+        return info
+
+
+def git_state(project_path):
+    """(commit, diff of tracked files against it) of the checkout, or (None, "") outside of one or without git."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(project_path), *args], capture_output=True, text=True, check=True).stdout
+    try:
+        return git("rev-parse", "HEAD").strip(), git("diff", "HEAD")
+    except (OSError, subprocess.CalledProcessError):
+        return None, ""

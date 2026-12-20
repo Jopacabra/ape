@@ -1,5 +1,5 @@
 """
-One HepMC3 stream of whole events from the output of evolve_jet.py (results/hepmc/, see event_output.py), for Rivet or the
+One HepMC3 stream of whole events from the output of evolve_jet.py (results/<run name>/hepmc/, see event_output.py), for Rivet or the
 analysis scripts. Streams:
 
     aa      each hadronization of each hard event of m/, together with soft samples of its medium (s/<medium_id>):
@@ -17,7 +17,7 @@ Either way, each hard event counts once in all: its hadronizations share its wei
 The output may be a named pipe, which Rivet reads as it is written, so that the combined events never take disk space:
 
     mkfifo /tmp/ape_aa.hepmc
-    python combine_events.py results/hepmc /tmp/ape_aa.hepmc --stream aa --centrality 40 &
+    python combine_events.py results/<run name>/hepmc /tmp/ape_aa.hepmc --stream aa --centrality 40 &
     rivet -a ANALYSIS:cent=GEN /tmp/ape_aa.hepmc
 
 --centrality sets the GenHeavyIon centrality [%] that Rivet's cent=GEN option reads; trento's events don't know theirs.
