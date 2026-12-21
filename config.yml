@@ -85,6 +85,7 @@ jet:  # Parameters for the jet production processes to be run
         VACUUM: False  # Add vacuum radiation (N_0) to the shells. Needs pythia.FSR_TAUF_VETO. See claude_docs/tauf_vacuum_shower.md.
         N0_KT_MIN: 0.5  # [GeV] Infrared k_perp cutoff of N_0, matched to Pythia's TimeShower:pTmin
         N0_ANGULAR_ORDERING: False  # Limit the vacuum radiation of each new parton to the angle of the branching that made it
+        N0_GTOQQ: True  # Include g -> q qbar in the vacuum radiation. If False, a gluon only emits gluons. With Pythia's shower, the g -> q qbar that form after tau0 are still vetoed and then missing, in medium and pp reference alike.
         N0_KAPPA: 1.0  # Factor on the inherited virtuality ceiling. Vary over {0.5, 1, 2} for an NLL uncertainty band; NOT a tuning parameter.
     COL_MODEL: "flow_sampled"  # Elastic module. "flow_sampled" (sampled kicks to first order in q / E, as in the radiation), "flow_sampled_exact" (sampled, to all orders in q / E), "flow" (mean drift of "flow_sampled"), "flow_lla" (its leading log), or "None".
     elastic:  # Limit of the momentum transfer q, in the elastic scattering AND in the radiation. Block optional -- these are defaults.

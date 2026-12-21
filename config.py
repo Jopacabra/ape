@@ -188,6 +188,7 @@ class jet:
         VACUUM = bool(_c.get('VACUUM', False))
         N0_KT_MIN = float(_c.get('N0_KT_MIN', 0.5))  # [GeV] infrared cutoff, matched to Pythia's TimeShower:pTmin
         N0_ANGULAR_ORDERING = bool(_c.get('N0_ANGULAR_ORDERING', False))  # soft-gluon coherence for N_0
+        N0_GTOQQ = bool(_c.get('N0_GTOQQ', True))  # g -> q qbar in N_0. False: these branchings are left out, also those the veto removes
         N0_KAPPA = float(_c.get('N0_KAPPA', 1.0))  # virtuality ceiling factor: {1/2, 1, 2} is an NLL uncertainty band
     # Without SHOWER, the veto has nothing to do but still hands over the scale of the hard process, below which the shells radiate
     if tauf.VACUUM and not (pythia.FSR_TAUF_VETO and RAD_MODEL == "tauf_aniso_nn"):

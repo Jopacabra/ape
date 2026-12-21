@@ -24,7 +24,7 @@ import vacuum_shower as vs  # noqa: E402
 
 TAU0 = 0.37
 TAUF_DEFAULTS = {k: getattr(config.jet.tauf, k) for k in
-                 ("VACUUM", "N0_KT_MIN", "N0_ANGULAR_ORDERING", "N0_KAPPA")}
+                 ("VACUUM", "N0_KT_MIN", "N0_ANGULAR_ORDERING", "N0_KAPPA", "N0_GTOQQ")}
 
 
 def no_spectrum(x, k_perp, phi, **kw):
@@ -47,7 +47,7 @@ class VacuumCase(unittest.TestCase):
         self._models = (config.jet.RAD_MODEL, config.jet.COL_MODEL)
         config.jet.RAD_MODEL, config.jet.COL_MODEL = "tauf_aniso_nn", "None"
         config.jet.tauf.N0_KT_MIN = 0.5
-        config.jet.tauf.N0_ANGULAR_ORDERING, config.jet.tauf.N0_KAPPA = False, 1.0
+        config.jet.tauf.N0_ANGULAR_ORDERING, config.jet.tauf.N0_KAPPA, config.jet.tauf.N0_GTOQQ = False, 1.0, True
 
     def tearDown(self):
         for k, v in self._saved.items():
@@ -158,6 +158,20 @@ class TestFill(VacuumCase):
         self.assertEqual(free.n0_removed_ceiling, 0.0)
         self.assertAlmostEqual(acc.n0_filled + acc.n0_removed_ceiling, free.n0_filled, places=10)
         self.assertGreater(acc.n0_removed_ceiling, 0.0)
+
+    def test_without_quark_pairs(self):
+        """N0_GTOQQ False takes out g -> q qbar and nothing else: a gluon emits gluons at the same rate and never ends."""
+        full = {pid: pi.ShellAccumulator(parton(pid), vacuum=True, tau0=0.0) for pid in (21, 1)}
+        config.jet.tauf.N0_GTOQQ = False
+        for pid in (21, 1):
+            acc = pi.ShellAccumulator(parton(pid), vacuum=True, tau0=0.0)
+            self.assertEqual(acc.channels, [("g", 21)])
+            np.testing.assert_array_equal(acc.n0, full[pid].n0[:1])
+        self.assertGreater(full[21].n0[1:].sum(), 0.1)
+        for seed in range(30):
+            p = parton()
+            emissions = pi.ShellAccumulator(p, rng=np.random.default_rng(seed), vacuum=True, tau0=0.0).release_all(p)
+            self.assertTrue(all(e["id"] == 21 and e["first"] for e in emissions))
 
     def test_veto_and_fill_are_complementary(self):
         """The fill shrinks as tau0 grows, and a parton born after tau0 is not cut by the seam at all."""

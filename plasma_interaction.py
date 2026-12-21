@@ -1505,7 +1505,8 @@ class ShellAccumulator:
         self.theta_max = float(np.arccos(np.clip(1.0 - particle.xi_max, -1.0, 1.0)))
 
         # Channels: gluon emission, and g -> q qbar for each flavour
-        self.channels = [("g", 21)] + ([("qq", f) for f in vacuum_shower.FLAVOURS] if self.is_gluon else [])
+        pairs = self.is_gluon and s.N0_GTOQQ
+        self.channels = [("g", 21)] + ([("qq", f) for f in vacuum_shower.FLAVOURS] if pairs else [])
         E, q2, ao = self.E_birth, self.q2_birth, self.angular_ordering
         self.n0 = self._fill(E, q2, ao)  # (channel, k_perp, omega)
 
