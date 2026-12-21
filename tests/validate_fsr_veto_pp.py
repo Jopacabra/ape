@@ -269,6 +269,8 @@ def estimates(d, B):
     nj = tot("njet")
     out = {"njet": ratio(nj, tot("wsum")[:, None, None])}
     for k, e in BINS.items():
+        if "h_" + k not in d:  # files from before z_g and R_g were added
+            continue
         # m, n, ... are normalized per jet (pt_ratio per matched jet), D(z) and D(xi) are per jet by definition
         out["h_" + k] = ratio(tot("h_" + k), (tot("s_npt") if k == "pt_ratio" else nj)[..., None]) / np.diff(e)
     for k in MEANS:
@@ -375,12 +377,20 @@ def plot(args, est, base, order):
     ipt = 1  # 60-100 GeV
     names = {"z": "$z$", "xi": r"$\xi$", "m": "jet mass [GeV]", "m_pt": "$m/p_T$", "n": "constituents",
              "pt_ratio": "$p_T^{jet}/p_T^{parton}$"}
-    colors = ["#222222", "#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"]
+    colors = ["#222222", "#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#8C564B"]
+    if len(order) > len(colors):
+        print(f"Not plotted (more than {len(colors)} arms; choose with --arms): {', '.join(order[len(colors):])}")
     order = order[:len(colors)]
-    fig, axes = plt.subplots(4, 6, figsize=(21, 11), gridspec_kw=dict(height_ratios=[2, 1.3, 2, 1.3]))
-    for il, level in enumerate(LEVELS):
+    # The shell arms are parton level only: without other arms to compare, leave the hadron level out
+    levels = [il for il, level in enumerate(LEVELS)
+              if level == "parton" or any(not arm.startswith("shells") for arm in order[1:])]
+    n_rows = len(levels)
+    fig, axes = plt.subplots(2 * n_rows, 6, figsize=(21, 1 + 5 * n_rows),
+                             gridspec_kw=dict(height_ratios=[2, 1.3] * n_rows))
+    for row, il in enumerate(levels):
+        level = LEVELS[il]
         for j, (k, label) in enumerate(names.items()):
-            top, bot = axes[2 * il, j], axes[2 * il + 1, j]
+            top, bot = axes[2 * row, j], axes[2 * row + 1, j]
             e = BINS[k]
             for color, arm in zip(colors, order):
                 if level == "hadron" and arm.startswith("shells"):
@@ -398,12 +408,14 @@ def plot(args, est, base, order):
                 top.set_xscale("log")
                 bot.set_xscale("log")
             top.set_title(f"{level} level", fontsize=10)
-        axes[2 * il, 0].set_ylabel("per jet")
-        axes[2 * il + 1, 0].set_ylabel("ratio to unvetoed")
-    axes[0, 1].legend(fontsize=8)
+        axes[2 * row, 0].set_ylabel("per jet")
+        axes[2 * row + 1, 0].set_ylabel("ratio to unvetoed")
     fig.suptitle(f"pp, jets {PT_BINS[ipt]:.0f}-{PT_BINS[ipt + 1]:.0f} GeV, anti-$k_T$ R = {R}, MPI {args.mpi}; "
                  "band: 5% reference")
-    fig.tight_layout()
+    # One legend for the figure, from the parton level: the shell arms have no hadron-level curves
+    handles, labels = axes[-2, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 1.0 - 0.33 / fig.get_figheight()), ncol=len(labels), fontsize=11, frameon=False)
+    fig.tight_layout(rect=(0, 0, 1, 1.0 - 0.55 / fig.get_figheight()))
     fig.savefig(args.plot, dpi=110)
     print(f"wrote {args.plot}")
 
