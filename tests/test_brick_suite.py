@@ -28,7 +28,7 @@ def parton(pid, E=100.0):
 class TestReferences(unittest.TestCase):
     def test_vacuum_spectrum(self):
         """The spectrum written out in brick_reference is what the shells are filled with."""
-        with mock.patch.multiple(config.jet.tauf, N0_KT_MIN=0.5, N0_ANGULAR_ORDERING=False):
+        with mock.patch.multiple(config.jet.tauf, N0_KT_MIN=0.5, N0_ANGULAR_ORDERING=False, N0_GTOQQ=False):
             for pid in (21, 1):
                 acc = pi.ShellAccumulator(parton(pid), vacuum=True, tau0=0.0)
                 n0 = brick_reference.n0(acc.k_edges, acc.w_edges, 100.0, pid, 0.5)
