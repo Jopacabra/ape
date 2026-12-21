@@ -120,6 +120,8 @@ test of section 5.
 - A g -> q qbar ends the gluon when it happens. Whatever the gluon emitted later is dropped, and the quarks take over.
 - Every daughter inherits a virtuality ceiling, because independent emissions are valid only for strongly ordered
   virtualities. kappa in {1/2, 1, 2} is its uncertainty band, not a tuning parameter.
+- The ceiling is fixed at birth (2026-12-22). A parton's own emissions, N_0 or N_1, do not lower it: its clock already orders them, and off one
+  emitter they are independent (`tauf_vacuum_shower.md` section 4).
 - Partons from Pythia get the scale where their shower *started*, not `event[i].scale()`, which would lose vetoed emissions.
 - N_1 is never limited: its virtuality comes from the medium after the daughter exists.
 - `RAD_GENS` counts the generations that radiate, N_0 and N_1 alike (2026-12-20); later ones only scatter. `null`, no limit, is the

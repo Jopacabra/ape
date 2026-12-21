@@ -88,7 +88,8 @@ $$
 - $g\to q\bar q$ is included, in vacuum only.
 - $N_0$ is released with the first window, as the sum $N_0+N_1$. Negative $N_1$ then removes real vacuum gluons.
 - Each new parton inherits an upper limit on its virtuality from the branching that made it. Independent emission is valid only when
-  successive virtualities are strongly ordered, and without the limit the same configuration could be produced twice.
+  successive virtualities are strongly ordered, and without the limit the same configuration could be produced twice. The limit is fixed at birth. For the emissions of one parton, its clock
+  does the same job.
 
 ### 3.4 The boundary with Pythia
 

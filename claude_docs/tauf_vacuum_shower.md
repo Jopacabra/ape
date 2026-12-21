@@ -132,10 +132,27 @@ k_perp^2 <= x (1 - x) Q2_max, with Q2_split the invariant mass squared of the re
 
 - **New daughter** with energy fraction z: Q2_max = kappa z Q2_split. Equivalently, its emissions may not have a shorter
   tau_f than the branching that made it.
-- **Continuing parton:** Q2_max = min(old, kappa (1 - x) Q2_split). Its clock already enforces this, so it should rarely
-  act. It removes about 5% of emissions (`rad_ceil_cont_active`).
+- **Continuing parton: keeps the ceiling it was born with** (since 2026-12-22). `q2_max` is set once and never changes. A parton from the hard
+  process has none.
 - A virtuality is stored, not a time, because it is frame-independent.
-- Every release sets the limits, whether it was drawn from N_0 or N_1: in an interfering shell the two cannot be told apart.
+- Daughters from N_0 and N_1 get their ceiling in the same way.
+
+**Why its own emissions do not lower a parton's ceiling.** A virtuality is the inverse of a lifetime, Q^2 = 2 E / tau. The ceiling
+says "nothing faster than the branching before", and for the continuing parton the clock says the same: what forms faster has had its turn.
+
+- *Two soft gluons off one emitter,* with D_i = k_perp,i^2 / (2 omega_i) = 1 / tau_i: the amplitude with 1 before 2 is 1 / (D_2 (D_1 + D_2)), with 2 before 1
+  it is 1 / (D_1 (D_1 + D_2)). The first is suppressed for tau_2 << tau_1, which is what a ceiling imitates. But the sum is 1 / (D_1 D_2), two
+  independent emissions: the faster one simply comes first. So the order of the emissions follows, and no emission is missing.
+- *With a scattering,* a second source adds to the same current. In the soft limit every mode is still filled independently, on average with N_0 + N_1, and it does not
+  matter from which of the two a gluon was drawn. The lifetime of an N_1 gluon counts from the scattering and the one of N_0 from the hard
+  vertex, so their virtualities cannot be compared anyway.
+- *A daughter is different:* its clock starts at its own branching, and no other order of emissions makes up for what it may not do.
+- This holds for soft gluons, without colour correlations between them. Recoil is treated separately (section 5).
+
+Until 2026-12-22, every release also lowered the parton's own ceiling, Q2_max = min(old, kappa (1 - x) Q2_split). This applied the same rule twice, and the two versions
+agreed only roughly, because the shells order emissions by the centre of the shell and the energy at birth. It cut near-ties: 95% of
+what it removed had tau_2 > tau_1 / 2, and in a medium half of it came *before* the emission that removed it. With a fixed emitter in vacuum, 8.1 of 9.5
+gluons were left. Now all of them are, and a fixed emitter reproduces N_0 + N_1 (`brick_suite.md`).
 
 ### Handover from Pythia: the scale where the parton's shower *started*
 
@@ -188,18 +205,17 @@ gluons, for every phase from 1 to 2 pi.
 14% of their energy. With N_0 it was nearly all above E / 2, where a gluon has no N_0, and is gone since N_1 ends there too. The
 comparison of the phases was not repeated.
 
-- **Emissions released together are applied one by one, in order of emission time,** each with the recoil and ceiling left by
+- **Emissions released together are applied one by one, in order of emission time,** each with the recoil left by
   the last. An emission has to be affordable when it happens, and still now, after what was released before.
 - **g -> q qbar is released after it happened.** The gluon's later emissions are dropped (`rad_n_after_split`), and the quarks
   start with the momentum the gluon had at the splitting. Otherwise the gluon and its quarks would both radiate.
 - **Recoil.** A vacuum emission leaves its parent p - k. A medium-induced one conserves the energy in the fluid's rest frame instead, because
   the scattering centres can take up momentum (`HANDOFF_tauf_hybrid.md`, section 2). Which rule applies is decided by the spectrum from which
   the emission was drawn. Where N_0 and N_1 interfere, this assignment is a choice. The ceilings use the mass of the pair that is left.
-- **What recoil closes is removed.** The number of emissions is set by the region allowed at birth. If recoil or the
-  parton's own releases have closed the part where an emission falls, the emission is dropped. *This differs from the first
+- **What recoil closes is removed.** The number of emissions is set by the region allowed at birth. If recoil
+  has closed the part where an emission falls, the emission is dropped. *This differs from the first
   specification,* which sampled again inside the remaining window. That keeps the number fixed while the region shrinks,
-  and gave 5-10% too many partons compared with an unbinned reference. It also made the continuing parton's ceiling act on
-  18% of emissions instead of 5%.
+  and gave 5-10% too many partons compared with an unbinned reference.
 - **N_0 is emitted around the parent's direction at the emission,** even with `FRAME: "birth"`. Its k_perp sets the virtuality of
   the branching, and an axis from before the last recoil would spoil that. With "birth", an N_1 gluon from the same shell gets another axis
   (`HANDOFF_tauf_hybrid.md`, section 2, "When the parent turns").
@@ -241,6 +257,9 @@ This is not a pass/fail test. It helps to find holes, double counting and bugs, 
 - **The seam works:** moving it from 0.1 to 0.6 fm changes the results by a few percent, about the statistical error.
 - MPI on (4000 events) gives the same picture: multiplicity 1.17 / 1.18 / 1.24, or 0.98 / 1.03 / 1.02 with angular ordering.
 - The kappa band is wide. It is the honest size of the next-to-leading-log uncertainty of the ceiling.
+- *These numbers are from when a parton's own emissions still lowered its ceiling.* Without that (2026-12-22; 4000 events, tau_0 = 0.37 fm, MPI off, same hard
+  processes) the shells release 4% more gluons, the multiplicity goes from 1.18 / 1.18 / 1.24 to 1.20 / 1.22 / 1.29, and the mean mass from 1.22 / 1.15 / 1.17 to
+  1.25 / 1.21 / 1.19 times Pythia's (errors 0.03, partly shared). kappa now acts on daughters only; its band was not repeated.
 - Below k_t of about 0.5 GeV the Lund plane is underfilled. Pythia cuts on its own evolution pT, and 21-25% of its vetoed
   emissions have a lab k_perp below 0.5 GeV. This is part of the seam's ambiguity.
 

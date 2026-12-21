@@ -181,7 +181,7 @@ def worker(events, first_event, out_path):
                                           np.linalg.norm(start), np.linalg.norm(k), transverse(k, axis), transverse(k, final_axis), *k, *(axis / np.linalg.norm(axis)), x[0]))
                     if tag == 2:  # the live copy of the gun's parton
                         guns.append((event, stage, *parton.p3, any(i.get("id", 21) != 21 for i in info), parton.rad_N_released + parton.rad_N_exit,
-                                     parton.rad_neg_clipped + parton.rad_neg_exit, parton.rad_n_kin_lost, parton.rad_ceil_cont_active,
+                                     parton.rad_neg_clipped + parton.rad_neg_exit, parton.rad_n_kin_lost,
                                      parton.rad_n_after_split))
                     yield parton, momenta, coords
             event_pipeline.evolve_in_medium(record, medium, rng, evolve_round=evolve_round)
@@ -189,7 +189,7 @@ def worker(events, first_event, out_path):
             if errors:
                 raise SystemExit(f"Event {event}: {errors[0]}")
     names = {"emissions": "event stage generation from_gun id vacuum first E_birth omega k_perp k_perp_final kx ky kz nx ny nz t",
-             "guns": "event stage px py pz split N_expected N_negative n_kin_lost n_ceiling n_after_split",
+             "guns": "event stage px py pz split N_expected N_negative n_kin_lost n_after_split",
              "finals": "event stage id generation px py pz px_0 py_0 pz_0"}
     arrays = {}
     for table, rows in (("emissions", emissions), ("guns", guns), ("finals", finals)):
@@ -318,14 +318,14 @@ class Arm:
 
     def budget(self, stage=0):
         """
-        Gluons per event from the gun's parton if it did not end in g -> q qbar: emitted, cut off by the ceiling, rejected by kinematics,
+        Gluons per event from the gun's parton if it did not end in g -> q qbar: emitted, rejected by kinematics,
         and the error of the sum. Independent emission: the sum is the analytic number. Also the fraction of such events.
         """
         g, e = self.table("guns", stage), self.table("emissions", stage)
         use = (e["from_gun"] == 1) & (e["id"] == 21)
         emitted = np.bincount(e["event"][use].astype(int), minlength=self.n)[g["event"].astype(int)]
         whole = g["split"] == 0
-        parts = np.array([emitted, g["n_ceiling"], g["n_kin_lost"]])[:, whole]
+        parts = np.array([emitted, g["n_kin_lost"]])[:, whole]
         return parts.mean(axis=1), parts.sum(axis=0).std() / np.sqrt(whole.sum()), whole.mean()
 
     def kicked(self):
@@ -373,9 +373,9 @@ def report_arm(arm):
                 d, err = s[key][0] - v[key][0], np.hypot(s[key][1], v[key][1])
                 print(f"    {label:13s} in vacuum {v[key][0]:.3f} +- {v[key][1]:.3f} (N0: {e0:.3f}); medium - vacuum {d:.3f} +- {err:.3f} (N1: {e1:.3f})")
         for label, stage, analytic in [("medium", 0, expected.sum())] + ([("vacuum", 1, arm.ref["n0"].sum())] if arm.cfg["jet"]["tauf"]["VACUUM"] else []):
-            (emitted, ceiling, kinematics), error, whole = arm.budget(stage)
-            print(f"    budget in {label}, without the {1 - whole:.0%} of events with g -> q qbar: {emitted:.2f} emitted + {ceiling:.2f} cut off by the ceiling + "
-                  f"{kinematics:.2f} rejected by kinematics = {emitted + ceiling + kinematics:.2f} +- {error:.2f}, analytic {analytic:.2f}")
+            (emitted, kinematics), error, whole = arm.budget(stage)
+            print(f"    budget in {label}, without the {1 - whole:.0%} of events with g -> q qbar: {emitted:.2f} emitted + "
+                  f"{kinematics:.2f} rejected by kinematics = {emitted + kinematics:.2f} +- {error:.2f}, analytic {analytic:.2f}")
         e = arm.table("emissions")
         use = (e["from_gun"] == 1) & (e["id"] == 21)
         i, j = np.searchsorted(arm.k_edges, e["k_perp"][use]), np.searchsorted(arm.k_edges, e["k_perp_final"][use])

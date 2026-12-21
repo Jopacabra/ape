@@ -199,9 +199,10 @@ class TestRelease(VacuumCase):
         for i in range(300):
             kappa = (0.5, 1.0, 2.0)[i % 3]
             config.jet.tauf.N0_KAPPA = kappa
-            p = parton(E=80.0, direction=(1.0, 0.3, -0.4))
+            ceiling = (math.inf, 60.0)[i % 2]
+            p = parton(E=80.0, direction=(1.0, 0.3, -0.4), q2_max=ceiling)
             acc = pi.ShellAccumulator(p, rng=rng, vacuum=True, tau0=TAU0)
-            before, ceiling = p.p3.copy(), math.inf
+            before = p.p3.copy()
             released = acc.release_all(p)
             for j, e in enumerate(released):
                 E = np.linalg.norm(before)
@@ -214,7 +215,6 @@ class TestRelease(VacuumCase):
                 self.assertAlmostEqual(e["xi_max"], 1 - k @ rest / np.linalg.norm(k) / np.linalg.norm(rest), places=8)
                 self.assertLessEqual((np.linalg.norm(np.cross(k, before)) / E) ** 2, z * (1 - z) * ceiling * (1 + 1e-9))
                 if e["id"] == 21:
-                    ceiling = min(ceiling, kappa * (1 - z) * q2)
                     before = rest
                     n_gluon += 1
                 else:
@@ -227,8 +227,7 @@ class TestRelease(VacuumCase):
                     n_split += 1
             if not acc.split:
                 np.testing.assert_allclose(p.p3, before, atol=1e-9)
-                self.assertTrue(math.isclose(p.q2_max, ceiling, rel_tol=1e-9))
-            self.assertEqual(p.xi_max, 2.0)  # the continuing parton keeps its angular limit
+            self.assertEqual((p.q2_max, p.xi_max), (ceiling, 2.0))  # the continuing parton keeps its limits
         self.assertGreater(n_gluon, 100)
         self.assertGreater(n_split, 10)
 
@@ -256,6 +255,19 @@ class TestRelease(VacuumCase):
             else:
                 np.testing.assert_allclose(p.p3, before, atol=1e-9)
         self.assertGreater(min(n.values()), 20)
+
+    def test_emissions_of_a_fixed_emitter_are_independent(self):
+        """Without recoil, the number released from all shells is a Poisson number with mean N_0: no emission limits the next one."""
+        rng = np.random.default_rng(8)
+        with mock.patch.multiple(config.jet.tauf, RECOIL=False, N0_GTOQQ=False):
+            for pid, q2_max in ((21, math.inf), (1, 60.0)):
+                n = []
+                for _ in range(1500):
+                    p = parton(pid, q2_max=q2_max)
+                    acc = pi.ShellAccumulator(p, rng=rng, vacuum=True, tau0=0.0)
+                    n.append(len(acc.release_all(p)))
+                self.assertLess(abs(np.mean(n) - acc.n0_filled), 4 * np.sqrt(acc.n0_filled / len(n)))
+                self.assertLess(abs(np.var(n) / np.mean(n) - 1.0), 4 * np.sqrt(2 / len(n)))
 
     def test_number_of_emissions(self):
         """For soft emissions, where recoil hardly matters, the mean number released is the filled N_0."""
@@ -394,20 +406,20 @@ class TestEvolution(VacuumCase):
         u = np.array([0.0, 0.4, 0.0])
         p_dot_u = lambda q: np.linalg.norm(q) - q @ u
         n_after_split = n_medium_only = 0
-        for _ in range(200):
-            p = parton(E=60.0, direction=(1.0, 0.2, 0.1))
+        for i in range(200):
+            p = parton(E=60.0, direction=(1.0, 0.2, 0.1), q2_max=1.0 if i % 4 == 0 else math.inf)  # 1 GeV^2: no N_0
             p0 = p.p3.copy()
             k, x, _ = parton_evolution.evolve_particle(p, BrickMedium(T=0.4, u=u, rmax=3.0), rng=rng)
             self.assertTrue(len(k) == len(x) == len(p.emission_info))
             self.assertTrue(np.all(np.diff([a[0] for a in x]) >= 0.0))
             n_after_split += p.rad_n_after_split
-            split = any(not i["first"] for i in p.emission_info)
+            split = any(not e["first"] for e in p.emission_info)
             gain = sum(p_dot_u(q) for q in k) + (0.0 if split else p_dot_u(p.p3)) - p_dot_u(p0)
             self.assertGreater(gain, -1e-9)
-            if not any(i["vacuum"] for i in p.emission_info) and p.rad_n_after_split == 0:
+            if not any(e["vacuum"] for e in p.emission_info) and p.rad_n_after_split == 0:
                 self.assertLess(gain, 1e-9)
                 n_medium_only += len(k) > 0
-        self.assertGreater(n_medium_only, 0)
+        self.assertGreater(n_medium_only, 20)
         self.assertGreater(n_after_split, 0)  # the case where the history is cut back did occur
 
     def test_event_record(self):

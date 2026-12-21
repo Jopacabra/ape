@@ -201,7 +201,7 @@ class Particle:
 
     # Limits on the vacuum radiation (N_0) of this parton, inherited from the branching that made it.
     # Used only with jet.tauf.VACUUM; see claude_docs/tauf_vacuum_shower.md.
-    q2_max: float = math.inf    # [GeV^2] virtuality ceiling, Q^2 = k_perp^2 / (x (1 - x)) <= q2_max. Lowered by releases.
+    q2_max: float = math.inf    # [GeV^2] virtuality ceiling, Q^2 = k_perp^2 / (x (1 - x)) <= q2_max. Fixed at birth.
     kt_max: float = math.inf    # [GeV] k_perp limit of partons from Pythia: scale at which the parton's lineage started
     xi_max: float = 2.0         # 1 - cos(theta) limit for angular ordering. 2 = unrestricted
     ceiling_source: str = ""    # "pythia_scale" (Pythia branching), "shell" (shell release), "hard" (neither)
@@ -211,7 +211,6 @@ class Particle:
     rad_n0_filled: float = 0.0           # expected number of vacuum branchings put into the shells
     rad_n0_removed_ceiling: float = 0.0  # ... excluded at fill by the ceiling (q2_max and kt_max)
     rad_n0_removed_ao: float = 0.0       # ... excluded at fill by angular ordering
-    rad_ceil_cont_active: int = 0        # emissions that the ceiling from this parton's own releases cut off (expect few)
     rad_n_after_split: int = 0           # emissions dropped because the gluon had already ended in g -> q qbar
     rad_neg_ceiling: float = 0.0         # |negative N_1| clipped in shells that the ceiling or AO emptied of N_0
 

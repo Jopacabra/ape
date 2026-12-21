@@ -1500,7 +1500,7 @@ class ShellAccumulator:
         self.pid = int(particle.id)
         self.angular_ordering = bool(s.N0_ANGULAR_ORDERING)
 
-        # Limits at birth. The virtuality ceiling may be lowered later by the parton's own releases (particle.q2_max).
+        # Limits from the branching that made the parton. Its own emissions do not change them: its clock already orders them.
         self.kt_max, self.q2_birth = float(particle.kt_max), float(particle.q2_max)
         self.theta_max = float(np.arccos(np.clip(1.0 - particle.xi_max, -1.0, 1.0)))
 
@@ -1519,7 +1519,6 @@ class ShellAccumulator:
         self.emptied = (free.sum(axis=0) > 0.0) & (self.n0.sum(axis=0) == 0.0)
 
         self.neg_ceiling = 0.0      # |negative N_1| clipped in shells that the limits emptied of N_0
-        self.n_ceil_cont = 0        # emissions cut off by the ceiling from this parton's own releases
 
     def _fill(self, E, q2_max, angular_ordering):
         """vacuum_counts for every channel. d and u quarks have the same mass, so they share one evaluation."""
@@ -1850,8 +1849,8 @@ class ShellAccumulator:
 
     def _release_vacuum(self, mask2d, particle, at_exit):
         """
-        Release N_0 + N_1 from the given shells, in order of emission time: every emission changes the kinematics and the
-        ceiling of the next one. N_0 conserves the three-momentum, N_1 the energy in the fluid's rest frame.
+        Release N_0 + N_1 from the given shells, in order of emission time: every emission changes the kinematics of the
+        next one. N_0 conserves the three-momentum, N_1 the energy in the fluid's rest frame.
 
         Each branching uses the parton's momentum at the time of the emission. The momentum between then and now is corrected
         for the recoil (self.path). A g -> q qbar ends the parton in the past: the caller has to drop what it emitted later.
@@ -1914,15 +1913,10 @@ class ShellAccumulator:
             # before. A parton that ends at t_em has no "now".
             energies = [E] if channel == "qq" else [E, float(np.linalg.norm(particle.p3))]
             if from_vacuum:
-                # The number of emissions was set by the region allowed at birth. Where recoil or the parton's own
-                # releases have closed part of it since, that part of the number has to go too.
-                def allowed(q2_max):
-                    return all(self.vacuum_allowed(*point, e, channel, flavour, q2_max) for e in energies)
-                if not allowed(min(self.q2_birth, particle.q2_max)):
-                    if allowed(self.q2_birth):
-                        self.n_ceil_cont += 1
-                    else:
-                        self.n_kin_lost += 1
+                # The number of emissions was set by the region allowed at birth. Where recoil has closed part of it since,
+                # that part of the number has to go too.
+                if not all(self.vacuum_allowed(*point, e, channel, flavour, self.q2_birth) for e in energies):
+                    self.n_kin_lost += 1
                     continue
                 drawn = (point[0], self.rng.uniform(self.phi_edges[iphi], self.phi_edges[iphi + 1]), point[1])
             else:
@@ -1959,7 +1953,6 @@ class ShellAccumulator:
                 emissions.append(dict(new, k=rest, id=-flavour, first=False, q2_max=self.kappa * (1.0 - z) * q2_split))
                 self.split = True
                 break
-            particle.q2_max = min(particle.q2_max, self.kappa * (1.0 - z) * q2_split)  # xi_max stays, see the docs
             self._recoil(particle, t_em, recoil)
         return emissions
 
@@ -1978,5 +1971,4 @@ class ShellAccumulator:
             particle.rad_n0_filled = float(self.n0_filled)
             particle.rad_n0_removed_ceiling = float(self.n0_removed_ceiling)
             particle.rad_n0_removed_ao = float(self.n0_removed_ao)
-            particle.rad_ceil_cont_active = int(self.n_ceil_cont)
             particle.rad_neg_ceiling = float(self.neg_ceiling)

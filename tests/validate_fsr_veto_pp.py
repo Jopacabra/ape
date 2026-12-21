@@ -166,7 +166,7 @@ def worker(task):
            "lund": np.zeros((len(blocks), len(LUND_BINS[0]) - 1, len(LUND_BINS[1]) - 1)),
            "counts": np.zeros((len(blocks), 6)), "wsum": np.zeros(len(blocks)), "failed": np.zeros(len(blocks)),
            "jet_lund": np.zeros((len(blocks), n_pt, len(JET_LUND_BINS[0]) - 1, len(JET_LUND_BINS[1]) - 1)),
-           "shell_stats": np.zeros((len(blocks), 5))}
+           "shell_stats": np.zeros((len(blocks), 4))}
     for k, e in BINS.items():
         out["h_" + k] = np.zeros((len(blocks), 2, n_pt, len(e) - 1))
     for k in MEANS:
@@ -191,8 +191,7 @@ def worker(task):
                 out["shell_stats"][ib] += w * np.array([
                     sum(p.ceiling_source == "shell" and p.isg for p in event),
                     sum(p.ceiling_source == "shell" and p.isq for p in event) / 2,
-                    sum(p.rad_n0_filled for p in event), sum(p.rad_ceil_cont_active for p in event),
-                    sum(p.rad_n_kin_lost for p in event)])
+                    sum(p.rad_n0_filled for p in event), sum(p.rad_n_kin_lost for p in event)])
             out["wsum"][ib] += w
             for ik, key in enumerate(("early_gluon", "early_qqbar", "early_photon",
                                       "late_gluon", "late_qqbar", "late_photon")):
@@ -333,8 +332,7 @@ def report(args):
     ipt = 1
     shown = [k for k in order[1:] if k.startswith("shells") and "jet_lund" in est[k] and "jet_lund" in base]
     if shown:
-        print("\nShells, per event (weighted): gluons / q qbar pairs released, N_0 filled, emissions lost to the parton's own "
-              "ceiling / to recoil")
+        print("\nShells, per event (weighted): gluons / q qbar pairs released, N_0 filled, emissions lost to recoil")
         for k in shown:
             print(f"  {k:28s} " + " ".join(f"{a:7.2f}" for a in est[k]["shell_stats"][0]))
         print(f"\nPrimary Lund plane, parton-level jets {PT_BINS[ipt]:.0f}-{PT_BINS[ipt + 1]:.0f} GeV: ratio to unvetoed "
