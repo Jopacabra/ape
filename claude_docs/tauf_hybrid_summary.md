@@ -182,10 +182,14 @@ results by only a few percent, which is direct evidence that the seam is consist
     depends on x -> 1).
   - *Possible next step, not decided:* the full-x result at first order in opacity in a static medium as a comparison in the brick suite. Starting points,
     not read yet: arXiv:1804.07593 (gluon jets), 1103.1074 and 1109.5619, 1903.06170 (all channels). No full-x result with flow is known to us.
-- **Planned option (user, 2026-12-22): exactly the same vacuum radiation before and during the medium,** with the soft option from the medium kept.
-  Today it is Pythia's shower before tau_0 and N_0 from the shells after it. Splitting functions and running coupling already agree; ordering, recoil and
-  the sharing of colour dipoles do not. To settle when it is built: whether "the soft option" means N_1 staying soft, or also a soft N_0 to go with it; and which
-  shower makes both parts. N_0 from time 0 is arm 5 of the planned brick suite ("hard process only").
+- **Planned option (user, 2026-12-22): the soft form everywhere.** In this mode the vacuum radiation before the medium, N_0 during it, and N_1 all use
+  the soft splitting function, P(x) = 2 C_R / x, so that the radiation is the same approximation at all times. Today only N_1 is soft: Pythia's shower
+  before tau_0 and N_0 after it use the full splitting functions. Our reading of what follows:
+  - Pythia's shower has the full splitting functions built in, so the part before the medium would come from our own shells, from time 0 on Pythia's hard
+    process alone. That is arm 5 of the planned brick suite, and it also removes the differences in ordering, recoil and colour dipoles at tau_0.
+  - g -> q qbar has no soft enhancement and would be off (`N0_GTOQQ: False`).
+  - The pp reference has to use the same mode.
+  - Open: the upper end in x for quarks, where the soft form is least valid.
 - **Older radiation models:** `aniso_NN` still conserves three-momentum, not energy, and lets a gluon emit the harder gluon. `iso_analytic` has no gluons.
 - **Soft heavy quarks** are evolved with massless kinematics, also near and below their mass, where `EMIN` used to stop them.
 - **Heavy quarks:** soft gluons off them always stay with Pythia. Q^2 - m^2 in the seam would fix it.
