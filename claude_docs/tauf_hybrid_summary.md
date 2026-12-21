@@ -172,6 +172,20 @@ results by only a few percent, which is direct evidence that the seam is consist
   recoiling partner, as in Pythia's dipoles. A single emitter has none. The pp reference has the same gain.
 - **Coupling:** the fitted g is from before N_1 of gluons ended at x = 1/2 (2026-12-22), which takes 15% of its energy away in a 4 fm brick
   at 100 GeV. To be fitted again.
+- **Soft form of N_1** (noted 2026-12-22): N_0 uses the full leading-order splitting functions, N_1 the soft limit of GLV. That limit is more than
+  P(x) -> 2 C_R / x: it also drops the emitter's own scattering after the split and the (1 - x) in the formation time. Ending N_1 of gluons at
+  x = 1/2 is exact for a kernel symmetric in x <-> 1 - x, but the soft form is symmetric only to leading order in x.
+  - *It does not cause the loss of hard gluons with recoil:* that appears in vacuum too, with the full splitting functions. The emitter has less than
+    2 omega left when the gluon is due (`brick_suite.md`).
+  - *Size,* a rough estimate for N_1 of a 100 GeV gluon in the 4 fm brick: 4.19 gluons and 33 GeV now; 3.98 and 31 with the full P(x) as a factor; 4.33 and 38
+    with tau_f from x (1 - x) as well. The two partly cancel, so do not add P(x) alone. Quark: 1.91 and 18, 1.75 and 14, 2.00 and 26 (the last
+    depends on x -> 1).
+  - *Possible next step, not decided:* the full-x result at first order in opacity in a static medium as a comparison in the brick suite. Starting points,
+    not read yet: arXiv:1804.07593 (gluon jets), 1103.1074 and 1109.5619, 1903.06170 (all channels). No full-x result with flow is known to us.
+- **Planned option (user, 2026-12-22): exactly the same vacuum radiation before and during the medium,** with the soft option from the medium kept.
+  Today it is Pythia's shower before tau_0 and N_0 from the shells after it. Splitting functions and running coupling already agree; ordering, recoil and
+  the sharing of colour dipoles do not. To settle when it is built: whether "the soft option" means N_1 staying soft, or also a soft N_0 to go with it; and which
+  shower makes both parts. N_0 from time 0 is arm 5 of the planned brick suite ("hard process only").
 - **Older radiation models:** `aniso_NN` still conserves three-momentum, not energy, and lets a gluon emit the harder gluon. `iso_analytic` has no gluons.
 - **Soft heavy quarks** are evolved with massless kinematics, also near and below their mass, where `EMIN` used to stop them.
 - **Heavy quarks:** soft gluons off them always stay with Pythia. Q^2 - m^2 in the seam would fix it.
