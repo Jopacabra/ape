@@ -257,7 +257,8 @@ class ApeUserHooks(pythia8.UserHooks):
 # Function to set up (but not initialise) a Pythia instance for the pp hard scattering
 def make_hard_pythia(hooks, pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.PTHATMAX,
                      do_shower=config.jet.pythia.SHOWER, type=config.jet.pythia.TYPE,
-                     selection_power=config.jet.pythia.BIAS_POWER, quiet=True, seed=0):
+                     selection_power=config.jet.pythia.BIAS_POWER, quiet=True, seed=0,
+                     isr=config.jet.pythia.ISR, mpi=config.jet.pythia.MPI):
     #################
     # Set up Pythia #
     #################
@@ -287,6 +288,10 @@ def make_hard_pythia(hooks, pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config
     if do_shower:
         # Enable parton-level interactions -- things will happen after the hard scattering.
         pythia_process.readString("PartonLevel:all = on")
+        if not isr:
+            pythia_process.readString("PartonLevel:ISR = off")
+        if not mpi:
+            pythia_process.readString("PartonLevel:MPI = off")
     else:
         pythia_process.readString("PartonLevel:all = off")
 
@@ -384,7 +389,7 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
                y_min=config.jet.pythia.RAP_MIN, y_max=config.jet.pythia.RAP_MAX,
                boost_min=config.jet.pythia.BOOST_MIN, boost_max=config.jet.pythia.BOOST_MAX,
                pythia_event=False, quiet=True,
-               seed=0, tau0=None,
+               seed=0, tau0=None, isr=config.jet.pythia.ISR, mpi=config.jet.pythia.MPI,
                fsr_tauf_veto=config.jet.pythia.FSR_TAUF_VETO, fsr_tauf_c1=config.jet.pythia.FSR_TAUF_C1):
     """
     With fsr_tauf_veto, FSR that forms later than the medium's initial proper time tau0 [fm] is vetoed, and each parton
@@ -394,7 +399,7 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
                          fsr_mode="veto" if fsr_tauf_veto else None, tau0=tau0, c1=fsr_tauf_c1)
     pythia_process, hooks = _initialized_hard_pythia(tuple(hook_settings.items()), pThatmin=pThatmin, pThatmax=pThatmax,
                                                      do_shower=do_shower, type=type, selection_power=selection_power,
-                                                     quiet=quiet)
+                                                     quiet=quiet, isr=isr, mpi=mpi)
     hooks.origin = tuple(float(a) for a in (t, x, y, z))
     if seed != 0:  # 0: go on with the random numbers of the last event
         pythia_process.rndm.init(int(seed))

@@ -125,6 +125,8 @@ class jet:
         PTHATMAX = float(cfg['jet']['pythia']['PTHATMAX'])
         BIAS_POWER = int(cfg['jet']['pythia']['BIAS_POWER'])
         SHOWER = bool(cfg['jet']['pythia']['SHOWER'])
+        ISR = bool(cfg['jet']['pythia'].get('ISR', True))  # Optional. Initial-state radiation, only with SHOWER
+        MPI = bool(cfg['jet']['pythia'].get('MPI', True))  # Optional. Multiparton interactions, only with SHOWER
         RAP_MIN = float(cfg['jet']['pythia']['RAP_MIN'])
         RAP_MAX = float(cfg['jet']['pythia']['RAP_MAX'])
         BOOST_MIN = float(cfg['jet']['pythia']['BOOST_MIN'])

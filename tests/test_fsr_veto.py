@@ -175,6 +175,23 @@ class TestInPythia(unittest.TestCase):
                     self.assertEqual((p.x, p.y, p.z), (1.0, -2.0, 0.0))
         self.assertGreater(n_moved, 0)
 
+    def test_isr_and_mpi_switches(self):
+        """
+        Each removes its own partons only. The hard process of a seed stays the same, except without ISR but with MPI, where
+        Pythia gives up on 1 - 2% of the events and the next one is taken.
+        """
+        def kinds(**switches):
+            events = [pythia.scattering(seed=seed, fsr_tauf_veto=True, tau0=0.37, **dict(self.KW, **switches))[0] for seed in (1, 2, 3)]
+            status = {abs(p.status) for ev in events for p in ev.particles}
+            hard = [[(p.id, p.px, p.py, p.pz) for p in ev.particles if abs(p.status) == 23] for ev in events]
+            return bool(status & set(range(41, 50))), bool(status & set(range(31, 40))), hard
+        isr, mpi, hard = kinds(isr=True, mpi=True)
+        self.assertTrue(isr and mpi)
+        self.assertEqual(kinds(isr=False, mpi=True)[:2], (False, True))
+        self.assertEqual(kinds(isr=True, mpi=False), (True, False, hard))
+        self.assertEqual(kinds(isr=False, mpi=False), (False, False, hard))
+        self.assertEqual(kinds(do_shower=False), (False, False, hard))
+
     def test_reused_pythia_gives_the_same_events(self):
         """Pythia is initialized once. An event depends on its seed, not on the events before it."""
         seeds, kw = (8, 9, 10, 8), dict(self.KW, fsr_tauf_veto=True, tau0=0.37)
