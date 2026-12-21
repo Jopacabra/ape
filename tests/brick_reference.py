@@ -42,14 +42,14 @@ def temperature_steps(history, medium):
 
 
 def n1(k_edges, w_edges, E, pid, steps, n_sub=64):
-    """N_1 per bin for a parton of energy E, shape (k_perp, omega)."""
+    """N_1 per bin for a parton of energy E, shape (k_perp, omega). For a gluon up to omega = E / 2: the emitted gluon is the softer one."""
     s = glv._import_stack()
     kernel = glv.ExplicitKernel(s)
     grid = types.SimpleNamespace(k_edges=k_edges, w_edges=w_edges, n_kperp=len(k_edges) - 1, n_omega=len(w_edges) - 1)
     CR = 3.0 if pid == 21 else 4.0 / 3.0
     total = 0.0
     for z0, z1, T in steps:
-        cumulative = glv.explicit_cumulative(s, kernel, grid, E, T, CR, [z0, z1], n_sub=n_sub)
+        cumulative = glv.explicit_cumulative(s, kernel, grid, E, T, CR, [z0, z1], n_sub=n_sub, x_end=0.5 if pid == 21 else 1.0)
         total = total + cumulative[1] - cumulative[0]
     return total
 

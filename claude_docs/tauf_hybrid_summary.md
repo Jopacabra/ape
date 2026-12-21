@@ -113,6 +113,8 @@ test of section 5.
 **Vacuum radiation**
 - Full leading-order kernels and running coupling, continuous with Pythia at the seam. N_1 keeps its fixed medium coupling,
   and the mismatch is accepted.
+- For gluons, N_0 and N_1 both end at x = 1/2 (N_1 since 2026-12-22): the gluons are identical, and the shower follows the harder one as the emitter, with its
+  clock (`tauf_vacuum_shower.md` section 3).
 - N_0 + N_1 are released together when the first window closes, so that medium suppression removes real vacuum emissions
   instead of being clipped. There is no separate release phase for N_0 any more: it only served to place gluons earlier.
 - A g -> q qbar ends the gluon when it happens. Whatever the gluon emitted later is dropped, and the quarks take over.
@@ -166,6 +168,8 @@ results by only a few percent, which is direct evidence that the seam is consist
 - **Energy in vacuum branchings:** N_0 conserves three-momentum, and its on-shell partons have more energy than their parent. A cascade of
   N_0 alone (tau_0 = 0.37 fm) gains 5.1 / 2.0 / 0.7% at 10 / 50 / 200 GeV. In vacuum the parent's virtuality would have to come from a
   recoiling partner, as in Pythia's dipoles. A single emitter has none. The pp reference has the same gain.
-- **Older radiation models:** `aniso_NN` still conserves three-momentum, not energy. `iso_analytic` has no gluons.
+- **Coupling:** the fitted g is from before N_1 of gluons ended at x = 1/2 (2026-12-22), which takes 15% of its energy away in a 4 fm brick
+  at 100 GeV. To be fitted again.
+- **Older radiation models:** `aniso_NN` still conserves three-momentum, not energy, and lets a gluon emit the harder gluon. `iso_analytic` has no gluons.
 - **Soft heavy quarks** are evolved with massless kinematics, also near and below their mass, where `EMIN` used to stop them.
 - **Heavy quarks:** soft gluons off them always stay with Pythia. Q^2 - m^2 in the seam would fix it.

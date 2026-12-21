@@ -234,17 +234,18 @@ long formation times mean large $\omega$. With medium radiation alone, the showe
 With $N_0$ present, the negative $N_1$ has something to act on. The excess in radiated energy, relative to the energy in $N_1$ (full
 spectrum, 100 GeV), becomes:
 
-| $L$ [fm] | $N_1$ alone | $N_0+N_1$, quark | $N_0+N_1$, gluon |
-|---|---|---|---|
-| 2 | 16% | 0% | 8% |
-| 4 | 15% | 0% | 8% |
-| 6 | 12% | 0% | 7% |
+| $L$ [fm] | $N_1$ alone, quark | $N_1$ alone, gluon | $N_0+N_1$, quark | $N_0+N_1$, gluon | gluon before 22 December |
+|---|---|---|---|---|---|
+| 2 | 17% | 9% | 0% | 0% | 8% |
+| 4 | 15% | 8% | 0% | 0% | 8% |
+| 6 | 12% | 6% | 0% | 0% | 7% |
 
-For quarks, the shower then reproduces $N_0+N_1$ completely, including the suppression that a medium-only shower has to discard.
+The shower then reproduces $N_0+N_1$ completely, including the suppression that a medium-only shower has to discard.
 
-For gluons, about half of the problem remains, and all of it is at $x > 1/2$. The vacuum splitting $g\to gg$ counts the softer gluon as
-the emitted one, so $N_0$ stops at $x = 1/2$. $N_1$ treats the emitted gluon as distinct from its parent and extends to $x\to1$. Its
-negative part there finds no vacuum radiation. This is a real inconsistency between the two spectra, and it is not resolved yet.
+For gluons this needs both spectra to end at $x = 1/2$. The two gluons of $g\to gg$ are identical, and we follow the harder one as the
+emitter, with its clock. $N_0$ always stopped there, but until 22 December 2026 $N_1$ extended to $x\to1$, where its negative part found
+no vacuum radiation. The reasoning is in `tauf_vacuum_shower.md`, section 3. In the 4 fm brick, the truncation takes away 2% of the
+gluons in $N_1$ and 15% of their energy.
 
 These numbers are expectation values for a fixed emitter, with $N_0$ in the cells from the start ($\tau_0=0$). With $\tau_0$ = 0.37 fm, 0.5%
 is left for quarks at 2 fm and nothing changes otherwise. The inherited virtuality limits (section 3.3) remove $N_0$ from further cells
@@ -301,7 +302,7 @@ of GLV's negative region.
 - **Large radiated fractions.** $N_1$ in that brick carries 35% of a 100 GeV gluon's energy, and at 8 fm more than all of it. The
   shower enforces the energy budget through recoil and rejected emissions, which goes beyond the calculation.
 - **Soft gluon approximation.** $N_1$ is used up to large $x$, where it is not justified. At $L = 4$ fm, $x > 1/2$ carries 14% of the
-  energy in $N_1$ at 100 GeV and 25% at 20 GeV.
+  energy in $N_1$ at 100 GeV and 25% at 20 GeV. For gluons this part is cut off (section 4.5).
 - **Static centres.** There is no recoil of the medium, no medium response, and no absorption of thermal gluons.
 - **Massless $N_1$.** There is no dead cone for heavy quarks. In vacuum, soft gluons off heavy quarks stay with Pythia even when they
   form late.
@@ -348,7 +349,7 @@ small change in the limits of $N_0$ that mainly affects forward partons.
 **Next steps**
 
 1. Make a large production in a realistic medium, then check energy loss and diagnostics.
-2. Make $N_0$ and $N_1$ consistent for gluons at $x > 1/2$.
+2. Fit the coupling again: $N_1$ of gluons ends at $x = 1/2$ since 22 December 2026 and carries less energy.
 3. Settle the $(\mathbf k\cdot\mathbf u)^2$ term.
 4. Decide on angular ordering.
 

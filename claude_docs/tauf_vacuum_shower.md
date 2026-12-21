@@ -89,7 +89,16 @@ dN_0 / (dx dk_perp^2) = alpha_s(k_perp^2) / (2 pi) P(x) / k_perp^2
 
 - **Full leading-order kernels**, which reduce to the GLV vacuum term 2 C_R / x for soft gluons. With the soft form
   everywhere, hard emissions are far too frequent (multiplicity 1.5-1.8 times Pythia's in the prototype).
-- **g -> g g:** the emitted gluon is the softer one (x < 1/2), with both halves of the symmetric kernel folded together.
+- **g -> g g ends at x = 1/2, in N_0 and N_1 alike** (N_1 since 2026-12-22). The two gluons are identical, so the full range of x counts every
+  branching twice. There are two equivalent ways out: a symmetry factor 1/2, or counting only x < 1/2. They differ only in which of the
+  two gluons is called the emitter. The shower goes on tracking the emitter as the same particle, with the same clock, so the emitter has to be the
+  harder gluon: we truncate at x = 1/2. With the factor 1/2, half of the branchings would hand the clock to the softer gluon.
+  - *The equivalence needs a kernel that is symmetric in x and 1 - x.* The one of N_0 is, and both its halves are folded into x < 1/2. N_1 is not: it is the
+    soft-gluon limit, 2 C_A / x in vacuum, which is already the folded kernel to leading order in x. So N_1 is truncated without
+    a change of its normalization. A factor 1/2 on it would halve the soft radiation.
+  - q -> q g keeps the full range: the quark is distinguishable, and is followed also when it is the softer one.
+  - Before, N_1 went on to x = 1, where a gluon has no N_0. Its negative part there had nothing to act on and was clipped: 8% too much
+    radiated energy in a 4 fm brick. Now it is 0, as for quarks (`tauf_shower_overview.md`, section 4.5).
 - **g -> q qbar** is vacuum-only (no N_1). It refills what the veto removes. It ends the gluon: whatever was left in its
   shells is dropped and recorded in `rad_N_discarded`.
 - **Running coupling** like Pythia's: one loop, alpha_s(M_Z) = 0.1365, thresholds at m_c and m_b. N_0 is then continuous
@@ -172,7 +181,7 @@ and T4 terms cancel most of the negative region of T1. Adding N_0 reduces what i
 gluons, for every phase from 1 to 2 pi.
 
 *Measured again on 2026-12-21* with the present N_1 (`brick_suite.md`): in this brick the negative part is 2.9% of the N_1 gluons, not 0.3%, and
-14% of their energy. With N_0 it falls to 0.02 - 0.04 gluons per event, nearly all of it above E / 2, where a gluon has no N_0. The
+14% of their energy. With N_0 it was nearly all above E / 2, where a gluon has no N_0, and is gone since N_1 ends there too. The
 comparison of the phases was not repeated.
 
 - **Emissions released together are applied one by one, in order of emission time,** each with the recoil and ceiling left by

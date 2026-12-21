@@ -113,6 +113,39 @@ class TestShellAccumulator(unittest.TestCase):
         ratio = acc.next_release[due] / acc.window[due]
         np.testing.assert_allclose(ratio, np.round(ratio), atol=1e-9)
 
+    def test_gluon_emits_the_softer_gluon(self):
+        """g -> g g ends at x = 1/2, q -> q g does not. Below, the truncation changes nothing: the rates differ by the colour factor."""
+        medium, E, accs = BrickMedium(), 50.0, {}
+        for pid in (21, 1):
+            particle = make_gluon(E=E)
+            particle.id = pid
+            accs[pid] = pi.ShellAccumulator(particle, rng=self.rng)
+            for _ in range(10):
+                accs[pid].accumulate(particle, medium, dt=0.1)
+                particle.prop(dt=0.1)
+        edges = accs[21].w_edges
+        below, above = edges[1:] <= E / 2, edges[:-1] >= E / 2
+        self.assertTrue(above.any() and (~below & ~above).any())  # the shell that contains E / 2 is filled in part
+        np.testing.assert_allclose(accs[21].counts[..., below], 9 / 4 * accs[1].counts[..., below], rtol=1e-12)
+        self.assertEqual(np.abs(accs[21].counts[..., above]).max(), 0.0)
+        self.assertGreater(accs[1].counts[..., above].max(), 0.0)
+
+    def test_emitter_stays_the_harder_gluon(self):
+        """With recoil, a gluon keeps at least half of the energy it has at the release."""
+        particle = make_gluon(E=100.0)
+        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        acc.last_mu, energies, recoil = 0.4, [], acc._recoil
+        acc._recoil = lambda p, t, change: (energies.append(np.linalg.norm(p.p3)), recoil(p, t, change))
+        n = 0
+        for _ in range(100):
+            particle.px, particle.py, particle.pz = 100.0, 0.0, 0.0
+            acc.counts[:, :, acc.w > 20.0] = 0.05
+            energies.clear()
+            for E, emission in zip(energies, acc.release_all(particle)):
+                self.assertLess(np.linalg.norm(emission["k"]), 0.5 * E)
+                n += 1
+        self.assertGreater(n, 100)
+
     def _valid_cell(self, acc, E, mu):
         """Index (ik, iw) of a cell well inside the kinematic domain."""
         for iw in range(acc.n_omega):
@@ -175,18 +208,20 @@ class TestShellAccumulator(unittest.TestCase):
         self.assertGreater(acc.n_kin_lost, 0)
 
     def test_soft_parent_radiates_up_to_the_kinematic_limit(self):
-        """There is no lower limit to the parent's energy besides the one in kinematic_domain."""
+        """There is no lower limit to the parent's energy besides the one in kinematic_domain, and E / 2 for a gluon."""
         E, mu = 4.0, 0.4
-        particle = make_gluon(E=E)
-        acc = pi.ShellAccumulator(particle, rng=self.rng)
-        acc.last_mu = mu
-        hardest = 0.0
-        for _ in range(300):
-            acc.counts[:, :, acc.w > 0.5 * E] = 0.02
-            hardest = max([hardest] + [np.linalg.norm(e["k"]) for e in acc.release_all(particle)])
-            particle.px, particle.py, particle.pz = E, 0.0, 0.0
-        self.assertLess(hardest, E - np.sqrt(2.0) * mu)
-        self.assertGreater(hardest, 0.9 * (E - np.sqrt(2.0) * mu))
+        for pid, limit in ((1, E - np.sqrt(2.0) * mu), (21, 0.5 * E)):
+            particle = make_gluon(E=E)
+            particle.id = pid
+            acc = pi.ShellAccumulator(particle, rng=self.rng)
+            acc.last_mu = mu
+            hardest = 0.0
+            for _ in range(300):
+                acc.counts[:, :, acc.w > 0.4 * E] = 0.02
+                hardest = max([hardest] + [np.linalg.norm(e["k"]) for e in acc.release_all(particle)])
+                particle.px, particle.py, particle.pz = E, 0.0, 0.0
+            self.assertLess(hardest, limit)
+            self.assertGreater(hardest, 0.9 * limit)
 
     def test_current_frame_follows_parent(self):
         """With FRAME='current', emissions are collinear-ish to the parent's direction at release."""

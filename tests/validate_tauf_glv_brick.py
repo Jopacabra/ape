@@ -11,6 +11,8 @@ Let N_c(z_a, z_b) be the explicit expected number of gluons in shell cell c from
 
     N_c = (8 pi mu^2 / lambda_g) C_R g^2 / (2 (2 pi)^3 (2 pi)^2)  *  int_cell  [T1 + T234](x, k; E, mu, u = 0, z_a, z_b) / x  dx d^2k
 
+For a gluon, x ends at 1/2: the softer of the two gluons is the emitted one.
+
 T1 is evaluated here by a 2D quadrature over q, independent of the 1D form in radiation.py. T234 is taken from radiation.py.
 
 1a. Plumbing (deterministic). Accumulating step by step without releasing must reproduce the explicit kernel
@@ -197,7 +199,7 @@ class Brick:
 ############
 # Analysis #
 ############
-def explicit_cumulative(s, kernel, grid, E, T, CR, z_values, terms="all", n_sub=0):
+def explicit_cumulative(s, kernel, grid, E, T, CR, z_values, terms="all", n_sub=0, x_end=1.0):
     """
     N_c(0, z) per (k_perp, omega) shell for each z in z_values (fm), summed over phi, shape (n_z, n_k, n_w).
     Each z is a single explicit [0, z] interval -- not a sum of steps.
@@ -207,7 +209,7 @@ def explicit_cumulative(s, kernel, grid, E, T, CR, z_values, terms="all", n_sub=
                in k_perp^2, n_sub points across the k_perp range, laid out inside the exact allowed window
                mu^2 < k^2 < kmax^2(omega) intersected with each cell. The hard kinematic edges, where the
                spectrum is largest, are then integrated exactly in position and the result does not depend on
-               the shell grid.
+               the shell grid. The omega range ends at x_end E exactly: 1/2 for a gluon, see ShellAccumulator.
     """
     mu = s.pi.mu_DeBye(T=T)
     # Same prefactor as aniso_rad_dist, so it is checked independently in tests/test_tauf_radiation.py, not here
@@ -229,7 +231,7 @@ def explicit_cumulative(s, kernel, grid, E, T, CR, z_values, terms="all", n_sub=
     nsw = max(1, int(np.ceil(2 * n_sub / grid.n_omega)))
     fk = (np.arange(nsk) + 0.5) / nsk
     fw = (np.arange(nsw) + 0.5) / nsw
-    lw = np.log(grid.w_edges)
+    lw = np.log(np.minimum(grid.w_edges, x_end * E))  # shells above x_end E have zero width
     w_nodes = np.exp(lw[:-1, None] + np.diff(lw)[:, None] * fw[None, :])  # (n_w, nsw)
     w_wts = (np.diff(lw)[:, None] / nsw) * w_nodes / E  # d omega / E = omega d(log omega) / E
     k2e = grid.k_edges ** 2
@@ -290,6 +292,7 @@ def cell_acceptance(s, grid, E, mu, rng, n=4000):
     for c in range(grid.n_omega):
         w = np.exp(rng.uniform(np.log(grid.w_edges[c]), np.log(grid.w_edges[c + 1]), n))
         _, _, kmin, kmax2, ok = s.kinematic_domain(w / E, E, mu, u_perp=0.0)
+        ok = ok & (w < grid.x_end * E)
         for a in range(grid.n_kperp):
             lo = np.maximum(grid.k_edges[a] ** 2, kmin ** 2)
             hi = np.minimum(np.minimum(grid.k_edges[a + 1] ** 2, kmax2), w ** 2)
@@ -409,7 +412,7 @@ def main():
 
     print(f"\n    computing the cell-integrated truth (~{args.nsub} x {2 * args.nsub} points, {n_steps} intervals)...")
     t0 = time.time()
-    N_cum = explicit_cumulative(s, kernel, grid, E, T, CR, z_steps, n_sub=args.nsub)  # (n_steps, n_k, n_w)
+    N_cum = explicit_cumulative(s, kernel, grid, E, T, CR, z_steps, n_sub=args.nsub, x_end=grid.x_end)  # (n_steps, n_k, n_w)
     N_L = N_cum[-1]
     scale = np.abs(N_L).max()
     print(f"    done in {time.time() - t0:.0f}s")
@@ -419,7 +422,7 @@ def main():
     print(f"    max |difference| / max |N_c| = {np.abs(sim_cum - N_L).max() / scale:.2e}")
 
     # ---- T234 share at u = 0 ------------------------------------------------------------------------------
-    N_L_t1 = explicit_cumulative(s, kernel, grid, E, T, CR, [L], terms="t1", n_sub=args.nsub)[0]
+    N_L_t1 = explicit_cumulative(s, kernel, grid, E, T, CR, [L], terms="t1", n_sub=args.nsub, x_end=grid.x_end)[0]
     print("\n[u=0 kernel] textbook GLV (T1) vs full kernel (T1 + T234), integrated over the shell grid:")
     print(f"    signed N:   T1 {N_L_t1.sum():+.4f}   T1+T234 {N_L.sum():+.4f}   (T234 share {1 - N_L_t1.sum() / N_L.sum():+.1%})")
     print(f"    negative mass: T1 {-np.clip(N_L_t1, None, 0).sum():.4f}   T1+T234 {-np.clip(N_L, None, 0).sum():.4f}")

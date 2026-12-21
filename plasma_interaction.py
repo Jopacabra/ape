@@ -1420,6 +1420,11 @@ class ShellAccumulator:
         self.e_x, self.e_y = utilities.transverse_basis(self.e_z)
         self.sin_theta = max(float(np.hypot(self.e_z[0], self.e_z[1])), 1e-6)  # p_T / E
 
+        # g -> g g: the two gluons are identical, and the parton that goes on as the emitter is by definition the harder one. So the
+        # emitted gluon has x < 1/2, in N_0 and N_1 alike. See claude_docs/tauf_vacuum_shower.md, section 3.
+        self.is_gluon = bool(particle.isg)
+        self.x_end = 0.5 if self.is_gluon else 1.0
+
         # Fixed shell grid. omega is the lab-frame gluon energy, so parent recoil never moves a shell.
         w_lo = np.sqrt(2.0) * mu_floor
         w_hi = max(E, 1.001 * w_lo)
@@ -1492,7 +1497,6 @@ class ShellAccumulator:
         self.kappa = float(s.N0_KAPPA)
         self.tau0 = float(tau0) if tau0 is not None else 0.0
         self.birth = (particle.t_0, particle.x_0, particle.y_0, particle.z_0)
-        self.is_gluon = bool(particle.isg)
         self.pid = int(particle.id)
         self.angular_ordering = bool(s.N0_ANGULAR_ORDERING)
 
@@ -1558,9 +1562,9 @@ class ShellAccumulator:
         return k2
 
     def vacuum_omega_range(self, E, channel):
-        """Allowed range of omega: the GLV kinematic window at rapidity 0 (see vacuum_kt2_max), up to E/2 for g -> g g."""
+        """Allowed range of omega: the GLV kinematic window at rapidity 0 (see vacuum_kt2_max), up to x_end = 1/2 for g -> g g."""
         w_min = np.sqrt(2.0) * self.kt_min / self.sin_theta
-        return w_min, (0.5 * E if channel == "g" and self.is_gluon else E - w_min)
+        return w_min, (self.x_end * E if channel == "g" and self.is_gluon else E - w_min)
 
     def vacuum_counts(self, E, channel, flavour, q2_max, angular_ordering, n_nodes=8):
         """
@@ -1618,7 +1622,7 @@ class ShellAccumulator:
         Quadrature rule that maps the spectrum to expected counts per shell for one step.
 
         Each shell is split into N_KSUB slices in k_perp^2 and N_WSUB slices in log(omega), the latter spanning
-        only the allowed omega range of the shell (x_min < x < x_max, at the energy E_rest in the fluid's rest frame).
+        only the allowed omega range of the shell (x_min < x < x_max, at the energy E_rest in the fluid's rest frame, and x < x_end).
         The density is evaluated at each slice midpoint and multiplied by the slice volume and by the exactly
         allowed k_perp^2 fraction mu^2 < k^2 < min(kmax^2(x, E_rest), (x p_T)^2), averaged over 4 nodes in the omega
         slice. This resolves the hard kinematic edges, where the spectrum is largest. k < x p_T keeps the gluon on shell in
@@ -1634,7 +1638,7 @@ class ShellAccumulator:
         if not bool(valid):
             return np.array([], dtype=int), np.array([]), np.zeros((self.n_kperp, self.n_ksub, 0))
         lo = np.maximum(self.w_edges[:-1], float(x_min) * E)
-        hi = np.minimum(self.w_edges[1:], float(x_max) * E)
+        hi = np.minimum(self.w_edges[1:], min(float(x_max), self.x_end) * E)
         cols = np.nonzero(hi > lo)[0]
         if cols.size == 0:
             return cols, np.array([]), np.zeros((self.n_kperp, self.n_ksub, 0))
@@ -1748,12 +1752,12 @@ class ShellAccumulator:
         Sample (omega, phi, k_perp) within a shell of the medium-induced spectrum: log-uniform in omega, then uniform in
         k_perp^2 (d^2k measure) over the part of the shell's k_perp range that is kinematically allowed at this omega,
         uniform in phi. E_now: parent energy after earlier recoils. Returns None if nothing is allowed. The kinematic limits
-        leave the parent at least sqrt(2) mu in the fluid's rest frame.
+        leave the parent at least sqrt(2) mu in the fluid's rest frame, and a gluon at least half of its energy.
         """
         E_rest = E_now * (self.max_boost if self.max_boost > 0.0 else 1.0)
         x_lo, x_hi, _, _, ok_E = kinematic_domain(0.5, E_rest, mu, u_perp=0.0)
         w_lo = max(self.w_edges[iw], float(x_lo) * E_now)
-        w_hi = min(self.w_edges[iw + 1], float(x_hi) * E_now)
+        w_hi = min(self.w_edges[iw + 1], min(float(x_hi), self.x_end) * E_now)
         if (not bool(ok_E)) or w_hi <= w_lo:
             return None
         omega = float(np.exp(self.rng.uniform(np.log(w_lo), np.log(w_hi))))

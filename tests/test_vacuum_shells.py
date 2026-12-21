@@ -380,7 +380,7 @@ class TestEvolution(VacuumCase):
         u = np.array([0.0, 0.4, 0.0])
         p_dot_u = lambda q: np.linalg.norm(q) - q @ u
         n_after_split = n_medium_only = 0
-        for _ in range(80):
+        for _ in range(200):
             p = parton(E=60.0, direction=(1.0, 0.2, 0.1))
             p0 = p.p3.copy()
             k, x, _ = parton_evolution.evolve_particle(p, BrickMedium(T=0.4, u=u, rmax=3.0), rng=rng)
