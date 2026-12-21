@@ -463,7 +463,8 @@ def main():
         print("    (recoil on: deviations here measure the recoil effect, not an algorithm error)")
 
     if args.plot:
-        _plot(args.plot, grid, N_L, N_L_t1, expect, exp_counts / args.events, obs / args.events, a)
+        _plot(args.plot, grid, N_L, N_L_t1, expect, exp_counts / args.events, obs / args.events,
+              _marginal_errors(omegas, kperps, n_ev, grid), a)
         print(f"\nFigure written to {args.plot}")
 
 
@@ -488,7 +489,18 @@ def _chi2_sf(chi2, ndf):
         return float("nan")
 
 
-def _plot(path, grid, N_L, N_L_t1, expect, mc_expect, obs_per_event, a):
+def _marginal_errors(omegas, kperps, n_ev, grid):
+    """
+    Standard errors of the mean number of gluons per event in every omega and k_perp bin (the marginals of the figure).
+    Taken from the scatter between events, not from sqrt(N): gluons of one event are correlated once recoil is on.
+    """
+    event = np.repeat(np.arange(len(n_ev)), n_ev)
+    counts, _ = np.histogramdd((event, kperps, omegas),
+                               bins=[np.arange(len(n_ev) + 1) - 0.5, grid.k_edges, grid.w_edges])
+    return [counts.sum(axis=axis + 1).std(axis=0, ddof=1) / np.sqrt(len(n_ev)) for axis in (0, 1)]
+
+
+def _plot(path, grid, N_L, N_L_t1, expect, mc_expect, obs_per_event, obs_errors, a):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -501,7 +513,8 @@ def _plot(path, grid, N_L, N_L_t1, expect, mc_expect, obs_per_event, a):
         ax.step(centers, N_L_t1.sum(axis) / widths, where="mid", ls=":", label="N=1, T1 only (GLV)")
         ax.step(centers, expect.sum(axis) / widths, where="mid", ls="--", label="algorithm on N=1 (no grid error)")
         ax.step(centers, mc_expect.sum(axis) / widths, where="mid", ls="-.", label="MC expectation (shell grid)")
-        ax.errorbar(centers, obs_per_event.sum(axis) / widths, fmt="k.", label="Monte Carlo")
+        ax.errorbar(centers, obs_per_event.sum(axis) / widths, yerr=obs_errors[axis] / widths, fmt="k.", ms=4,
+                    elinewidth=1, capsize=2, label="Monte Carlo")
         ax.set_xscale("log"); ax.set_xlabel(label)
         ax.set_ylabel(r"$dN/d\omega$ [1/GeV]" if axis == 0 else r"$dN/dk_\perp$ [1/GeV]")
         ax.legend(fontsize=7)
