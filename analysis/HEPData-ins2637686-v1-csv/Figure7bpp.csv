@@ -1,0 +1,15 @@
+#: table_doi: 10.17182/hepdata.146027.v1/t30
+#: name: Figure 7b pp
+#: description: Cross Section ratios for pp
+#: data_file: figure_7b_pp.yaml
+#: keyword observables: cross section ratio
+pT [GeV/#it{c}],"Cross Section Ratio, R = 0.2/0.6, pp","Cross Section Ratio, R = 0.2/0.6, pp, statistical uncertainty +","Cross Section Ratio, R = 0.2/0.6, pp, statistical uncertainty -","Cross Section Ratio, R = 0.2/0.6, pp, systematic uncertainty +","Cross Section Ratio, R = 0.2/0.6, pp, systematic uncertainty -"
+35.0,0.56208,0.0039448,-0.0039448,0.060855,-0.060855
+45.0,0.60741,0.0061568,-0.0061568,0.069451,-0.069451
+55.0,0.63657,0.0095487,-0.0095487,0.073514,-0.073514
+65.0,0.65508,0.014049,-0.014049,0.077316,-0.077316
+77.5,0.67156,0.019503,-0.019503,0.079307,-0.079307
+92.5,0.68488,0.025703,-0.025703,0.08231,-0.08231
+110.0,0.69565,0.032294,-0.032294,0.087197,-0.087197
+130.0,0.70551,0.039082,-0.039082,0.093592,-0.093592
+

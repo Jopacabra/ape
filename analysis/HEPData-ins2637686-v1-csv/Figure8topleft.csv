@@ -1,0 +1,15 @@
+#: table_doi: 10.17182/hepdata.146027.v1/t33
+#: name: Figure 8 top left
+#: description: Raa Ratio for R = 0.4/R = 0.2, PbPb, Central
+#: data_file: figure_8_top_left.yaml
+#: keyword observables: raa ratio
+pT [GeV/#it{c}],"Raa Ratio, R = 0.4/0.2, pp","Raa Ratio, R = 0.4/0.2, central,  statistical uncertainty +","Raa Ratio, R = 0.4/0.2, central,  statistical uncertainty -","Raa Ratio, R = 0.4/0.2, central, systematic uncertainty +","Raa Ratio, R = 0.4/0.2, central, systematic uncertainty -"
+35.0,0.77638,0.014317,-0.014317,0.35301,-0.37208
+45.0,0.87217,0.025591,-0.025591,0.15949,-0.20761
+55.0,0.83021,0.03322,-0.03322,0.20629,-0.21532
+65.0,0.90538,0.052127,-0.052127,0.13917,-0.15459
+77.5,0.79084,0.053894,-0.053894,0.15188,-0.15097
+92.5,0.76561,0.085226,-0.085226,0.1587,-0.12435
+110.0,0.73196,0.10108,-0.10108,0.18582,-0.13745
+130.0,0.99729,0.17824,-0.17824,0.25185,-0.3453
+

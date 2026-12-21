@@ -1,0 +1,15 @@
+#: table_doi: 10.17182/hepdata.146027.v1/t19
+#: name: Figure 4a middle ML
+#: description: Nuclear modification factor for jets with R = 0.2 in semicentral collisions with ML-based subtraction
+#: data_file: figure_4a_middle_ml.yaml
+#: keyword observables: nuclear modification factor
+pT [GeV/#it{c}],"Nuclear Modification Factor, R = 0.2, SemiCentral, ML","Raa, R = 0.2, Semi Central, ML, statistical uncertainty +","Raa, R = 0.2, Semi Central, ML, statistical uncertainty -","Raa, R = 0.2, SemiCentral, ML, systematic uncertainty +","Raa, R = 0.2, SemiCentral, ML, systematic uncertainty -"
+25.0,0.47775,0.0052252,-0.0052252,0.15566,-0.15224
+35.0,0.55444,0.011581,-0.011581,0.095162,-0.085415
+45.0,0.59291,0.017929,-0.017929,0.10042,-0.10128
+55.0,0.61318,0.027846,-0.027846,0.094672,-0.084068
+65.0,0.65293,0.042557,-0.042557,0.084289,-0.082607
+77.5,0.74504,0.055905,-0.055905,0.10739,-0.11128
+92.5,0.70787,0.085886,-0.085886,0.14667,-0.13444
+110.0,0.71265,0.093827,-0.093827,0.14243,-0.18216
+

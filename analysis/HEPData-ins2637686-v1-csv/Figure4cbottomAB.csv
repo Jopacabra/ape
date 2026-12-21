@@ -1,0 +1,10 @@
+#: table_doi: 10.17182/hepdata.146027.v1/t26
+#: name: Figure 4c bottom AB
+#: description: Nuclear modification factor for jets with R = 0.6 in peripheral collisions with AB subtraction
+#: data_file: figure_4c_bottom_ab.yaml
+#: keyword observables: nuclear modification factor
+pT [GeV/#it{c}],"Nuclear Modification Factor, R = 0.6, Peripheral, AB","Raa, R = 0.6, Peripheral, AB, statistical uncertainty +","Raa, R = 0.6, Peripheral, AB, statistical uncertainty -","Raa, R = 0.6, Peripheral, AB, systematic uncertainty +","Raa, R = 0.6, Peripheral, AB, systematic uncertainty -"
+30.0,0.73977,0.0044126,-0.0044126,0.33411,-0.33411
+50.0,0.58316,0.035938,-0.035938,0.10879,-0.10879
+72.5,0.77913,0.080564,-0.080564,0.1421,-0.1421
+

@@ -1,0 +1,15 @@
+#: table_doi: 10.17182/hepdata.146027.v1/t36
+#: name: Figure 8 bottom right
+#: description: Raa Ratio for R = 0.6/R = 0.2, PbPb, SemiCentral
+#: data_file: figure_8_bottom_right.yaml
+#: keyword observables: raa ratio
+pT [GeV/#it{c}],"Raa Ratio, R = 0.6/0.2, semicentral","Raa Ratio, R = 0.6/0.2, semi central,  statistical uncertainty +","Raa Ratio, R = 0.6/0.2, semi central,  statistical uncertainty -","Raa Ratio, R = 0.6/0.2, semi central, systematic uncertainty +","Raa Ratio, R = 0.6/0.2, semi central, systematic uncertainty -"
+25.0,0.89499,0.010346,-0.010346,0.31746,-0.37413
+35.0,0.77577,0.018797,-0.018797,0.23485,-0.22075
+45.0,0.75243,0.029567,-0.029567,0.28632,-0.14488
+55.0,0.73757,0.04444,-0.04444,0.28105,-0.096362
+65.0,0.77238,0.066819,-0.066819,0.24988,-0.09765
+77.5,0.76687,0.077513,-0.077513,0.21617,-0.10822
+92.5,0.84975,0.12376,-0.12376,0.13409,-0.12052
+110.0,0.80651,0.12337,-0.12337,0.37336,-0.23923
+

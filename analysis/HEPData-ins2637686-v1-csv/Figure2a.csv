@@ -1,0 +1,41 @@
+#: table_doi: 10.17182/hepdata.146027.v1/t3
+#: name: Figure 2a
+#: description: Raa toy distributions for charged jets as a function of jet pT for fractional in cone, fractional out of cone, and medium response toy modifications.
+#: data_file: figure_2a.yaml
+#: keyword observables: raa toy
+Jet pT [GeV/#it{c}],Raa toy
+15.0,0.98182
+25.0,0.98198
+35.0,0.97689
+45.0,0.97309
+55.0,0.97229
+65.0,0.97581
+77.5,0.97854
+92.5,0.9783
+110.0,0.98776
+160.0,0.99078
+
+Jet pT [GeV/#it{c}],Raa toy out of cone
+15.0,0.94751
+25.0,0.85365
+35.0,0.6998
+45.0,0.59945
+55.0,0.49275
+65.0,0.4817
+77.5,0.48051
+92.5,0.50055
+110.0,0.54993
+160.0,0.5188
+
+Jet pT [GeV/#it{c}],Raa toy medium
+15.0,1.0106
+25.0,1.0427
+35.0,1.1126
+45.0,1.2251
+55.0,1.3098
+65.0,1.4719
+77.5,1.4232
+92.5,1.441
+110.0,1.3647
+160.0,1.3366
+

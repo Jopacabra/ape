@@ -1,0 +1,14 @@
+#: table_doi: 10.17182/hepdata.146027.v1/t18
+#: name: Figure 4c top ML
+#: description: Nuclear modification factor for jets with R = 0.6 in central collisions with ML subtraction
+#: data_file: figure_4c_top_ml.yaml
+#: keyword observables: nuclear modification factor
+pT [GeV/#it{c}],"Nuclear Modification Factor, R = 0.6, Central, ML","Raa, R = 0.6, Central, ML, statistical uncertainty +","Raa, R = 0.6, Central, ML, statistical uncertainty -","Raa, R = 0.6, Central, ML, systematic uncertainty +","Raa, R = 0.6, Central, ML, systematic uncertainty -"
+45.0,0.18173,0.0032771,-0.0032771,0.11821,-0.04942
+55.0,0.22486,0.0072298,-0.0072298,0.14747,-0.089415
+65.0,0.24979,0.011701,-0.011701,0.12464,-0.051739
+77.5,0.28057,0.018202,-0.018202,0.15561,-0.046064
+92.5,0.28096,0.025807,-0.025807,0.14195,-0.029241
+110.0,0.35307,0.040686,-0.040686,0.14775,-0.040876
+130.0,0.33715,0.05443,-0.05443,0.18176,-0.10548
+

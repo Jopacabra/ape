@@ -1,0 +1,20 @@
+#: table_doi: 10.17182/hepdata.146027.v1/t12
+#: name: Figure 3a bottom
+#: description: Jet production spectra in 60--80% collisions
+#: data_file: figure_3a_bottom.yaml
+#: keyword observables: Charged-particle jet spectra
+pT [GeV/#it{c}],Jet production spectra R = 0.2 [mb (GeV/#it{c})^{-1}],Jet production spectra R = 0.2 statistical uncertainty +,Jet production spectra R = 0.2 statistical uncertainty -,Jet production spectra R = 0.2 systematic uncertainty +,Jet production spectra R = 0.2 systematic uncertainty -
+30.0,0.0001566,4.5707e-07,-4.5707e-07,7.2092e-05,-7.2092e-05
+50.0,1.3469e-05,4.1149e-07,-4.1149e-07,9.2795e-07,-9.2795e-07
+72.5,1.5161e-06,1.5606e-07,-1.5606e-07,1.5957e-07,-1.5957e-07
+
+pT [GeV/#it{c}],Jet production spectra R = 0.4 [mb (GeV/#it{c})^{-1}],Jet production spectra R = 0.4 statistical uncertainty +,Jet production spectra R = 0.4 statistical uncertainty -,Jet production spectra R = 0.4 systematic uncertainty +,Jet production spectra R = 0.4 systematic uncertainty -
+30.0,0.00027012,1.1883e-06,-1.1883e-06,3.5986e-05,-3.5986e-05
+50.0,1.8001e-05,7.2201e-07,-7.2201e-07,1.6363e-06,-1.6363e-06
+72.5,2.902e-06,2.355e-07,-2.355e-07,3.4918e-07,-3.4918e-07
+
+pT [GeV/#it{c}],Jet production spectra R = 0.6 [mb (GeV/#it{c})^{-1}],Jet production spectra R = 0.6 statistical uncertainty +,Jet production spectra R = 0.6 statistical uncertainty -,Jet production spectra R = 0.6 systematic uncertainty +,Jet production spectra R = 0.6 systematic uncertainty -
+30.0,0.00049492,2.5378e-06,-2.5378e-06,0.00024976,-0.00024976
+50.0,1.8705e-05,1.1381e-06,-1.1381e-06,8.5139e-06,-8.5139e-06
+72.5,3.287e-06,3.3064e-07,-3.3064e-07,5.6634e-07,-5.6634e-07
+

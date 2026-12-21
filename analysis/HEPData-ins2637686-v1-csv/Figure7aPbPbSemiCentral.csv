@@ -1,0 +1,13 @@
+#: table_doi: 10.17182/hepdata.146027.v1/t29
+#: name: Figure 7a PbPb Semi Central
+#: description: Cross Section ratios for PbPb (semi central)
+#: data_file: figure_7a_pbpb_semi_central.yaml
+#: keyword observables: cross section ratio
+pT [GeV/#it{c}],"Cross Section Ratio, R = 0.2/0.4, PbPb, Semi-Central","Cross Section Ratio, R = 0.2/0.4, PbPb, Semi-Central, statistical uncertainty +","Cross Section Ratio, R = 0.2/0.4, PbPb, Semi-Central, statistical uncertainty -","Cross Section Ratio, R = 0.2/0.4, PbPb, Semi-Central, systematic uncertainty +","Cross Section Ratio, R = 0.2/0.4, PbPb, Semi-Central, systematic uncertainty -"
+45.0,0.581,0.021562,-0.021562,0.22385,-0.087152
+55.0,0.63569,0.035922,-0.035922,0.1928,-0.038955
+65.0,0.64294,0.051713,-0.051713,0.16227,-0.043822
+77.5,0.67424,0.061393,-0.061393,0.078774,-0.063348
+92.5,0.63706,0.085282,-0.085282,0.23577,-0.060025
+110.0,0.69494,0.093412,-0.093412,0.18311,-0.18311
+

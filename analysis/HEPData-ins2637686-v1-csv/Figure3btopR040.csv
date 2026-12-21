@@ -1,0 +1,14 @@
+#: table_doi: 10.17182/hepdata.146027.v1/t10
+#: name: Figure 3b top R040
+#: description: Jet production spectra in 30--50% collisions with R = 0.4
+#: data_file: figure_3b_top_r040.yaml
+#: keyword observables: Charged-particle jet spectra
+pT R = 0.4 [GeV/#it{c}],Jet production spectra R = 0.4 [mb (GeV/#it{c})^{-1}],Jet production spectra R = 0.4 statistical uncertainty +,Jet production spectra R = 0.4 statistical uncertainty -,Jet production spectra R = 0.4 systematic uncertainty +,Jet production spectra R = 0.4 systematic uncertainty -
+35.0,6.0959e-05,3.8348e-07,-3.8348e-07,1.1388e-05,-8.9288e-06
+45.0,1.9507e-05,3.7276e-07,-3.7276e-07,3.1808e-06,-2.6462e-06
+55.0,7.2202e-06,2.1208e-07,-2.1208e-07,1.5354e-06,-1.3814e-06
+65.0,2.9097e-06,1.3107e-07,-1.3107e-07,5.3855e-07,-4.6581e-07
+77.5,1.3242e-06,5.757e-08,-5.757e-08,2.1868e-07,-1.912e-07
+92.5,5.2266e-07,2.2706e-08,-2.2706e-08,1.032e-07,-9.7586e-08
+110.0,1.9805e-07,4.8965e-09,-4.8965e-09,4.1828e-08,-3.9836e-08
+
