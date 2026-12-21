@@ -171,6 +171,10 @@ almost no negative part: 0.3% of N_1 for a 100 GeV gluon in a 4 fm brick at T = 
 and T4 terms cancel most of the negative region of T1. Adding N_0 reduces what is left from 0.014 to at most 0.003
 gluons, for every phase from 1 to 2 pi.
 
+*Measured again on 2026-12-21* with the present N_1 (`brick_suite.md`): in this brick the negative part is 2.9% of the N_1 gluons, not 0.3%, and
+14% of their energy. With N_0 it falls to 0.02 - 0.04 gluons per event, nearly all of it above E / 2, where a gluon has no N_0. The
+comparison of the phases was not repeated.
+
 - **Emissions released together are applied one by one, in order of emission time,** each with the recoil and ceiling left by
   the last. An emission has to be affordable when it happens, and still now, after what was released before.
 - **g -> q qbar is released after it happened.** The gluon's later emissions are dropped (`rad_n_after_split`), and the quarks

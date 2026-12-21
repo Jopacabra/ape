@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - `claude_docs/tauf_hybrid_summary.md` summarizes the formation-time hybrid shower: goal, what is built, design decisions, open points. Use it for orientation on radiation or elastic physics. The detailed documents, `claude_docs/HANDOFF_tauf_hybrid.md` (radiation, elastic) and `claude_docs/tauf_vacuum_shower.md` (Pythia seam, vacuum radiation), are references: consult the relevant section when a change needs it. Update the summary when a decision changes.
 - The goal is the most principled shower procedure with simple ingredients. Judge it by physics consistency (correct limits, no double counting, conservation, frame independence), not by agreement with Pythia. The comparison with Pythia's vacuum shower is a diagnostic: explain differences, do not tune them away.
+- `claude_docs/brick_suite.md` records what `tests/brick_suite.py` found: where the shower departs from the analytic brick, and why. Update it when an arm is
+  added or the shower changes a number in it.
 - `claude_docs/event_storage.md` lists the open points of the HepMC output (`event_output.py`, `combine_events.py`). Update it when one is settled or found.
 - `claude_docs/production_analysis_notes.md` collects what production settings mean for an analysis and the conventions of the `analysis/` scripts (truth vs. soft background, comparability with data). Update it when one is settled or found.
 - `claude_docs/signed_delta_j.md` records the update of the signed per-particle Δj analysis and the background subtraction strategies tried for jet observables with the soft background (constituent subtraction, background cones, cone minus mean soft), with their closure numbers. Consult it before changing that analysis or `jet_background.py`.
@@ -28,13 +30,19 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (163 tests, ~2-4 min)
-python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup -v
+# Maintained tests (168 tests, ~2-4 min)
+python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_brick_suite -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
 
 # Radiation vs. explicit N=1 GLV in a brick (~3.5 min; --events sets MC size)
 python tests/validate_tauf_glv_brick.py --nsub 32 --events 300
+
+# How far is the shower from GLV? The production pipeline in a brick with any set of effects on, against the analytic N_0 and N_1.
+# Arms: tests/brick_configs/*.yml. Under 6 min for each batch of one or two arms. Results: claude_docs/brick_suite.md
+python tests/brick_suite.py list
+python tests/brick_suite.py run --arms n1_fixed,n1
+python tests/brick_suite.py report --arms n1_fixed,n1 --plot FILE.png
 
 # pp diagnostic, not pass/fail: FSR veto alone (veto_*) and veto + vacuum shells (shells_*), against plain Pythia. Run few arms at a time to stay
 # under 5 min: ~1-2 min per veto arm at 20k events, ~3-5 min per shell arm at 6k. One report needs equal --events.
