@@ -36,6 +36,20 @@ jet:
 | `jet.tauf.N0_ANGULAR_ORDERING` | off | soft-gluon coherence for N_0 |
 | `jet.tauf.N0_KAPPA` | 1 | factor on the virtuality ceiling. For an uncertainty band {1/2, 1, 2}, **not** a tuning parameter |
 
+### Hard process only (2026-12-21)
+
+With `jet.pythia.SHOWER: False` (and the two switches above), Pythia gives only the partons of the hard process, and the shells make the
+whole shower.
+
+- **The seam is at proper time 0** instead of tau_0 (`parton_evolution.seam_tau0`), and the hard scale is the upper limit of k_perp (`kt_max`).
+- **The shells start at birth,** not with the medium. Shells whose first window closes before tau_0 release pure vacuum radiation there. The
+  others collect N_1 from tau_0 on and release N_0 + N_1. Starting them at tau_0, as with Pythia's shower, would place early gluons too late.
+- **For a comparison with Pythia's shower** use `jet.pythia.ISR: False` and `MPI: False` there: without `SHOWER` neither exists. The hard process of
+  a seed is then the same in both (200 of 200 events).
+- **Known limitation:** N_0 conserves momentum, not energy (section 8). The hardest branchings are now in the shells, and dijets of pT-hat
+  100 - 150 GeV gain 7.7 +- 0.4% energy in vacuum (200 events). The recoil scheme is open.
+- With `STRING`, `proximity_color` adds artificial beam remnants (status 1, |p_z| = 50 GeV). They do not radiate.
+
 ### Where the code is
 
 - `formation.py`: formation point, proper time, and the seam as an upper limit on k_perp. Used by both sides.

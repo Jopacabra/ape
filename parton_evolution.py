@@ -49,18 +49,26 @@ def radiates(particle: hard_particles.Particle):
     return particle.generation < config.jet.RAD_GENS
 
 
+def seam_tau0(tau0):
+    """
+    Proper time [fm] from which on the shells make the vacuum radiation: the medium's tau0, where Pythia's shower ends. 0 without
+    a shower from Pythia (jet.pythia.SHOWER False): then the shells make all of it.
+    """
+    return tau0 if config.jet.pythia.SHOWER else 0.0
+
+
 def evolve_in_vacuum(particle: hard_particles.Particle, tau0, rng):
     """
     Vacuum radiation of one parton, without any medium: fill its shells and release all of them in order of formation
     time. This is the same fill and release as in evolve_particle, with N_1 = 0 and no elastic scattering.
 
-    tau0 [fm]: emissions that form before this proper time belong to Pythia. Returns (momenta, coords) like
+    tau0 [fm]: emissions that form before this proper time belong to Pythia, if it showers (seam_tau0). Returns (momenta, coords) like
     evolve_particle, with the properties of the emitted partons in particle.emission_info.
     """
     momenta, coords = [], []
     particle.emission_info = []
     if (particle.isq or particle.isg) and radiates(particle):
-        shells = pi.ShellAccumulator(particle, rng=rng, vacuum=True, tau0=tau0)
+        shells = pi.ShellAccumulator(particle, rng=rng, vacuum=True, tau0=seam_tau0(tau0))
         _record_vacuum_released(particle, shells.release_all(particle), momenta, coords)
         shells.finalize(particle, discarded=shells.split)
     return momenta, coords
@@ -128,6 +136,13 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
         dt = config.jet.DT
         rad_model = config.jet.RAD_MODEL if radiates(particle) else "None"  # Beyond RAD_GENS: elastic scattering only
 
+        # Without Pythia's shower, the shells start at birth: they radiate in vacuum until the medium starts. Shells whose
+        # window is still open then collect medium-induced radiation too.
+        shells = None
+        if (rad_model == "tauf_aniso_nn" and config.jet.tauf.VACUUM and not config.jet.pythia.SHOWER
+                and (particle.isq or particle.isg) and particle.tau < plasma_object.tau0):
+            shells = pi.ShellAccumulator(particle, rng=rng, vacuum=True, tau0=seam_tau0(plasma_object.tau0))
+
         # Freestream until thermalization of medium using very small steps
         # Note that the condition here is placed on the particle's MILNE time, not lab frame time.
         while particle.tau < plasma_object.tau0:
@@ -140,6 +155,11 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
             we lock it to. This avoids user error in setting the production time even smaller than this value.
             """
             particle.prop(dt=config.jet.TAU_PROD)
+            if shells is not None:
+                _record_vacuum_released(particle, shells.release_due(particle), emission_momenta_total, emission_coords_total)
+                if shells.split:
+                    shells.finalize(particle, discarded=True)
+                    return emission_momenta_total, emission_coords_total, True
 
         # Check if evolution to be done
         if particle.tau >= plasma_object.tauf:
@@ -156,9 +176,8 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
             total_energy = 0  # Counter for storing expected energy of emissions
 
             # Formation-time ordered radiation keeps a per-parton shell accumulator for the whole evolution
-            shells = None
-            if rad_model == "tauf_aniso_nn":
-                shells = pi.ShellAccumulator(particle, rng=rng, vacuum=config.jet.tauf.VACUUM, tau0=plasma_object.tau0)
+            if rad_model == "tauf_aniso_nn" and shells is None:
+                shells = pi.ShellAccumulator(particle, rng=rng, vacuum=config.jet.tauf.VACUUM, tau0=seam_tau0(plasma_object.tau0))
             # With vacuum radiation in the shells, the parton may end in g -> q qbar
             record = _record_vacuum_released if shells is not None and shells.vacuum else _record_released
 

@@ -8,6 +8,7 @@ import math
 import os
 import sys
 import unittest
+from unittest import mock
 
 import numpy as np
 from scipy.integrate import quad
@@ -343,6 +344,34 @@ class TestEvolution(VacuumCase):
         self.assertLess(abs(a.mean() - b.mean()), 4 * math.sqrt((a.var() + b.var()) / len(a)))
         self.assertGreater(b.mean(), 1.0)
 
+    def test_without_pythia_shower(self):
+        """
+        SHOWER False: the shells radiate from birth, also before the medium starts. Without N_1, stepping through a brick then gives
+        the number and the formation times of one flush in vacuum, and the same number of emissions before the medium.
+        """
+        use_spectrum(self, no_spectrum)
+        rng = np.random.default_rng(12)
+        medium = BrickMedium(T=0.3, rmax=8.0)
+        medium.tau0 = 0.5
+        n = {}
+        with mock.patch.object(config.jet.tauf, "VACUUM", True), mock.patch.object(config.jet.pythia, "SHOWER", False):
+            for in_medium in (True, False):
+                counts = []
+                for _ in range(250):
+                    p = parton(E=50.0, kt_max=25.0)
+                    if in_medium:
+                        k, x, _ = parton_evolution.evolve_particle(p, medium, rng=rng)
+                    else:
+                        k, x = parton_evolution.evolve_in_vacuum(p, medium.tau0, rng)
+                    self.assertTrue(len(k) == len(x) == len(p.emission_info))
+                    self.assertTrue(np.all(np.diff([a[0] for a in x]) >= 0.0))
+                    tau = np.array([formation.proper_time(a) for a in x])
+                    counts.append([np.sum(tau < 0.1), np.sum((tau >= 0.1) & (tau < medium.tau0)), np.sum(tau >= medium.tau0)])
+                n[in_medium] = np.array(counts)
+        for a, b in zip(n[True].T, n[False].T):
+            self.assertGreater(b.mean(), 0.2)
+            self.assertLess(abs(a.mean() - b.mean()), 4 * math.sqrt((a.var() + b.var()) / len(a)))
+
     def test_energy_with_medium_radiation(self):
         """In the fluid's rest frame, only vacuum emissions change the energy: they conserve momentum, so it grows."""
         use_spectrum(self, stub_spectrum)
@@ -479,6 +508,18 @@ class TestHandover(unittest.TestCase):
                                  (source.kt_max, source.xi_max, source.ceiling_source))
         self.assertGreater(n_above, 0)
         self.assertGreater(n_fsr, 0)
+
+    def test_hard_process_only(self):
+        """Without a shower, two partons from the hard vertex, limited by the scale of the hard process."""
+        import pythia
+        for seed in (1, 2, 3):
+            event, _ = pythia.scattering(seed=seed, fsr_tauf_veto=True, tau0=TAU0, pThatmin=50.0, pThatmax=200.0, type="dijet",
+                                         do_shower=False, y_min=0.0, y_max=1.0, boost_min=0.0, boost_max=1.0, t=0.01, x=1.0, y=2.0)
+            final = [p for p in event if p.status > 0]
+            self.assertEqual(len(final), 2)
+            for p in final:
+                self.assertAlmostEqual(p.kt_max, event.meta["pTHat"], places=6)
+                self.assertEqual((p.t_0, p.x_0, p.y_0, p.z_0, p.ceiling_source), (0.01, 1.0, 2.0, 0.0, "hard"))
 
 
 if __name__ == "__main__":

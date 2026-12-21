@@ -57,7 +57,7 @@ jet:  # Parameters for the jet production processes to be run
         BOOST_MIN: 0.0  # Minimum absolute value of rapidity for hard process boost.
         BOOST_MAX: 0.1  # Maximum absolute value of rapidity for hard process boost.
         BIAS_POWER: 4  # Power of the bias function for hard scattering pThat
-        SHOWER: True  # If True, take Pythia vacuum jets. If False, take only hard scattering process particles.
+        SHOWER: True  # If True, take Pythia vacuum jets. If False, take only hard scattering process particles. With tauf.VACUUM, the shells then make the whole shower, from the hard process on.
         ISR: True  # Initial-state radiation. Optional. Only matters with SHOWER, which switches all of the parton level.
         MPI: True  # Multiparton interactions. Optional. Only matters with SHOWER.
         FSR_TAUF_VETO: False  # Veto final-state emissions that form after the medium's tau0. Optional. Use together with tauf.VACUUM, which refills them.

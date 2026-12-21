@@ -107,6 +107,8 @@ test of section 5.
   boost invariant.
 - Veto and fill share one implementation (`formation.py`). Any difference double-counts or leaves a hole.
 - c_1 = 1: Pythia keeps the early, hard splittings.
+- With `SHOWER: False` there is no seam: the shells make the whole shower from the hard process on, also before the medium
+  (2026-12-21, `tauf_vacuum_shower.md` section 1).
 
 **Vacuum radiation**
 - Full leading-order kernels and running coupling, continuous with Pythia at the seam. N_1 keeps its fixed medium coupling,
