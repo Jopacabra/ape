@@ -332,7 +332,7 @@ if plot_group == "ratio":
         axis.set_ylabel(r'$R_{\Delta j_{\psi_2}}$', fontsize=10)
     elif deflection_dir == "eta":
         axis.set_ylabel(r'$R_{\Delta j_{\eta}}$', fontsize=10)
-    axis.set_ylim(0.85, 1.65)
+    #axis.set_ylim(0.85, 1.65)
 elif plot_group == "diff":
     axis.set_ylabel(r'$\Delta$ (1/N)dN/d$\Delta j$', fontsize=10)
 else:  # "m", "v", "both"
