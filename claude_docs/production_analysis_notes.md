@@ -143,6 +143,12 @@ not needed then.
   or MPI pp, nothing outside the pTHat and rapidity windows), about 2% of the real pp yield at 1 - 2 GeV. So both R_AA
   curves are cross-hatched below `pT_comparable_min` (6 GeV). For v_n, the curve with soft particles is comparable at all
   pT (the soft bulk dominates the yield there), the hard-only one only above 6 GeV.
+- **Jet R_AA (2026-12-21).** `RAA_jet_stage1.py` / `_stage2.py`: truth level only, because the data are corrected for the
+  background and unfolded to particle level. Jets are E-scheme anti-kT, as in the measurements, not WTA as in the other jet
+  analyses. Full jets (without neutrinos, |eta| < 2) go against ATLAS and CMS, charged-particle jets (|eta| < 0.9 - R)
+  against ALICE. The yields are per hard event, including those without jets. `PTHATMAX` biases the bins near it: with 360,
+  R_AA at 251 - 316 GeV is low by ~5-7% (estimated from the pTHat distribution of the jets in the bin, medium jets come
+  from harder scatterings than pp ones). Raise it to compare with CMS at 300 - 400 GeV.
 - **Species.** Charged hadrons are `observables.CHARGED_HADRONS` (pi, K, p, Sigma+-, Xi-, Omega-, c tau > 1 cm), in
   |eta| < 1, as CMS. The soft and hard parts decay differently (see `event_storage.md`).
 - **v_n method.** Scalar product with the soft particles in 1 <= |eta| < 2 as reference, not CMS's 3 < |eta| < 5: the
@@ -189,5 +195,13 @@ Found with the signed per-particle deflection Δj; the details, the strategies t
 
 - `HEPData-ins1511868-v1-csv/`: CMS charged-hadron v_2{SP}, v_3{SP} (and cumulants), PbPb 5.02 TeV, up to 100 GeV
   (arXiv:1702.00630). Committed.
+- `HEPData-ins1673184-v1-csv/`: ATLAS jet R_AA, PbPb 5.02 TeV, R = 0.4 (arXiv:1805.05635), read by `RAA_jet_stage2.py`.
+  30-40% and 40-50% (tables 22, 23), no 30-50%. The <T_AA> uncertainty column is fractional, the luminosity one absolute.
+- `HEPData-ins1848440-v1-csv/`: CMS jet R_AA, PbPb 5.02 TeV, R = 0.2 - 1.0 (arXiv:2102.13080), 30-50%, pT > 200 GeV.
+- `HEPData-ins2637686-v1-csv/`: ALICE charged-particle jets, PbPb 5.02 TeV, R = 0.2, 0.4, 0.6 (arXiv:2303.00592), 30-50%.
+  The R_AA tables for R = 0.4, 30-50% (`Figure4bmiddleML.csv`, and the first point at least of `Figure4bmiddleAB.csv`)
+  disagree with the figure of the paper: the ML values are one pT bin too high. `RAA_jet_stage2.py` takes the ratio of the
+  spectra (Fig. 3b) instead, which reproduces the four R_AA tables checked (R = 0.2 30-50%; all R 0-10%) with their errors.
+  The <T_AA> normalization uncertainty is not tabulated.
 - `HEPData-ins1496050-v2-csv/`: CMS charged-hadron R_AA, PbPb 5.02 TeV (arXiv:1611.01664), read by `RAA_stage2.py`.
   Not in the repository (only in the `ape` checkout).
