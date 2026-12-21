@@ -170,7 +170,8 @@ gluons, for every phase from 1 to 2 pi.
   and gave 5-10% too many partons compared with an unbinned reference. It also made the continuing parton's ceiling act on
   18% of emissions instead of 5%.
 - **N_0 is emitted around the parent's direction at the emission,** even with `FRAME: "birth"`. Its k_perp sets the virtuality of
-  the branching, and an axis from before the last recoil would spoil that.
+  the branching, and an axis from before the last recoil would spoil that. With "birth", an N_1 gluon from the same shell gets another axis
+  (`HANDOFF_tauf_hybrid.md`, section 2, "When the parent turns").
 - **At medium exit** everything is released in order of emission time, and placed by the same rule, inside or outside the
   medium. Partons born outside the medium, or beyond `RAP_MAX_EVOLVE`, still shower in vacuum.
 - **`RAD_GENS`** (2026-12-20) limits the generations that radiate at all, N_0 and N_1 alike: the partons handed over by Pythia

@@ -57,7 +57,9 @@ test of section 5.
   needs for an emission anyway. Before, the three-momentum was conserved, and the parent of a gluon with k_perp kept
   ~ k_perp^2 / (2 x (1 - x) E) too much energy (HANDOFF section 2, "Recoil").
 - Emission does not reset the parent's clock. This is a model choice beyond N=1.
-- Shells are fixed in omega = x E and in the parton's birth frame, so recoil does not move them.
+- Shells are fixed in omega = x E, so recoil does not move them. Their k_perp is relative to the parent's direction at each step. When
+  the parent turns, only the azimuth is aligned with the birth basis, and a shift of k_perp by x Delta p_perp is neglected. `FRAME` sets the axis
+  around which N_1 gluons are emitted, the parent's at birth or at the emission. N_0 always takes the latter (HANDOFF section 2, "When the parent turns").
 - The scattering rate is that of the radiated gluon on quarks and gluons, the same 1 / lambda_g as in the elastic model.
 - The sub-eikonal sin(omega_k z) terms (T3 + T4, 21% of N_1 at u = 0) are part of the paper's result and are kept.
 - The cuts on k_perp and x use the invariant energy p.u and live in `radiation.py`. The one on q is shared with the elastic
@@ -143,6 +145,9 @@ results by only a few percent, which is direct evidence that the seam is consist
 - **Medium:** runs with the vacuum shells and current code, checking the log, the `rad_*` diagnostics and energy loss. A first
   test (12 dijets in the stored 30-50% event) ran cleanly. There is no large production with the current code yet. Events made
   before the energy-conserving recoil of N_1 (2026-12-17) have partons that lose too little energy.
+- **Axis of N_1** (2026-12-21): `FRAME` is "birth" by default and in the coupling fit, but "current" is the consistent choice (HANDOFF section 2,
+  "When the parent turns"). To do: change the default, take the azimuth of the flow in the basis that turns with the parent, measure the
+  effect, and check the fitted g again.
 - **Angular ordering of N_0** (off by default): to be decided on physics, see `tauf_vacuum_shower.md` section 7.
 - **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
 - **Overlap of N_1 with elastic scattering (pinned indefinitely, 2026-12-16):** the first elastic kick of a vacuum gluon is also part of

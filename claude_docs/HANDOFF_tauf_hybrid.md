@@ -25,7 +25,8 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
 - Each parton carries a cumulative first-order-opacity spectrum in fixed shells of (k_perp, phi, omega), in its
   **birth frame** (e_z = direction at birth). omega = x E (not x), so recoil does not move shells.
 - Per step, the spectrum increment for [z, z + dz] (z = lab distance since birth) is added. phi is rotated into the
-  birth frame by evaluating the spectrum at phi - psi (psi = angle of u_perp in the birth basis).
+  birth frame by evaluating the spectrum at phi - psi (psi = angle of u_perp in the birth basis). Only the azimuth is aligned:
+  see "When the parent turns" below.
 - The inputs of the spectrum are given in the frame where the fluid does not move along the parton (u_z = 0), as in the
   derivation (arXiv:2406.14628). With gamma = 1/sqrt(1 - u_z^2) and boost = gamma (1 - u_z): E' = boost E, z' = boost z,
   u_perp' = gamma u_perp, and rho(T) / sqrt(1 - u_perp'^2). The LPM phase is then the lab one, which the release clock
@@ -104,6 +105,40 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
     of partons from 11.4 to 10.7 / 4.4 to 4.0. The sum is not expected to be 1: thermalized partons lose their energy, flow adds and
     removes some in the lab, and N_0 adds some.
   - *Not changed:* N_0, which conserves three-momentum (`tauf_vacuum_shower.md`, section 5), and `aniso_NN`.
+  - *Notation.* p, k, q and the fluid velocity v (`u` in the code) are 3-vectors, E = |p|, omega = |k|. Only p.u is a product of four-vectors,
+    with u^mu = gamma (1, v): p.u = gamma (E - p.v), the energy in the fluid's rest frame. The centres give q^mu = p'^mu + k^mu - p^mu with
+    q.u = 0: no energy in the rest frame, but q^0 = v.q in the lab. That is why the lab energy changes in a flowing medium.
+  - *Compared with N_0.* An N_0 emission leaves p' = p - k, and the energy of the partons grows by omega + |p - k| - E ~ Q^2 / (2 E), with Q the
+    mass of the pair. This is the same k_perp^2 / (2 x (1 - x) E) that the centres take up as momentum in an N_1 emission.
+  - *What is not sampled.* |q| is the smallest transfer that keeps all partons on shell, not the q of the scattering in the spectrum. The parent
+    recoils against k_perp, and its transverse kicks come from the elastic model.
+- **When the parent turns** (elastic kicks, recoil). The kicks turn the momentum in full 3D, step by step. The spectrum of each step is that of
+  the current momentum, so its k_perp and phi are relative to the current direction. It is added to the shell with the same k_perp and omega.
+  - *What this neglects.* If the parent has turned by the small angle theta (a 2-vector, the sum of Delta p_perp / E over kicks and recoils), then
+
+        k_perp(birth axis) = k_perp(current axis) + omega theta  ~  k_perp + x Delta p_perp :
+
+    a gluon with the fraction x of the momentum has the fraction x of the sideways momentum too. The shift is not applied, neither
+    in the binning nor in the LPM phase, which takes the current k_perp for the whole time since birth. It is of order x, but small only if
+    theta << k_perp / omega, the angle of the gluon. A small theta is not enough: with E = 10 GeV and Delta p_perp = 2 GeV, a gluon of 2 GeV is
+    shifted by 0.4 GeV.
+  - *`FRAME` sets the axis of the N_1 gluons,* and nothing else. "birth" (default): the birth axis. "current": the gluon is turned once, by the
+    minimal rotation from the birth axis to the parent's direction at the emission time (not at the release). Neither turns the spectrum
+    of a step into a fixed frame. N_0, g -> q qbar included, is always emitted around the parent's direction at the emission.
+  - *"current" is the consistent choice.* The shells hold k_perp relative to the moving axis, so they move with the parton: "along
+    the parent" and "transverse to it". "birth" reads them as shells around a fixed axis, without the shift.
+    - What is left with "current" is the turning between a contribution and the emission, within one window. With "birth", the
+      turning from birth to the emission comes on top.
+    - N_0 + N_1 is sampled as one number, and each gluon is then assigned to one of them at random. With "birth", this decides its axis.
+    - Around an outdated axis, p - k is too transverse: the parent turns too far, and the centres take up more than 1 / ((1 - x) tau_f).
+    - GLV at N=1 does not decide: without turning the two are identical, and with it they differ by terms beyond N=1.
+    - `FRAME` changes the medium events only (the pp reference has no N_1), so its effect does not cancel in medium / pp ratios.
+  - *Not done:* fixed axes, with the shift in the binning and the phase int (k_perp - omega theta(t))^2 / (2 omega) dt, k_perp from the birth axis.
+    This would resum part of the parent's broadening beyond N=1, and the shift depends on omega, so the grid in (k_perp, phi, x) would not do.
+  - *Known error at large angles.* psi comes from the projection of u_perp on the birth plane. Against the basis that turns with the
+    parent it is off by order theta^2 (45 degrees become 47 at theta = 20 degrees, 63 at 60), and beyond 90 degrees the component in the
+    plane of the turn changes sign. The flow asymmetry of N_1 is then wrong for strongly turned, mostly soft partons with "current".
+    Fix: project on the birth basis turned to the current direction.
 - **No clock reset** on emission (independent emission). The parent only recoils. Reset vs no reset is a model choice
   beyond the N=1 calculation; an angular-ordering hybrid (reset shells with theta < theta_emission) was discussed,
   not implemented.
