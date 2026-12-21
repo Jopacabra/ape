@@ -145,8 +145,10 @@ results by only a few percent, which is direct evidence that the seam is consist
 - **Medium:** runs with the vacuum shells and current code, checking the log, the `rad_*` diagnostics and energy loss. A first
   test (12 dijets in the stored 30-50% event) ran cleanly. There is no large production with the current code yet. Events made
   before the energy-conserving recoil of N_1 (2026-12-17) have partons that lose too little energy.
-- **Axis of N_1** (2026-12-21): `FRAME` is "birth" by default and in the coupling fit, but "current" is the consistent choice (HANDOFF section 2,
-  "When the parent turns"). To do: change the default, take the azimuth of the flow in the basis that turns with the parent, measure the
+- **Axis of N_1** (2026-12-21): "current" is the consistent choice of `FRAME` (HANDOFF section 2, "When the parent turns"), but **the settings
+  disagree**: the template `config.yml` says "current" (since 9b0cba8), while the fallback in `config.py` for configs without `FRAME` and
+  `coupling_fit/ape_config.yml` still say "birth", like every `user_config.yml` copied from the template before. A run takes what its own config
+  file says, so check it there. To do: change the other two, take the azimuth of the flow in the basis that turns with the parent, measure the
   effect, and check the fitted g again.
 - **Angular ordering of N_0** (off by default): to be decided on physics, see `tauf_vacuum_shower.md` section 7.
 - **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
