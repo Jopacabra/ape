@@ -58,6 +58,14 @@ class mode:
     PARALLEL_EVENTS = bool(cfg['mode'].get('PARALLEL_EVENTS', False))  # Optional
     WRITE_HEPMC = bool(cfg['mode']['WRITE_HEPMC'])
     HEPMC_GZIP = bool(cfg['mode'].get('HEPMC_GZIP', False))  # Optional
+    class BRICK:
+        # The medium of EVENT "brick" and "BI-brick". Optional block -- defaults apply if absent from user_config.yml.
+        _c = cfg['mode'].get('BRICK', None) or {}
+        T = None if _c.get('T') is None else float(_c['T'])  # [GeV] None: 0.5 for "brick", 0.4 for "BI-brick"
+        RMAX = float(_c.get('RMAX', 5.0))  # [fm]
+        U = float(_c.get('U', 0.0))
+        TAU0 = float(_c.get('TAU0', 0.5))  # [fm]
+        RESOLUTION = int(_c.get('RESOLUTION', 10))
     LOG_LEVEL = str(cfg['mode']['LOG_LEVEL'])
     if LOG_LEVEL == "INFO":
         LOG_LEVEL = logging.INFO

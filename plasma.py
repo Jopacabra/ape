@@ -982,12 +982,15 @@ def tabulated_plasma(t_space, x_space, temp_values, x_vel_values, y_vel_values,
     return plasma_object
 
 def functional_plasma_2_1D(temp_func=None, x_vel_func=None, y_vel_func=None, name=None,
-                           resolution=10, xmax=15, time=None, return_grids=False, tau0=0.5):
-    """Build a 2+1D plasma_event by evaluating callable functions on a grid."""
+                           resolution=10, xmax=15, time=None, return_grids=False, tau0=0.5, constant=False):
+    """
+    Build a 2+1D plasma_event by evaluating callable functions on a grid.
+    constant: nothing depends on tau, so 2 points in tau are enough. Allows a fine grid in x and y.
+    """
     if time is None:
-        t_space = np.linspace(tau0, 2 * xmax, resolution)
+        t_space = np.linspace(tau0, 2 * xmax, 2 if constant else resolution)
     else:
-        t_space = np.linspace(tau0, time, resolution)
+        t_space = np.linspace(tau0, time, 2 if constant else resolution)
     x_space = np.linspace(-xmax, xmax, resolution)
 
     t_coords, x_coords, y_coords = np.meshgrid(t_space, x_space, x_space, indexing='ij')
@@ -1013,7 +1016,7 @@ def functional_plasma_2_1D(temp_func=None, x_vel_func=None, y_vel_func=None, nam
 
 def functional_plasma_3_1D(temp_func=None, x_vel_func=None, y_vel_func=None, z_vel_func=None,
                             name=None, resolution=10, xmax=15, etasmax=5.0, time=None,
-                            return_grids=False, tau0=0.5):
+                            return_grids=False, tau0=0.5, constant=False):
     """
     Build a 3+1D plasma_event by evaluating callable functions on a (tau, x, y, eta_s) grid.
 
@@ -1033,13 +1036,14 @@ def functional_plasma_3_1D(temp_func=None, x_vel_func=None, y_vel_func=None, z_v
     time         : final proper time [fm]; defaults to 2*xmax
     return_grids : if True, also return the raw evaluated arrays
     tau0         : initial proper time [fm]
+    constant     : nothing depends on tau or eta_s, so 2 points are enough for each. Allows a fine grid in x and y.
     """
     if time is None:
-        t_space = np.linspace(tau0, 2 * xmax, resolution)
+        t_space = np.linspace(tau0, 2 * xmax, 2 if constant else resolution)
     else:
-        t_space = np.linspace(tau0, time, resolution)
+        t_space = np.linspace(tau0, time, 2 if constant else resolution)
     x_space    = np.linspace(-xmax,    xmax,   resolution)
-    etas_space = np.linspace(-etasmax, etasmax, resolution)
+    etas_space = np.linspace(-etasmax, etasmax, 2 if constant else resolution)
 
     t_coords, x_coords, y_coords, etas_coords = np.meshgrid(
         t_space, x_space, x_space, etas_space, indexing='ij'

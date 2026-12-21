@@ -7,6 +7,12 @@ mode:  # Operation mode flags
       WRITE_HEPMC: True  # Whether to write HepMC files
       HEPMC_GZIP: False  # Optional. Write the HepMC files gzipped (.dat.gz), about 4x smaller. pyhepmc and Rivet read them directly.
       EVENT:  stored_events/Duke_avg/event_01/viscous_14_moments_evo.dat  # Event type string or path to hydro file
+      BRICK:  # The medium of EVENT "brick" and "BI-brick": a uniform cylinder along the beam. Block optional -- these are defaults.
+          T: null  # [GeV] Temperature. null: 0.5 for "brick", 0.4 for "BI-brick"
+          RMAX: 5.0  # [fm] Radius: the path length of partons from the centre (VARY_POINT False), minus TAU0
+          U: 0.0  # Flow velocity in the +x direction. "brick" only
+          TAU0: 0.5  # [fm] Proper time at which the medium starts
+          RESOLUTION: 10  # Grid points in x and in y. The edge is smeared over one cell, 3 RMAX / (RESOLUTION - 1): 1.7 fm by default. 241 gives 0.06 fm
       MAX_WORKERS:  0  # Max number of workers to use for particle evolution. Set to 0 for automatic choice (e.g. HPC w/ slurm).
       PARALLEL_EVENTS: False  # Optional. True: each worker evolves whole hard events. False: the partons of one event are evolved in parallel.
       LOG_LEVEL: "INFO"  # Logging level. "INFO" or "DEBUG"
