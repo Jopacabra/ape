@@ -1,5 +1,6 @@
 suite:
     TITLE: "N0 + N1, fixed emitter"
+    CHECK: True  # Independent emissions: the analytic result is complete
 jet:
     tauf:
         RECOIL: False

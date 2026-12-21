@@ -1,5 +1,6 @@
 suite:
     TITLE: "N0 + N1, fixed emitter, quark"
+    CHECK: True  # Independent emissions: the analytic result is complete
     PID: 1
 jet:
     tauf:
