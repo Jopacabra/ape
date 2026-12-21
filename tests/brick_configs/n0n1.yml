@@ -1,0 +1,5 @@
+suite:
+    TITLE: "N0 + N1, 1 generation"
+jet:
+    tauf:
+        VACUUM: True

@@ -1,0 +1,7 @@
+suite:
+    TITLE: "elastic (exact)"
+    EVENTS: 20000
+    CHECK: True
+jet:
+    RAD_MODEL: "None"
+    COL_MODEL: "flow_sampled_exact"  # Valid for the soft gluons too, without thermalization

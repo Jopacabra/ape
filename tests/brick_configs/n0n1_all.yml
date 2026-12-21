@@ -1,0 +1,7 @@
+suite:
+    TITLE: "N0 + N1, all generations"
+    EVENTS: 800
+jet:
+    tauf:
+        VACUUM: True
+    RAD_GENS: null

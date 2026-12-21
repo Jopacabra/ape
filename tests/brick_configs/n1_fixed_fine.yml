@@ -1,0 +1,9 @@
+suite:
+    TITLE: "N1, fixed emitter, fine sub-slices"
+    CHECK: True
+    EVENTS: 800
+jet:
+    tauf:
+        RECOIL: False
+        N_KSUB: 12
+        N_WSUB: 8

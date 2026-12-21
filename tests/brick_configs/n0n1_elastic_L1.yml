@@ -1,0 +1,10 @@
+suite:
+    TITLE: "N0 + N1 + elastic, L = 1 fm"
+    EVENTS: 3000
+mode:
+    BRICK:
+        RMAX: 1.32
+jet:
+    tauf:
+        VACUUM: True
+    COL_MODEL: "flow_sampled_exact"

@@ -1,0 +1,6 @@
+suite:
+    TITLE: "N1, fixed emitter"
+    CHECK: True
+jet:
+    tauf:
+        RECOIL: False

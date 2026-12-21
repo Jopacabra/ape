@@ -1,0 +1,108 @@
+# Base configuration of the brick suite (tests/brick_suite.py). Every arm is this file plus its own overrides, so that
+# nothing depends on user_config.yml. Options are explained in ../../config.yml, the "suite" block in ../brick_suite.py.
+suite:
+    SOURCE: gun  # One parton of fixed momentum along +x, from the centre
+    PID: 21
+    E: 100.0  # [GeV]
+    EVENTS: 2000
+    TITLE: ""
+    CHECK: False  # Whether the tolerance of the suite applies. Else departures are only reported
+mode:
+    SEED: 1  # Initialization of Pythia. The suite seeds its events itself
+    VARY_POINT: False
+    NUM_HARD: 0
+    KEEP_EVENT: False
+    WRITE_DATAFRAME: False
+    WRITE_HEPMC: False
+    EVENT: brick
+    BRICK:
+        T: 0.3
+        RMAX: 4.32  # Path in the medium: 4 fm, 40 steps from tau0 on (the last one starts before the edge)
+        U: 0.0
+        TAU0: 0.37
+        RESOLUTION: 241
+    MAX_WORKERS: 0
+    LOG_LEVEL: "INFO"
+soft_transport:
+    all:
+        GRID_MAX: 10
+        GRID_STEP: 0.1
+        TIME_STEP: 0.05
+        TAU_FS: 0.37
+    trento:
+        NORM: 20
+        PROJ1: 'Pb'
+        PROJ2: 'Pb'
+        NUCLEON_WIDTH: 0.92
+        CROSS_SECTION: 7.0
+        BMIN: None
+        BMAX: None
+        P: 0
+        K: 0.19
+        V: 0.43
+        NC: 6
+        DMIN: 0.81
+    hydro:
+        T_SWITCH: 0.151
+        ETAS_MIN: 0.11
+        ETAS_SLOPE: 1.6
+        ETAS_CURV: -0.29
+        ZETAS_MAX: 0.032
+        ZETAS_WIDTH: 0.024
+        ZETAS_T0: 0.175
+    frzout:
+        MIN_SAMPLES: 10
+        MAX_SAMPLES: 10000
+        MIN_PARTICLES: 1000
+jet:
+    pythia:
+        TYPE: "dijet"
+        PTHATMIN: 100
+        PTHATMAX: 150
+        RAP_MIN: 0.0
+        RAP_MAX: 0.1
+        BOOST_MIN: 0.0
+        BOOST_MAX: 0.1
+        BIAS_POWER: 4
+        SHOWER: False  # The gun has no shower from Pythia: with VACUUM, the shells make all of it
+        ISR: False
+        MPI: False
+        FSR_TAUF_VETO: True
+        FSR_TAUF_C1: 1.0
+    TAU_PROD: 0.01
+    DT: 0.1
+    T_HRG: 0.151
+    K_F_DRIFT: 1.0
+    RAP_MAX_EVOLVE: 5.0
+    thermalization:
+        ENABLED: False
+        PU_OVER_MU: 3.0
+    RAD_MODEL: "tauf_aniso_nn"
+    tauf:
+        RELEASE_PHASE: 6.283185307179586
+        N_KPERP: 12
+        N_PHI: 16
+        N_OMEGA: 20
+        N_KSUB: 3
+        N_WSUB: 2
+        MU_FLOOR: 0.15
+        FRAME: "current"
+        EXIT_RELEASE: True
+        RECOIL: True
+        VACUUM: False
+        N0_KT_MIN: 0.5
+        N0_ANGULAR_ORDERING: False
+        N0_KAPPA: 1.0
+    COL_MODEL: "None"
+    elastic:
+        Q_FACTOR: 3
+        CUTOFF_FRAME: "rest"
+    RAD_GENS: 1
+    hadronization:
+        FRAG: False
+        STRING: False
+        COLOR_FLOW: False
+        REPEAT: 1
+global_constants:
+    G: 2.0
+    ROOT_S: 5020

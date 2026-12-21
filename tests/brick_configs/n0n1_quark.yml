@@ -1,0 +1,6 @@
+suite:
+    TITLE: "N0 + N1, quark"
+    PID: 1
+jet:
+    tauf:
+        VACUUM: True

@@ -1,0 +1,7 @@
+suite:
+    TITLE: "elastic (first order)"
+    EVENTS: 20000
+    CHECK: True
+jet:
+    RAD_MODEL: "None"
+    COL_MODEL: "flow_sampled"

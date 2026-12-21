@@ -1,0 +1,7 @@
+suite:
+    TITLE: "N0 + N1, fixed emitter, quark"
+    PID: 1
+jet:
+    tauf:
+        RECOIL: False
+        VACUUM: True
