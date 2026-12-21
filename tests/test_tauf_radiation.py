@@ -337,6 +337,23 @@ class TestEvolveWithShells(unittest.TestCase):
                 self.assertGreater(particle.rad_N_released, 0.0)
                 self.assertGreater(particle.rad_N_exit, 0.0)  # long-tau_f shells were still open at r = 3 fm
 
+    def test_fixed_emitter(self):
+        """Without RECOIL the emitter keeps its momentum, with and without vacuum radiation, unless it ends in g -> q qbar."""
+        rng = np.random.default_rng(8)
+        for vacuum in (False, True):
+            n = {True: 0, False: 0}
+            for recoil in (True, False):
+                with mock.patch.multiple(config.jet.tauf, RECOIL=recoil, VACUUM=vacuum):
+                    for _ in range(5):
+                        particle = make_gluon(E=60.0, direction=(1, 0, 0), t=config.jet.TAU_PROD)
+                        momenta, _, _ = parton_evolution.evolve_particle(particle, BrickMedium(T=0.4, u=np.zeros(3), rmax=3.0), rng=rng)
+                        n[recoil] += len(momenta)
+                        if not recoil:
+                            np.testing.assert_array_equal(particle.p3, [60.0, 0.0, 0.0])
+                        elif momenta:
+                            self.assertLess(np.linalg.norm(particle.p3), 60.0)
+            self.assertGreater(min(n.values()), 0)
+
     def test_soft_partons_only_scatter(self):
         """Below p.u = 2 sqrt(2) mu a parton does not radiate, keeps p.u, and is evolved until the end of the medium."""
         config.jet.COL_MODEL = "flow_sampled_exact"

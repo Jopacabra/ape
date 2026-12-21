@@ -1781,7 +1781,9 @@ class ShellAccumulator:
         return bool(left.min() >= np.sqrt(2.0) * mu * (1.0 - 1e-9))
 
     def _recoil(self, particle, t, change):
-        """Apply a recoil at time t to the history of the parton, and to the parton itself."""
+        """Apply a recoil at time t to the history of the parton, and to the parton itself. Not with jet.tauf.RECOIL False."""
+        if not config.jet.tauf.RECOIL:
+            return
         self.path.recoil(t, change)
         particle.px, particle.py, particle.pz = (float(v) for v in self.path.p[-1])
 

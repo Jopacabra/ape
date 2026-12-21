@@ -182,6 +182,7 @@ class jet:
         MU_FLOOR = float(_c.get('MU_FLOOR', 0.15))  # [GeV] lower edge of the k_perp grid (and sqrt(2)x of omega)
         FRAME = str(_c.get('FRAME', 'birth'))  # 'birth' or 'current' parent axis for emitted momenta
         EXIT_RELEASE = bool(_c.get('EXIT_RELEASE', True))  # flush positive part of unreleased shells at exit
+        RECOIL = bool(_c.get('RECOIL', True))  # False: the emitter keeps its momentum. For comparisons with a fixed emitter only
         # Vacuum radiation (N_0) in the shells, refilling what jet.pythia.FSR_TAUF_VETO removes. See
         # claude_docs/tauf_vacuum_shower.md.
         VACUUM = bool(_c.get('VACUUM', False))
