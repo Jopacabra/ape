@@ -16,6 +16,7 @@ sys.path[:0] = [os.path.dirname(HERE), HERE]
 import brick_reference  # noqa: E402
 import brick_suite  # noqa: E402
 import config  # noqa: E402
+import coupling  # noqa: E402
 import hard_particles  # noqa: E402
 import media  # noqa: E402
 import plasma_interaction as pi  # noqa: E402
@@ -60,16 +61,19 @@ class TestReferences(unittest.TestCase):
         with mock.patch.multiple(config.jet.elastic, Q_FACTOR=3.0, CUTOFF_FRAME="rest"):
             probability, mean_p2, number = brick_reference.elastic(edges, 100.0, 21, steps)
         self.assertLess(abs(probability.sum() - 1), 1e-3)
-        n, p, sum_q2 = 40000, 0.0, 0.0
+        n, p, sum_q2, happened = 40000, 0.0, 0.0, 0
         for z0, z1, T in steps:
             mu = pi.mu_DeBye(T=T)
             inside = 1.0 / (1.0 + mu / 300.0)
             k = rng.poisson((z1 - z0) * pi.inv_lambda(T, hard_pid=21) / brick_reference.HBARC * inside, n)
             r = rng.random(k.sum()) * inside
             q, phi, owner = mu * np.sqrt(r / (1 - r)), rng.uniform(0, 2 * np.pi, k.sum()), np.repeat(np.arange(n), k)
+            q *= rng.random(q.size) < (coupling.exchange(q ** 2) / config.constants.ALPHA_MAX) ** 2  # trials at the largest coupling
+            happened += (q > 0).sum() / n
             p = p + np.array([np.bincount(owner, q * f(phi), n) for f in (np.cos, np.sin)])
             sum_q2 += (q ** 2).sum() / n
         self.assertLess(abs(sum_q2 / mean_p2 - 1), 0.03)
+        self.assertLess(abs(happened / number - 1), 0.01)
         observed = np.histogram(np.hypot(*p), edges)[0]
         self.assertLess((np.abs(observed - n * probability) / np.sqrt(n * probability)).max(), 4.5)
 

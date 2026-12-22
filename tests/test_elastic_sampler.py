@@ -4,6 +4,8 @@ that all of them share with the radiation.
 
 Kernel of "flow_sampled" per scattering, with a single on-shell parton as source (SSV B18, number distribution):
     sigma(q)/sigma_0 [1 - Delta/E - (Delta/E) q^2 dln(sigma)/dq^2],   Delta = u_perp.q_perp / (1 - u_z)
+with sigma ~ alpha_ex^2(q^2) / (q^2 + mu^2)^2. TestKernel and TestExactKernel compare with closed forms for a fixed coupling, TestRunningExchange with
+numerical integrals for the running one. All other tests use the running coupling.
 Transfer per kick: q_z = Delta - q^2 / (2E(1 - u_z)),  q^0 = Delta - u_z q^2 / (2E(1 - u_z)).
 
 Run from the project root (needs user_config.yml, as for the other tests):
@@ -20,7 +22,10 @@ from scipy import integrate, stats
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tests.test_tauf_radiation import BrickMedium, make_gluon  # noqa: E402
 
+from tests.fixed_coupling import fixed_coupling  # noqa: E402
+
 import config  # noqa: E402
+import coupling  # noqa: E402
 import parton_evolution  # noqa: E402
 import plasma_interaction as pi  # noqa: E402
 
@@ -38,6 +43,22 @@ def drift_moment(Q, mu):
     return integrate.quad(lambda q: q ** 3 * (q ** 2 - mu ** 2) / (q ** 2 + mu ** 2) ** 3, 0.0, Q)[0]
 
 
+def weight(q2):
+    """The running coupling of a scattering relative to ALPHA_MAX."""
+    return (coupling.exchange(q2) / config.constants.ALPHA_MAX) ** 2
+
+
+def running_integral(function, lo, hi):
+    """int function(q) dq, split where the coupling has a kink."""
+    kinks = [q for q in (coupling.freezing_scale(), coupling.M_C, coupling.M_B) if lo < q < hi]
+    return sum(integrate.quad(function, a, b, limit=200)[0] for a, b in zip([lo, *sorted(kinks)], [*sorted(kinks), hi]))
+
+
+def second_moment(Q, mu):
+    """<q^2> / mu^2 per trial: int d^2q w(q^2) q^2 / (pi (q^2 + mu^2)^2)."""
+    return running_integral(lambda q: 2 * q ** 3 * weight(q ** 2) / (q ** 2 + mu ** 2) ** 2, 0.0, Q)
+
+
 def notes_drift_rate(E, mu, uperp, gamma, inv_lambda_fm, Q):
     """Closed form from the drift-rate notes: (u gamma mu^2 / 2 E lambda) [ln(1 + xi) - xi(2 xi + 1)/(1 + xi)^2]."""
     xi = Q ** 2 / mu ** 2
@@ -48,6 +69,7 @@ class TestKernel(unittest.TestCase):
     """Per-kick properties of sample_elastic_kicks_core against exact integrals of the kernel."""
 
     def setUp(self):
+        self.enterContext(fixed_coupling(0.3))
         self.rng = np.random.default_rng(2024)
         self.mu, self.E = 0.6, 100.0
         self.Q = np.sqrt(self.E * self.mu)  # Q_FACTOR = 1, lab cutoff
@@ -302,6 +324,7 @@ class TestExactKernel(unittest.TestCase):
     """Single scatterings of "flow_sampled_exact": a rotation in the fluid's rest frame."""
 
     def setUp(self):
+        self.enterContext(fixed_coupling(0.3))
         self.rng = np.random.default_rng(2024)
         self.mu = 0.6
 
@@ -428,6 +451,78 @@ class TestExactKernel(unittest.TestCase):
                 self.assertLess(abs(mean - exact), 5 * err, f"E = {E}: {mean:.5f} +- {err:.5f} vs {exact:.5f}")
 
 
+class TestRunningExchange(unittest.TestCase):
+    """The kernel with alpha_ex^2(q^2), at a small ALPHA_MAX (frozen up to several GeV) and a large one, where it runs nearly everywhere."""
+
+    def setUp(self):
+        self.rng, self.mu = np.random.default_rng(31), 0.6
+
+    def each_alpha_max(self):
+        for alpha_max in (0.25, 0.7):
+            with self.subTest(alpha_max=alpha_max), mock.patch.object(config.constants, "ALPHA_MAX", alpha_max):
+                yield alpha_max
+
+    def check_magnitude(self, q, Q, fraction):
+        """The number and the distribution of the transfers q that happened, with a limit Q. fraction: of the trials up to Q."""
+        density = lambda q: 2 * q * self.mu ** 2 * weight(q ** 2) / (q ** 2 + self.mu ** 2) ** 2  # noqa: E731
+        inside = Q ** 2 / (Q ** 2 + self.mu ** 2)
+        total = running_integral(density, 0.0, Q)
+        n = q.size / fraction
+        self.assertLess(abs(fraction - total / inside), 5 * np.sqrt(fraction * (1 - fraction) / n) + 1e-12)
+        grid = np.linspace(0.0, Q, 4001)
+        cumulative = integrate.cumulative_simpson(density(grid), x=grid, initial=0.0)
+        self.assertGreater(stats.kstest(q, lambda x: np.interp(x, grid, cumulative / cumulative[-1])).pvalue, 1e-3)
+
+    def test_flow_sampled(self):
+        """Magnitude and skew of the kicks. The skew is from the derivative of the cross section, taken numerically."""
+        n, E, uperp, uz, mu = 1_000_000, 30.0, 0.6, 0.3, self.mu
+        for _ in self.each_alpha_max():
+            k = pi.sample_elastic_kicks_core(n, E, mu, uperp, uz, self.rng, Q_factor=3.0, frame="lab")
+            q, cos, Q = k["q"], np.cos(k["phi"]), np.sqrt(3.0 * E * mu)
+            self.check_magnitude(q[::10], Q, q.size / n)
+            log_sigma = lambda q2: np.log(weight(q2) / (q2 + mu ** 2) ** 2)  # noqa: E731
+            for lo, hi in ((0.2, 0.5), (1.0, 2.0), (2.0, 4.0), (5.0, Q)):
+                sel = (q > lo) & (q < hi)
+                a = -uperp * q[sel] / ((1 - uz) * E) * (1 + (log_sigma(q[sel] ** 2 * 1.0001) - log_sigma(q[sel] ** 2 / 1.0001)) / (2 * np.log(1.0001)))
+                self.assertLess(abs(cos[sel].mean() - a.mean() / 2), 5 * cos[sel].std() / np.sqrt(sel.sum()), f"q in {lo}, {hi}")
+
+    def test_flow_sampled_exact(self):
+        """Magnitude, energy in the rest frame, and the mean <Delta p^mu> = mu^2 M2 / (2 (p.u)^2) [(p.u) u^mu - p^mu] per trial."""
+        n, mu = 400000, self.mu
+        for _ in self.each_alpha_max():
+            for E, ux, uz in ((1.0, 0.0, 0.0), (5.0, 0.6, 0.3), (50.0, 0.5, -0.7)):
+                _, _, new, q2 = scatter(n, E, (ux, 0.0, uz), mu, self.rng)
+                gamma = 1 / np.sqrt(1 - ux ** 2 - uz ** 2)
+                pu = gamma * (1 - uz) * E
+                Q = np.sqrt(min(3 * pu * mu, 4 * pu ** 2))
+                self.check_magnitude(np.sqrt(q2[q2 > 0]), Q, (q2 > 0).mean())
+                np.testing.assert_allclose(new[q2 == 0], np.tile([0.0, 0.0, E], ((q2 == 0).sum(), 1)), atol=1e-10 * E)
+                np.testing.assert_allclose(gamma * (np.linalg.norm(new, axis=1) - new @ np.array([ux, 0.0, uz])), pu, rtol=1e-10)
+                per_trial = mu ** 2 * second_moment(Q, mu) / (2 * pu ** 2) * (Q ** 2 + mu ** 2) / Q ** 2
+                for sample, expected in ((new[:, 0], pu * gamma * ux), (new[:, 2] - E, pu * gamma * uz - E)):
+                    self.assertLess(abs(sample.mean() - per_trial * expected), 5 * sample.std() / np.sqrt(n) + 1e-12)
+
+    def test_drift_over_the_tilted_region(self):
+        """Direct 2D integral of the kernel over the region of the cutoff, for both frames, against the moment D."""
+        mu_of_T, T, E, uperp, uz = pi.mu_DeBye, 0.3, 300.0, 0.5, 0.2
+        for _ in self.each_alpha_max():
+            mu = mu_of_T(T)
+            for frame in ("rest", "lab"):
+                with mock.patch.multiple(config.jet.elastic, CUTOFF_FRAME=frame, Q_FACTOR=3.0):
+                    D = pi._elastic_moment_factors(T, uperp, uz, E)[2]
+                    Q = pi.momentum_transfer_cutoff(E, mu, uperp, uz)
+                shift = uperp * Q / (2 * (1 - uz) * E) if frame == "rest" else 0.0
+                sigma = lambda q2: weight(q2) / (q2 + mu ** 2) ** 2  # noqa: E731, B023
+                total = 0.0
+                for phi in 2 * np.pi * (np.arange(16) + 0.5) / 16:
+                    def radial(q):
+                        q2, h = q * q, 1e-5 * q * q + 1e-12
+                        a = -uperp * q / ((1 - uz) * E) * (1 + q2 * (sigma(q2 + h) - sigma(q2 - h)) / (2 * h * sigma(q2)))
+                        return q2 * np.cos(phi) * mu ** 2 / np.pi * sigma(q2) * (1 + a * np.cos(phi))
+                    total += running_integral(radial, 1e-6, Q * (1 + shift * np.cos(phi))) * 2 * np.pi / 16
+                self.assertLess(abs(total / (uperp * mu ** 2 * D / ((1 - uz) * E)) - 1), 0.01, frame)
+
+
 class TestSharedCutoff(unittest.TestCase):
     """The radiation and every elastic model get the same upper limit of the momentum transfer, for every setting."""
 
@@ -470,8 +565,7 @@ class TestSharedCutoff(unittest.TestCase):
                 self.assertGreater(q2.max(), 0.9 * Q ** 2)
 
                 # flow
-                xi = Q ** 2 / mu ** 2
-                self.assertAlmostEqual(pi._elastic_moment_factors(T, uperp, uz, E)[3], np.log1p(xi) - xi / (1 + xi), places=12)
+                self.assertAlmostEqual(pi._elastic_moment_factors(T, uperp, uz, E)[3], second_moment(Q, mu), places=5)
 
     def test_cutoff_changes_the_radiation(self):
         """The options reach the integral. How N_1 changes depends on k_perp: transfers q > k_perp can lower it."""
@@ -496,8 +590,8 @@ class TestSharedCutoff(unittest.TestCase):
             self.assertAlmostEqual(D, 0.5 * M2, places=12)
             config.jet.elastic.CUTOFF_FRAME = "lab"
             _, mu, D, M2 = pi._elastic_moment_factors(0.3, uperp, uz, E)
-            xi = 3.0 * E / mu
-            self.assertAlmostEqual(0.5 * M2 - D, 0.5 * xi ** 2 / (1 + xi) ** 2, places=12)
+            Q2 = 3.0 * E * mu
+            self.assertAlmostEqual(0.5 * M2 - D, 0.5 * weight(Q2) * (Q2 / (Q2 + mu ** 2)) ** 2, places=12)
 
     def test_drift_is_the_exact_one(self):
         """

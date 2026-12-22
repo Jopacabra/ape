@@ -3,9 +3,11 @@ import numpy as np
 import config
 import hard_particles
 import plasma
+import coupling
 import utilities
 import bisect
 import logging
+from functools import lru_cache
 
 from plasma import rho, gradrho
 from utilities import zeta, perp_vec, rng
@@ -39,6 +41,9 @@ def sigma(temp, hard_pid=21, soft_pid=21):
     """
     We select the appropriate cross-section for a known parton and
     known medium parton specified when called
+
+    It is the cross section for the largest coupling, ALPHA_MAX, at both vertices. The coupling runs with the momentum transfer, so this is only an upper
+    bound: the elastic models weight it with exchange_weight, and the radiation only takes the colour factors from here (scattering_density).
     """
     g4 = (4 * np.pi * config.constants.ALPHA_MAX) ** 2
 
@@ -144,23 +149,53 @@ def momentum_transfer_cutoff(E, mu, uperp, uz, Q_factor=None, frame=None):
     return np.sqrt(Q_factor * E * mu)
 
 
+def exchange_weight(q2):
+    """
+    Cross section at the momentum transfer q^2 over the one with the coupling ALPHA_MAX, (alpha_ex(q^2) / ALPHA_MAX)^2 <= 1, and its slope
+    d ln / d ln(q^2). sigma and inv_lambda contain ALPHA_MAX.
+    """
+    alpha2, slope = coupling.exchange_squared(q2)
+    return alpha2 / config.constants.ALPHA_MAX ** 2, slope
+
+
 # Exact single-Born moments of the elastic kernel (COL_MODEL "flow")
 r"""
 Means of the sampled kernel (see the "flow_sampled" block below), per lab-frame length:
 
-    rate                      = gamma (1 - u_z) / lambda                       (scatterings per length)
-    <q_perp along u_perp>     = u_perp mu^2 / ((1 - u_z) E) * D(xi)            (per scattering)
-    <q_perp^2>                = mu^2 * M2(xi)
+    rate                      = gamma (1 - u_z) / lambda                       (trials per length: scatterings if alpha_s were ALPHA_MAX)
+    <q_perp along u_perp>     = u_perp mu^2 / ((1 - u_z) E) * D                (per trial)
+    <q_perp^2>                = mu^2 * M2
     <q^0>                     = u_perp <q_par> / (1 - u_z) - u_z <q_perp^2> / (2 E (1 - u_z))
 
-    M2(xi)     = ln(1 + xi) - xi / (1 + xi)
-    D_lab(xi)  = (1/2) [ ln(1 + xi) - xi (2 xi + 1) / (1 + xi)^2 ]    cutoff q_perp < Q,                xi = Q_FACTOR E / mu
-    D_rest(xi) = (1/2) [ ln(1 + xi) - xi / (1 + xi) ]                 cutoff -t < Q^2 to first order,     xi = Q_FACTOR E' / mu
-The rest-frame cutoff edge moves with angle, q_edge = Q (1 + Delta(Q)/2E), which adds (1/2) xi^2/(1 + xi)^2 to D
-(see "Tilt of the cutoff region" in the "flow_sampled" block).
-Leading log: D -> (1/2) ln(xi), M2 -> ln(xi).
+With the weight w(q^2) = (alpha_ex(q^2) / ALPHA_MAX)^2 of a scattering (exchange_weight):
+
+    M2     = int_0^{Q^2} dq^2 w q^2 / (q^2 + mu^2)^2
+    D_rest = M2 / 2                                             cutoff -t < Q^2 to first order
+    D_lab  = M2 / 2 - (1/2) w(Q^2) Q^4 / (Q^2 + mu^2)^2         cutoff q_perp < Q
+D_lab is the integral of the kernel (with d ln(w) / dq^2) over a disk. The rest-frame cutoff edge moves with angle, q_edge = Q (1 + Delta(Q)/2E), which
+adds the last term back (see "Tilt of the cutoff region" in the "flow_sampled" block). D_rest = M2 / 2 for any cross section that depends on -t only: in
+the rest frame of the centres, energy is conserved.
+Where the coupling is frozen (w = 1), with xi = Q^2 / mu^2: M2 = ln(1 + xi) - xi / (1 + xi).
 K_F_DRIFT scales the flow-induced kernel term (D), as in the sampler; the u_z <q_perp^2> term is kinematic.
 """
+
+
+@lru_cache
+def _gauss_legendre(n):
+    return np.polynomial.legendre.leggauss(n)
+
+
+def _weighted_transfer(mu, Q):
+    """M2 = int_0^{Q^2} dq^2 w q^2 / (q^2 + mu^2)^2: closed form where the coupling is frozen, Gauss-Legendre in ln(q^2) above."""
+    Q0 = min(Q, coupling.freezing_scale())
+    xi = Q0 ** 2 / mu ** 2
+    M2 = np.log1p(xi) - xi / (1 + xi)
+    if Q > Q0:
+        t, w = _gauss_legendre(24)
+        half = np.log(Q / Q0)
+        q2 = Q0 ** 2 * np.exp(half * (t + 1.0))
+        M2 += half * np.dot(w, exchange_weight(q2)[0] * (q2 / (q2 + mu ** 2)) ** 2)
+    return M2
 
 
 def _elastic_moment_factors(T, u_perp, u_par, E, hard_pid=21):
@@ -169,12 +204,11 @@ def _elastic_moment_factors(T, u_perp, u_par, E, hard_pid=21):
     inv_lambda_val = inv_lambda(T, hard_pid=hard_pid, soft_pid=None)
     mu = mu_DeBye(T)
     gamma = 1 / np.sqrt(1 - u_par ** 2 - u_perp ** 2)
-    xi = momentum_transfer_cutoff(E, mu, u_perp, u_par) ** 2 / mu ** 2
-    if config.jet.elastic.CUTOFF_FRAME == "rest":
-        D = 0.5 * (np.log1p(xi) - xi / (1 + xi))
-    else:
-        D = 0.5 * (np.log1p(xi) - xi * (2 * xi + 1) / (1 + xi) ** 2)
-    M2 = np.log1p(xi) - xi / (1 + xi)
+    Q = float(momentum_transfer_cutoff(E, mu, u_perp, u_par))
+    M2 = _weighted_transfer(mu, Q)
+    D = 0.5 * M2
+    if config.jet.elastic.CUTOFF_FRAME == "lab":
+        D -= 0.5 * exchange_weight(Q ** 2)[0] * (Q ** 2 / (Q ** 2 + mu ** 2)) ** 2
     return FmGeV * gamma * inv_lambda_val, mu, D, M2
 
 
@@ -263,9 +297,10 @@ source kept unexpanded in energy, and converting the invariant distribution E dN
 
     P(q) d^2q = sigma(q)/sigma_0 [ 1 - Delta/E - (Delta/E) q^2 d ln(sigma)/dq^2 ] d^2q,     Delta = u_perp.q_perp / (1 - u_z)
               = sigma(q)/sigma_0 [ 1 + a(q) cos(phi_q) ] d^2q,
-    a(q)      = u_perp q (q^2 - mu^2) / ((1 - u_z) E (q^2 + mu^2))          (Gyulassy-Wang)
+    a(q)      = u_perp q / ((1 - u_z) E) [(q^2 - mu^2) / (q^2 + mu^2) - d ln(alpha_ex^2) / d ln(q^2)],     sigma ~ alpha_ex^2(q^2) / (q^2 + mu^2)^2
 
-with phi_q measured from u_perp. a(q) changes sign at q = mu: soft kicks lean against the flow, hard kicks along it.
+with phi_q measured from u_perp (Gyulassy-Wang with the running coupling of the exchange, coupling.py). The last term is positive, and zero where the
+coupling is frozen. a(q) changes sign near q = mu: soft kicks lean against the flow, hard kicks along it.
 The cos(phi) term integrates to zero over angle, so the scattering probability is unchanged (unitarity). The
 double-Born term carries no net momentum transfer; it is the no-scattering probability, which the Poisson number of
 scatterings supplies.
@@ -274,7 +309,7 @@ Momentum transfer per kick. The scattering centre is static in the fluid rest fr
 stays on shell. To first sub-eikonal order:
     q^0 = Delta - u_z q_perp^2 / (2 E (1 - u_z))         (energy given to the parton)
     q_z = Delta - q_perp^2 / (2 E (1 - u_z))             (longitudinal momentum along p)
-At u = 0 the parton's energy is unchanged (q_z = -q_perp^2 / 2E). The mean transverse kick per lab length is
+At u = 0 the parton's energy is unchanged (q_z = -q_perp^2 / 2E). With a frozen coupling, the mean transverse kick per lab length is
     (u_perp gamma mu^2 / 2 E lambda) [ln(1 + xi) - xi(2 xi + 1)/(1 + xi)^2]  ->  (u_perp gamma mu^2 / 2 E lambda) ln(xi / e^2),
 xi = Q^2/mu^2 (lab cutoff; see drift_integrand_exact for the rest-frame cutoff). The means of this kernel are
 drift_integrand_exact and cet_integrand_exact (COL_MODEL "flow"). Q_FACTOR = e^2 with the lab cutoff gives the leading log
@@ -306,9 +341,9 @@ Size of the effect on the mean kick along the flow:
   weight: the q integral converges at q ~ mu, k, and the edge gives only a fraction ~ mu^2/Q^2 of the flow corrections (about 2% of the
   gluons' mean k_perp). It is left out, and the radiation has q_perp < Q.
 
-Sampling (exact for the kernel above): |q| from the Gyulassy-Wang form truncated at an upper bound Q_hi that
-contains the whole cutoff region; phi from 1 + a cos(phi) by rejection; then kicks outside the cutoff region are
-discarded. Discarding thins the Poisson process, so the number of kicks kept stays Poisson with mean
+Sampling (exact for the kernel above): trials with the coupling ALPHA_MAX, whose |q| is from the Gyulassy-Wang form truncated at an upper bound Q_hi that
+contains the whole cutoff region; phi from 1 + a cos(phi) by rejection; then kicks outside the cutoff region are discarded, and the others are
+kept with the probability (alpha_ex(q^2) / ALPHA_MAX)^2. Discarding thins the Poisson process, so the number of kicks kept stays Poisson with mean
 rate * integral over the region of sigma (1 + a cos phi). Where |a(q)| > 1, the first-order-in-(u q / E) expansion
 has broken down: a is clipped to +-1 and the clip is counted on the particle (el_n_clipped).
 
@@ -329,7 +364,8 @@ def _elastic_cutoff(E, mu, uperp, uz, Q_factor, frame):
 
 def sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=1.0, frame="lab", K=1.0):
     """
-    Vectorized sampler: n trial scatterings drawn at rate * c(Q_hi); returns the kicks kept inside the cutoff region.
+    Vectorized sampler: n trial scatterings drawn at rate * c(Q_hi), the rate for the coupling ALPHA_MAX; returns the scatterings that happen: those
+    inside the cutoff region that survive the thinning to the running coupling.
 
     Parameters: n trials, E (GeV, scalar or array of length n), mu (GeV), uperp = |u_perp| >= 0, uz = u . p_hat (signed),
     rng, Q_factor, frame ('rest' or 'lab'), K (scale of the flow terms).
@@ -346,7 +382,8 @@ def sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=1.0, frame="lab
     r = rng.uniform(0.0, 1.0, n) * c_hi
     q = mu * np.sqrt(r / (1.0 - r))  # Gyulassy-Wang |q_perp| truncated at Q_hi
 
-    a = K * uperp * q * (q ** 2 - mu ** 2) / ((1.0 - uz) * E * (q ** 2 + mu ** 2))
+    weight, slope = exchange_weight(q ** 2)
+    a = K * uperp * q / ((1.0 - uz) * E) * ((q ** 2 - mu ** 2) / (q ** 2 + mu ** 2) - slope)
     clipped = np.abs(a) > 1.0
     a = np.clip(a, -1.0, 1.0)
 
@@ -364,6 +401,7 @@ def sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=1.0, frame="lab
         keep = q < Q * (1.0 + 0.5 * uperp * Q * np.cos(phi) / ((1.0 - uz) * E))  # -t < Q^2 to first order
     else:
         keep = q < Q
+    keep &= rng.uniform(0.0, 1.0, n) < weight
 
     q, phi, delta, Ek = q[keep], phi[keep], delta[keep], E[keep]
     q_z = delta - q ** 2 / (2.0 * Ek * (1.0 - uz))
@@ -377,17 +415,18 @@ def sample_elastic_kicks_core(n, E, mu, uperp, uz, rng, Q_factor=1.0, frame="lab
 ##########################################################################################
 r"""
 The same scattering centres, to all orders in q / E. In the fluid's rest frame, where the centres are static, a scattering rotates
-the parton's momentum and leaves its energy p . u unchanged. The kernel is the Gyulassy-Wang cross section in the momentum transfer,
+the parton's momentum and leaves its energy p . u unchanged. The kernel is the Gyulassy-Wang cross section in the momentum transfer, with the running
+coupling of the exchange (thinning as in "flow_sampled"),
 
-    d sigma / d|q|^2  ~  1 / (|q|^2 + mu^2)^2,     |q|^2 = -t = 2 (p . u)^2 (1 - cos theta) < min(Q^2, 4 (p . u)^2),
+    d sigma / d|q|^2  ~  alpha_ex^2(|q|^2) / (|q|^2 + mu^2)^2,     |q|^2 = -t = 2 (p . u)^2 (1 - cos theta) < min(Q^2, 4 (p . u)^2),
 
 with a uniform azimuth. Q is the cutoff of the other models and the radiation, and the second limit is backward scattering. Every
 scattering is done by a boost to the rest frame, a rotation, and the boost back. So the parton stays on shell and p . u is
 conserved, also below a few mu. The spin-dependent factors at large angles are not included.
 
-All effects of the flow follow from the boost. The mean momentum transfer per scattering (of any angle) is
+All effects of the flow follow from the boost. The mean momentum transfer per trial (of any angle) is
 
-    <Delta p^mu> = mu^2 M2 / (2 (p . u)^2) [(p . u) u^mu - p^mu],         M2 = ln(1 + xi) - xi / (1 + xi),   xi = max|q|^2 / mu^2.
+    <Delta p^mu> = mu^2 M2 / (2 (p . u)^2) [(p . u) u^mu - p^mu],         M2 as for "flow", up to max|q|^2.
 
 To first order in q / E the kernel is that of "flow_sampled", and while Q < 2 p . u, this mean is the one of "flow" with
 CUTOFF_FRAME "rest". The radiation is only known to first sub-eikonal order, so this model goes beyond its accuracy.
@@ -407,13 +446,15 @@ def boost_momentum(p, u):
 
 def scatter_at_rest(p, mu, rng, Q):
     """
-    Scatter each of the momenta p, shape (n, 3), once, in the rest frame of the scattering centres, with |q| < Q (a number
-    or an array). Returns the new momenta and the |q|^2 of each scattering.
+    One trial scattering of each of the momenta p, shape (n, 3), in the rest frame of the scattering centres, with |q| < Q (a number or an array).
+    Trials are for the coupling ALPHA_MAX: one with the transfer |q|^2 happens with the probability (alpha_ex(|q|^2) / ALPHA_MAX)^2, else the
+    momentum stays. Returns the new momenta and the |q|^2 of each trial, zero if it does not happen.
     """
     E = np.linalg.norm(p, axis=1)
     q2_max = np.minimum(np.square(Q), 4.0 * E ** 2)
     r = rng.uniform(0.0, 1.0, len(p)) * q2_max / (q2_max + mu ** 2)
     q2 = mu ** 2 * r / (1.0 - r)
+    q2 = np.where(rng.uniform(0.0, 1.0, len(p)) < exchange_weight(q2)[0], q2, 0.0)
     phi = rng.uniform(0.0, 2.0 * np.pi, len(p))
 
     p_hat = p / E[:, None]
@@ -428,7 +469,7 @@ def scatter_at_rest(p, mu, rng, Q):
 
 
 def _ssv_scatterings(particle, p, u, mu, scatterings, rng):
-    """Momentum transfer of one step in the model "flow_sampled". scatterings: their mean number, without cutoff."""
+    """Momentum transfer of one step in the model "flow_sampled". scatterings: mean number of trials, without cutoff."""
     E = float(np.linalg.norm(p))
     p_hat = p / E
     u_perp_vec = utilities.perp_vec(a=u, b=p)
@@ -458,7 +499,7 @@ def _ssv_scatterings(particle, p, u, mu, scatterings, rng):
 
 
 def _exact_scatterings(particle, p, u, mu, scatterings, rng):
-    """Momentum transfer of one step in the model "flow_sampled_exact". scatterings: their mean number, without cutoff."""
+    """Momentum transfer of one step in the model "flow_sampled_exact". scatterings: mean number of trials, without cutoff."""
     E = float(np.linalg.norm(p))
     uz = float(np.dot(u, p / E))
     uperp = float(np.linalg.norm(utilities.perp_vec(a=u, b=p)))
@@ -471,7 +512,7 @@ def _exact_scatterings(particle, p, u, mu, scatterings, rng):
     for _ in range(n):
         p_rest, q2 = scatter_at_rest(p_rest, mu, rng, Q)
         particle.el_sum_q2 += float(q2[0])
-    particle.el_n_scatter += n
+        particle.el_n_scatter += int(q2[0] > 0.0)
     return boost_momentum(p_rest[0], -u) - p
 
 

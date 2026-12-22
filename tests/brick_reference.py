@@ -6,7 +6,7 @@ n1       the medium-induced spectrum at first order in opacity (T1 + T2 + T3 + T
          of validate_tauf_glv_brick.py, independent of radiation.py (which only provides T2 - T4, checked in test_radiation.py).
 n0       the vacuum spectrum of one emission at leading order, with running coupling and the limits of the shells. Written out
          here again instead of using vacuum_shower.py, except for alpha_s.
-elastic  p_perp of a parton after independent small-angle scatterings with the Gyulassy-Wang cross section.
+elastic  p_perp of a parton after independent small-angle scatterings with the Gyulassy-Wang cross section and the running coupling of the exchange.
 
 Spectra are expected numbers per (k_perp, omega) bin, signed. Needs config: import after APE_CONFIG is set.
 """
@@ -82,6 +82,7 @@ def elastic(p_edges, E, pid, steps, n_grid=4096, p_max=51.2):
     number of scatterings. Compound Poisson distribution, from the Fourier transform of the kicks on a 2D grid.
     """
     import config
+    import coupling
     import plasma_interaction as pi
     axis = (np.arange(n_grid) - n_grid // 2) * 2.0 * p_max / n_grid
     p2 = axis[:, None] ** 2 + axis[None, :] ** 2
@@ -89,12 +90,16 @@ def elastic(p_edges, E, pid, steps, n_grid=4096, p_max=51.2):
     for z0, z1, T in steps:
         mu = pi.mu_DeBye(T=T)
         Q2 = config.jet.elastic.Q_FACTOR * E * mu
-        kicks = np.where(p2 < Q2, mu ** 2 / (np.pi * (p2 + mu ** 2) ** 2), 0.0)  # its integral is the part of sigma below the cutoff
-        n = (z1 - z0) * pi.inv_lambda(T, hard_pid=pid) / HBARC
-        inside = Q2 / (Q2 + mu ** 2)
-        rate += n * inside * kicks / kicks.sum()
-        number += n * inside
-        mean_p2 += n * mu ** 2 * (np.log(1 + Q2 / mu ** 2) - inside)
+        # d(number) / dq^2, with the density of centres weighted by colour: d sigma / dq^2 = 2 pi alpha^2 / D^2
+        density = (z1 - z0) / HBARC * pi.scattering_density(T, hard_pid=pid)
+        spectrum = lambda q2: 2.0 * np.pi * density * coupling.exchange(q2) ** 2 / (q2 + mu ** 2) ** 2  # noqa: E731, B023
+        s = (np.arange(20000) + 0.5) / 20000 * np.arcsinh(Q2 / mu ** 2)  # midpoint rule in asinh(q^2 / mu^2)
+        q2, dq2 = mu ** 2 * np.sinh(s), mu ** 2 * np.cosh(s) * s[0] * 2.0
+        n = np.sum(spectrum(q2) * dq2)
+        kicks = np.where(p2 < Q2, spectrum(p2), 0.0)
+        rate += n * kicks / kicks.sum()
+        number += n
+        mean_p2 += np.sum(q2 * spectrum(q2) * dq2)
     phases = np.fft.fft2(np.fft.ifftshift(rate))
     density = np.fft.fftshift(np.fft.ifft2(np.exp(phases - number)).real)
     probability, _ = np.histogram(np.sqrt(p2), bins=p_edges, weights=density)
