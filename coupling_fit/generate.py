@@ -1,7 +1,7 @@
 """
 Data generation for the coupling fit: yields of high-pT charged hadrons for one chunk of hard events and one case.
 
-A case is "pp" (the same hard events in vacuum) or a coupling, e.g. "g2.000". Everything random is seeded with (SEED, event
+A case is "pp" (the same hard events in vacuum) or a value of ALPHA_MAX, e.g. "a0.280". Everything random is seeded with (SEED, event
 number), so every case sees the same hard events at the same production points, in any order and after any interruption. Couplings
 can be added later without redoing anything.
 
@@ -130,7 +130,7 @@ def run_event(event, case, gen, edges, medium):
     else:
         showers, n_had, n_jet = 1, gen["HADRONIZATIONS_AA"], gen.get("JET_HADRONIZATIONS_AA", 0)
         stream = int(round(1000 * float(case[1:])))
-        config.constants.ALPHA_MAX = float(case[1:]) ** 2 / (4.0 * np.pi)  # Read at every use, see plasma_interaction.py
+        config.constants.ALPHA_MAX = float(case[1:])  # Read at every use, see coupling.py
     seeds = rng_for(gen["SEED"], event, stream).integers(1, MAX_SEED, showers)
 
     results = []

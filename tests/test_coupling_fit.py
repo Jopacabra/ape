@@ -28,6 +28,7 @@ import config  # noqa: E402
 import event_pipeline  # noqa: E402
 import hard_particles  # noqa: E402
 
+NODES = [0.16, 0.22, 0.28, 0.34]  # ALPHA_MAX, as in settings.yml
 DATA = os.path.join(PROJECT, "coupling_fit", "data", "CMS_PbPb_5020_30_50_RAA_Table11.csv")
 
 
@@ -91,23 +92,30 @@ def jet_loss(pT):
     return 0.37 * (pT / 120.0) ** -0.5
 
 
-def toy_chunks(directory, g_true, data, couplings, n_chunks=40, size=50, power=5.4, seed=0, yield_pp=5.0, jets=True):
-    """Chunks with -ln R_AA = smooth_loss (g / g_true)^power, and Poisson noise. Jets the same, with jet_loss, in all JET_RADII."""
-    loss, fine = smooth_loss(data), generate.JET_PT_EDGES
-    jet_mean = 0.02 * np.exp(-jet_loss(0.5 * (fine[1:] + fine[:-1])))  # per 1 GeV bin and event, pp
+def scaling(alpha, true):
+    """-ln R_AA at alpha over that at the true ALPHA_MAX: a power that falls from 1.6 at 0.16 to 1.0 at 0.34, as the energy loss in a brick."""
+    f = lambda a: 1.4 * np.log(a / 0.22) - 0.4 * np.log(a / 0.22) ** 2  # noqa: E731
+    return np.exp(f(alpha) - f(true)) if alpha else 0.0
+
+
+def toy_chunks(directory, true, data, couplings, n_chunks=40, size=50, seed=0, yield_pp=5.0, jets=True, jet_yield=0.02, loss=None):
+    """Chunks with -ln R_AA = smooth_loss * scaling, and Poisson noise. Jets the same, with jet_loss, in all JET_RADII."""
+    loss = smooth_loss(data) if loss is None else loss
+    fine = generate.JET_PT_EDGES
+    jet_mean = jet_yield * np.exp(-jet_loss(0.5 * (fine[1:] + fine[:-1])))  # per 1 GeV bin and event, pp
     for chunk in range(n_chunks):
         rng = np.random.default_rng([seed, chunk])
         event = np.arange(chunk * size, (chunk + 1) * size)
         weight = rng.uniform(0.5, 1.5, size)
         common = dict(event=event, weight=weight, pTHat=weight, n_ok=np.ones(size), edges=0, n_errors=0, last_error="")
-        for case, g in [("pp", 0.0)] + [(fitting.case_name(g), g) for g in couplings]:
+        for case, alpha in [("pp", 0.0)] + [(fitting.case_name(alpha), alpha) for alpha in couplings]:
             path = fitting.chunk_path(directory, case, chunk)
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            mean = yield_pp * np.exp(-loss * (g / g_true) ** power)
+            mean = yield_pp * np.exp(-loss * scaling(alpha, true))
             yields = rng.poisson(mean, (size, len(mean))) / 1.0  # Before the jets: the same hadrons as without them
             extra = {}
             if jets:
-                mean_jets = 0.02 * np.exp(-jet_loss(0.5 * (fine[1:] + fine[:-1])) * (g / g_true) ** power)
+                mean_jets = jet_yield * np.exp(-jet_loss(0.5 * (fine[1:] + fine[:-1])) * scaling(alpha, true))
                 extra = {generate.jet_key(kind, R): rng.poisson(mean_jets, (size, len(mean_jets))).astype(np.float32)
                          for kind, R in generate.jet_keys([0.4, 0.6, 0.75, 1.0])}
                 extra["jet_edges"] = fine
@@ -132,30 +140,30 @@ class TestFit(unittest.TestCase):
             np.testing.assert_allclose(np.diag(C), sum(self.data[k] ** 2 for k in ("stat", "sys", "taa", "lumi")))
             self.assertGreater(np.linalg.eigvalsh(C).min(), 0.0)
 
-    def toy_fits(self, g_true, nodes, n_chunks, yield_pp, n_seeds):
-        """Fits of toy simulations to data that the toy model describes exactly at g_true."""
+    def toy_fits(self, true, nodes, n_chunks, yield_pp, n_seeds):
+        """Fits of toy simulations to data that the toy model describes exactly at the value `true`."""
         data, results = {**self.data, "R": np.exp(-smooth_loss(self.data))}, []
         for seed in range(n_seeds):
             with tempfile.TemporaryDirectory() as d:
-                toy_chunks(d, g_true, data, nodes, n_chunks=n_chunks, seed=seed, yield_pp=yield_pp)
+                toy_chunks(d, true, data, nodes, n_chunks=n_chunks, seed=seed, yield_pp=yield_pp)
                 w, y, _ = fitting.load_chunks(d, ["pp"] + [fitting.case_name(n) for n in nodes], n_chunks)
             surface = fitting.Surface(data, nodes, *fitting.simulated_RAA(w, y, 60, np.random.default_rng(1)))
             results.append(fitting.fit(data, surface, 1.0))
-        return np.array([r["g"] for r in results]), np.array([r["error_simulation"] for r in results])
+        return np.array([r["alpha_max"] for r in results]), np.array([r["error_simulation"] for r in results])
 
     def test_no_bias_and_right_error_of_simulation(self):
-        """Also if g is outside of the simulated couplings. The bootstrap error agrees with the spread of independent simulations."""
-        for g_true, yield_pp in ((2.07, 0.4), (2.07, 4.0), (2.35, 0.4)):
-            g, error = self.toy_fits(g_true, [1.8, 2.0, 2.2], 20, yield_pp, 16)
-            self.assertLess(abs(g.mean() - g_true), 3.5 * g.std(ddof=1) / 4 + 0.005, (g_true, yield_pp))
-            self.assertLess(abs(np.log(g.std(ddof=1) / error.mean())), 0.6, (g_true, yield_pp))  # 3 sigma for 16 samples
+        """Also if ALPHA_MAX is outside of the simulated couplings. The bootstrap error agrees with the spread of independent simulations."""
+        for true, yield_pp in ((0.26, 2.0), (0.26, 20.0), (0.37, 2.0)):
+            alpha, error = self.toy_fits(true, NODES, 20, yield_pp, 16)
+            self.assertLess(abs(alpha.mean() - true), 3.5 * alpha.std(ddof=1) / 4 + 0.002, (true, yield_pp))
+            self.assertLess(abs(np.log(alpha.std(ddof=1) / error.mean())), 0.6, (true, yield_pp))  # 3 sigma for 16 samples
 
     def test_fit_all_and_plot(self):
         with tempfile.TemporaryDirectory() as d:
-            toy_chunks(d, 2.07, self.data, (1.8, 2.0, 2.2))
-            result, plot_data = fitting.fit_all(d, [1.8, 2.0, 2.2], 40, self.settings, DATA)
+            toy_chunks(d, 0.26, self.data, NODES, yield_pp=20.0)
+            result, plot_data = fitting.fit_all(d, NODES, 40, self.settings, DATA)
             for r in (result["main"], result["cross_check"], *result["other_lengths"].values()):
-                self.assertLess(abs(r["g"] - 2.07), 0.1)  # smooth_loss is only close to the data
+                self.assertLess(abs(r["alpha_max"] - 0.26), 0.06)  # smooth_loss is only close to the data: 0.06 is 28% in -ln R_AA
                 self.assertTrue(r["interpolated"])
                 self.assertLess(r["error_simulation"], r["error_data"])
             self.assertLess(result["surface"]["chi2"] / result["surface"]["ndf"], 2.0)
@@ -164,24 +172,24 @@ class TestFit(unittest.TestCase):
 
     def test_error_of_data(self):
         """Fits to data that fluctuate by their covariance spread by error_data. The simulation is nearly exact here."""
-        nodes, loss = np.array([1.8, 2.0, 2.2]), smooth_loss(self.data)
-        R = np.exp(-loss * (nodes[:, None] / 2.0) ** 5.4)
+        nodes, loss = np.array(NODES), smooth_loss(self.data)
+        R = np.exp(-loss * np.array([[scaling(alpha, 0.25)] for alpha in nodes]))
         surface = fitting.Surface(self.data, nodes, R, R * np.exp(1e-4 * np.random.default_rng(1).normal(size=(50, *R.shape))))
         shifts = np.random.default_rng(2).multivariate_normal(np.zeros(12), fitting.data_covariance(self.data, 1.0), 200)
-        fits = [fitting.fit({**self.data, "R": np.exp(-loss + 0.3 * shift)}, surface, 1.0) for shift in shifts]
+        fits = [fitting.fit({**self.data, "R": np.exp(-loss + 0.2 * shift)}, surface, 1.0) for shift in shifts]
         # A part of the fluctuations, to stay in the linear range
-        self.assertLess(abs(np.std([r["g"] for r in fits]) / 0.3 / np.mean([r["error_data"] for r in fits]) - 1.0), 0.2)
+        self.assertLess(abs(np.std([r["alpha_max"] for r in fits]) / 0.2 / np.mean([r["error_data"] for r in fits]) - 1.0), 0.2)
 
     def test_different_hard_events_are_noticed(self):
         with tempfile.TemporaryDirectory() as d:
-            toy_chunks(d, 2.0, self.data, (2.0,), n_chunks=2)
-            path = fitting.chunk_path(d, "g2.000", 1)
+            toy_chunks(d, 0.28, self.data, (0.28,), n_chunks=2)
+            path = fitting.chunk_path(d, "a0.280", 1)
             with np.load(path) as f:
                 content = dict(f)
             content["weight"] = content["weight"][::-1]
             np.savez(path, **content)
             with self.assertRaises(RuntimeError):
-                fitting.load_chunks(d, ["pp", "g2.000"], 2)
+                fitting.load_chunks(d, ["pp", "a0.280"], 2)
 
 
 class FakeParticle:
@@ -240,35 +248,35 @@ class TestJets(unittest.TestCase):
         self.assertEqual(pT_of(counts["jets_charged_0.4"]), [40.0, 50.0])  # The jet at eta 1.5 is outside, the neutral one missing
 
     def test_few_bins(self):
-        """With two bins the surface has three parameters, and g comes out right."""
+        """With two bins the surface has four parameters, and ALPHA_MAX comes out right."""
         data = jet_data.load("CMS_0.4", 250, 400)[0]
-        nodes, loss = np.array([1.8, 2.0, 2.2]), jet_loss(np.sqrt(data["lo"] * data["hi"]))
-        R = np.exp(-loss * (nodes[:, None] / 2.07) ** 5.4)
+        nodes, loss = np.array(NODES), jet_loss(np.sqrt(data["lo"] * data["hi"]))
+        R = np.exp(-loss * np.array([[scaling(alpha, 0.26)] for alpha in nodes]))
         surface = fitting.Surface(data, nodes, R, R * np.exp(1e-3 * np.random.default_rng(1).normal(size=(50, *R.shape))))
-        self.assertEqual(surface.ndf, 3)
-        self.assertLess(abs(fitting.fit({**data, "R": np.exp(-loss)}, surface, 1.0)["g"] - 2.07), 0.01)
+        self.assertEqual(surface.ndf, 4)
+        self.assertLess(abs(fitting.fit({**data, "R": np.exp(-loss)}, surface, 1.0)["alpha_max"] - 0.26), 0.003)
 
     def test_fit_jets_difference_and_plot(self):
         hadron_data = fitting.load_data(DATA, 19.2, 165.0)
         settings = {"fit": {**self.settings["fit"], "PT_RANGE": [19.2, 165.0], "PT_RANGE_CROSS_CHECK": [48.0, 165.0]}}
         with tempfile.TemporaryDirectory() as d:
-            toy_chunks(d, 2.1, hadron_data, (1.8, 2.0, 2.2), n_chunks=20)
-            hadrons, _ = fitting.fit_all(d, [1.8, 2.0, 2.2], 20, settings, DATA)
-            jets, plots, info = fitting.fit_jets(d, [1.8, 2.0, 2.2], 20, settings)
+            toy_chunks(d, 0.26, hadron_data, NODES, n_chunks=20, yield_pp=20.0)
+            hadrons, _ = fitting.fit_all(d, NODES, 20, settings, DATA)
+            jets, plots, info = fitting.fit_jets(d, NODES, 20, settings)
             self.assertEqual(info["events"], 1000)
             comparison = {name: fitting.difference(r["main"], hadrons["main"]) for name, r in jets.items()}
             for name, r in jets.items():
-                self.assertLess(abs(r["main"]["g"] - 2.1), 0.15, name)  # jet_loss is only close to the data
-                self.assertEqual(len(r["main"]["replica_g"]), 100)
+                self.assertLess(abs(r["main"]["alpha_max"] - 0.26), 0.08, name)  # jet_loss is only close to the data
+                self.assertEqual(len(r["main"]["replicas"]), 100)
                 self.assertGreater(comparison[name]["error_simulation"], 0)
             fitting.plot_jets(os.path.join(d, "fit_jets.png"), hadrons["main"], jets, plots, comparison)
             self.assertTrue(os.path.exists(os.path.join(d, "fit_jets.png")))
 
     def test_chunks_without_jets_are_refused(self):
         with tempfile.TemporaryDirectory() as d:
-            toy_chunks(d, 2.0, fitting.load_data(DATA, 19.2, 165.0), (2.0,), n_chunks=1, jets=False)
+            toy_chunks(d, 0.28, fitting.load_data(DATA, 19.2, 165.0), (0.28,), n_chunks=1, jets=False)
             with self.assertRaises(RuntimeError):
-                fitting.fit_jets(d, [1.8, 2.0, 2.2], 1, self.settings)
+                fitting.fit_jets(d, NODES, 1, self.settings)
 
 
 def workflow_settings():
@@ -279,27 +287,28 @@ def workflow_settings():
 
 class TestWorkflow(unittest.TestCase):
     def test_couplings_follow_the_fit(self):
-        limits, nodes = [1.0, 3.0], [1.8, 2.0, 2.2]
-        self.assertEqual(workflow.next_couplings(nodes, [(1.85, 0.05)], limits), nodes)
-        self.assertEqual(workflow.next_couplings(nodes, [(2.24, 0.05)], limits), nodes)  # Not significant
-        self.assertEqual(workflow.next_couplings(nodes, [(2.3, 0.05)], limits), [2.0, 2.2, 2.4])
-        self.assertEqual(workflow.next_couplings(nodes, [(1.7, 0.05)], limits), [1.6, 1.8, 2.0])
-        self.assertIsNone(workflow.next_couplings([2.6, 2.8, 3.0], [(3.1, 0.05)], limits))
+        limits, nodes = [0.1, 0.5], NODES
+        self.assertEqual(workflow.next_couplings(nodes, [(0.17, 0.01)], limits), nodes)
+        self.assertEqual(workflow.next_couplings(nodes, [(0.348, 0.01)], limits), nodes)  # Not significant
+        self.assertEqual(workflow.next_couplings(nodes, [(0.36, 0.01)], limits), [0.22, 0.28, 0.34, 0.40])
+        self.assertEqual(workflow.next_couplings(nodes, [(0.14, 0.01)], limits), [0.10, 0.16, 0.22, 0.28])
+        self.assertIsNone(workflow.next_couplings([0.28, 0.34, 0.40, 0.46], [(0.49, 0.01)], limits))
         # Hadrons and jets: the couplings enclose both
-        self.assertEqual(workflow.next_couplings(nodes, [(1.95, 0.05), (2.25, 0.05)], limits), nodes)
-        self.assertEqual(workflow.next_couplings(nodes, [(1.95, 0.05), (2.5, 0.05)], limits), [2.0, 2.2, 2.4, 2.6])
-        self.assertEqual(workflow.next_couplings([1.4, 1.7, 2.0], [(2.308, 0.157), (2.11, 0.11)], [0.8, 3.2]), [1.7, 2.0, 2.3])
-        self.assertEqual(workflow.next_couplings(nodes, [(2.3, 0.05), (2.5, 0.05)], limits), [2.2, 2.4, 2.6])
+        self.assertEqual(workflow.next_couplings(nodes, [(0.20, 0.01), (0.345, 0.01)], limits), nodes)
+        self.assertEqual(workflow.next_couplings(nodes, [(0.18, 0.01), (0.38, 0.01)], limits), [0.16, 0.22, 0.28, 0.34, 0.40])
+        self.assertEqual(workflow.next_couplings(nodes, [(0.40, 0.03), (0.36, 0.01)], limits), [0.22, 0.28, 0.34, 0.40])
+        self.assertEqual(workflow.next_couplings(nodes, [(0.42, 0.01), (0.44, 0.01)], limits), [0.28, 0.34, 0.40, 0.46])
 
     def test_whole_loop(self):
-        """With toy events at g = 2.2: moves the couplings, adds events until the error is small enough, and can be repeated."""
+        """With toy events that agree with the data at ALPHA_MAX = 0.38: moves the couplings, adds events until the error is small enough, and can be repeated."""
         data, calls = fitting.load_data(DATA, 19.2, 165.0), []
 
         def toy_generate(out, cases, n_chunks, settings, edges, medium, workers):
             calls.append((cases, n_chunks))
             if len(calls) == 2:
                 raise KeyboardInterrupt
-            toy_chunks(out.path, 2.2, data, [float(c[1:]) for c in cases[1:]], n_chunks, settings["generation"]["EVENTS_PER_CHUNK"], yield_pp=0.2)
+            toy_chunks(out.path, 0.38, data, [float(c[1:]) for c in cases[1:]], n_chunks, settings["generation"]["EVENTS_PER_CHUNK"],
+                       yield_pp=4.0, jet_yield=0.1, loss=-np.log(data["R"]))
 
         real_load = workflow.yaml.safe_load
 
@@ -309,6 +318,7 @@ class TestWorkflow(unittest.TestCase):
             if isinstance(content, dict) and "fit" in content:
                 content["fit"].update(BOOTSTRAP_REPLICAS=100, OTHER_CORRELATION_LENGTHS=[0],
                                       JETS={key: content["fit"]["JETS"][key] for key in (content["fit"]["JETS_MAIN"], "CMS_0.4")})
+                content["run"].update(TARGET_ERROR=0.0125, TARGET_ERROR_JETS=0.03, MAX_EVENTS=5000)  # Little disk space and time
             return content
 
         saved_config = os.environ.get("APE_CONFIG")
@@ -320,17 +330,17 @@ class TestWorkflow(unittest.TestCase):
                 with self.assertRaises(KeyboardInterrupt):
                     workflow.run(args)
                 gc.collect()  # Releases the lock, as the end of the process does
-                self.assertEqual(workflow.Output(d).read("state.json")["couplings"], [1.7, 2.0, 2.3])
+                self.assertEqual(workflow.Output(d).read("state.json")["couplings"], [0.22, 0.28, 0.34, 0.40])
                 workflow.run(args)
                 gc.collect()
                 state, result = workflow.Output(d).read("state.json"), workflow.Output(d).read("result.json")
                 self.assertTrue(state["finished"])
-                self.assertEqual(state["couplings"], [1.7, 2.0, 2.3])
-                self.assertLess(result["main"]["error_simulation"], 0.03)
-                self.assertLess(abs(result["main"]["g"] - 2.2), 0.12)
+                self.assertEqual(state["couplings"], [0.22, 0.28, 0.34, 0.40])
+                self.assertLess(result["main"]["error_simulation"], 0.0125)
+                self.assertLess(abs(result["main"]["alpha_max"] - 0.38), 0.05)
                 main = result["jets"][workflow_settings()["fit"]["JETS_MAIN"]]["main"]
                 self.assertLess(main["error_simulation"], 0.03)
-                self.assertLess(abs(main["g"] - 2.2), 0.12)
+                self.assertLess(abs(main["alpha_max"] - 0.38), 0.05)
                 self.assertTrue(os.path.exists(os.path.join(d, "fit_jets.png")))
                 self.assertGreater(calls[-1][1], calls[0][1])  # More events than at first
                 n = len(calls)
@@ -343,10 +353,10 @@ class TestWorkflow(unittest.TestCase):
     def test_only_missing_chunks_are_made(self):
         with tempfile.TemporaryDirectory() as d:
             out = workflow.Output(d)
-            for path in (out.chunk("pp", 0), out.failure("g2.000", 1), out.chunk("pp", 1) + ".123.tmp"):
+            for path in (out.chunk("pp", 0), out.failure("a0.280", 1), out.chunk("pp", 1) + ".123.tmp"):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 open(path, "w").close()
-            self.assertEqual(out.open_tasks(["pp", "g2.000"], 2), [("g2.000", 0), ("pp", 1)])
+            self.assertEqual(out.open_tasks(["pp", "a0.280"], 2), [("a0.280", 0), ("pp", 1)])
 
     def test_changes_are_noticed(self):
         with tempfile.TemporaryDirectory() as d:
