@@ -20,6 +20,7 @@ sys.path.insert(0, ROOT)
 
 import config  # noqa: E402
 import coupling  # noqa: E402
+import plasma_interaction as pi  # noqa: E402
 from tests.fixed_coupling import fixed_coupling  # noqa: E402
 
 
@@ -52,6 +53,16 @@ class TestRunning(unittest.TestCase):
             np.testing.assert_allclose(coupling.emission(np.array([0.0, 0.1, 0.25, 9.0])), coupling.alpha_s(np.array([0.25, 0.25, 0.25, 9.0])))
             self.assertEqual(coupling.debye(0.2), 0.4)  # 2 pi T = 1.3 GeV, alpha_s = 0.53
             self.assertAlmostEqual(coupling.debye(0.5), float(coupling.alpha_s(np.pi ** 2)), places=14)
+
+    def test_screening(self):
+        """mu follows ALPHA_MAX only until alpha_s(2 pi T) is reached, 0.44 at T = 0.25 GeV."""
+        mu = []
+        for alpha_max in (0.2, 0.3, 0.5, 0.8):
+            with mock.patch.object(config.constants, "ALPHA_MAX", alpha_max):
+                mu.append(pi.mu_DeBye(0.25))
+        limit = float(coupling.alpha_s((2 * np.pi * 0.25) ** 2))
+        np.testing.assert_allclose(mu, 0.25 * np.sqrt(4 * np.pi * np.minimum([0.2, 0.3, 0.5, 0.8], limit) * 4 / 3), rtol=1e-12)
+        self.assertTrue(0.3 < limit < 0.5)
 
     def test_fixed_coupling(self):
         """The helper of the tests replaces every function, and only while it is used."""

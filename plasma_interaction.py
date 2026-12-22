@@ -30,8 +30,12 @@ class NoMedium(Exception):
 # Function to return DeBye mass at a particular point
 # Ref - https://inspirehep.net/literature/1725162
 def mu_DeBye(T):
+    """
+    mu = g T sqrt(1 + N_f / 6), with g^2 = 4 pi alpha_s at the scale 2 pi T, at most ALPHA_MAX (coupling.debye). For ALPHA_MAX = 0.27 it is ALPHA_MAX up to
+    T = 0.75 GeV. For large ALPHA_MAX the temperature limits it: else more coupling would mean more screening, and in the end less energy loss.
+    """
     Nf = 2  # Number of light quark flavors
-    return np.sqrt(4 * np.pi * config.constants.ALPHA_MAX * (1 + Nf / 6)) * T
+    return np.sqrt(4 * np.pi * coupling.debye(T) * (1 + Nf / 6)) * T
 
 
 # Function to return total cross section at a particular point for parton and *gluon* in medium
