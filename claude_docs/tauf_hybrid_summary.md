@@ -35,7 +35,8 @@ only because it improves the agreement, and do not take agreement as proof that 
 | Formation-time ordered medium radiation, `tauf_aniso_nn` | `plasma_interaction.ShellAccumulator` | N=1 GLV in a brick, shell by shell, where L >~ pi tau_f |
 | Spectrum N_1 of one step by direct integration | `radiation.py` | `tests/test_radiation.py`, against 2D integration over q |
 | Its inputs in the frame with u_z = 0, limits at p.u | `plasma_interaction.aniso_rad_dist` | boost-invariance and rapidity tests |
-| Elastic scattering: sampled kicks, exact moments, leading log | `plasma_interaction.py` | `tests/test_elastic_sampler.py` |
+| Running coupling of every vertex, `ALPHA_MAX` | `coupling.py` | `tests/test_coupling.py`, `tests/test_radiation.py`, `tests/test_elastic_sampler.py` |
+| Elastic scattering: sampled kicks, exact moments | `plasma_interaction.py` | `tests/test_elastic_sampler.py` |
 | Veto of Pythia emissions that form after tau_0 | `pythia.ApeUserHooks`, `formation.py` | `tests/test_fsr_veto.py` |
 | Vacuum radiation in the same shells, g -> q qbar, inherited limits | `ShellAccumulator`, `vacuum_shower.py` | `tests/test_vacuum_shells.py` |
 | pp reference through the same shells without medium | `parton_evolution.evolve_event_in_vacuum` | - |
@@ -70,6 +71,14 @@ test of section 5.
   closed form, which leaves one smooth 1D integral. This is faster than the network was, more accurate, and has no training domain
   (HANDOFF section 2).
 
+**Coupling** (2026-12-23, `running_coupling.md`)
+- **One running alpha_s for every vertex, no fixed-coupling mode.** N_0 and the emission vertex of N_1: alpha_s(k_perp^2), at the k_perp that the gluon has when it is
+  emitted, which is k - q if it scatters afterwards. That scale is forced: N_1 has to move the gluons of N_0. Exchanged gluon, in N_1 and in the elastic
+  scattering alike: alpha_s^2(q^2), frozen at `ALPHA_MAX`. Debye mass: at 2 pi T, at most `ALPHA_MAX`.
+- **`ALPHA_MAX` is the free parameter of the medium** instead of g. The normalization, alpha_s(M_Z), is Pythia's and N_0's. It acts as the effective strength of a soft
+  scattering, not as a measured infrared limit of QCD.
+- N_1 at u = 0 replaces the removed `iso_analytic`; `flow_lla` is removed too.
+
 **Elastic scattering**
 - Static Gyulassy-Wang centres, as in the radiation. No recoil (Braaten-Thoma) energy loss: it would contradict them.
 - **One cutoff of the momentum transfer** for the radiation integral and the elastic scattering, Q^2 = Q_FACTOR * energy * mu, from one
@@ -92,8 +101,8 @@ test of section 5.
   (3 GeV is 2 sqrt(2) mu at T = 0.46 GeV) and depended on rapidity.
 - **Validity:** at p.u = 3 mu the cutoff Q reaches p.u. Below, neither the expansion in q/E nor static centres hold.
 - `jet.thermalization` takes partons below p.u = 3 mu out of the shower. They follow their fluid cell to the end of the medium and get
-  a thermal momentum in its frame there. Their energy is lost. It is on by default with `flow`,
-  `flow_lla` and `flow_sampled`, and off with `flow_sampled_exact`.
+  a thermal momentum in its frame there. Their energy is lost. It is on by default with `flow`
+  and `flow_sampled`, and off with `flow_sampled_exact`.
 - **Uncertainty:** static centres never thermalize a parton. They only make its direction isotropic in the fluid's frame, so
   `flow_sampled_exact` without thermalization keeps too many soft partons (with the Braaten-Thoma estimate, real ones have
   E / (dE/dx) ~ 2.6 fm at 2 GeV and T = 0.3 GeV). Thermalizing at once removes too many. Observables that differ much between the two
@@ -111,8 +120,7 @@ test of section 5.
   (2026-12-21, `tauf_vacuum_shower.md` section 1).
 
 **Vacuum radiation**
-- Full leading-order kernels and running coupling, continuous with Pythia at the seam. N_1 keeps its fixed medium coupling,
-  and the mismatch is accepted.
+- Full leading-order kernels and running coupling, continuous with Pythia at the seam.
 - For gluons, N_0 and N_1 both end at x = 1/2 (N_1 since 2026-12-22): the gluons are identical, and the shower follows the harder one as the emitter, with its
   clock (`tauf_vacuum_shower.md` section 3).
 - N_0 + N_1 are released together when the first window closes, so that medium suppression removes real vacuum emissions
@@ -171,7 +179,8 @@ results by only a few percent, which is direct evidence that the seam is consist
 - **Energy in vacuum branchings:** N_0 conserves three-momentum, and its on-shell partons have more energy than their parent. A cascade of
   N_0 alone (tau_0 = 0.37 fm) gains 5.1 / 2.0 / 0.7% at 10 / 50 / 200 GeV. In vacuum the parent's virtuality would have to come from a
   recoiling partner, as in Pythia's dipoles. A single emitter has none. The pp reference has the same gain.
-- **Coupling** (fitted again 2026-12-22, code of 2c3d14a: N_1 of gluons up to x = 1/2 and the new virtuality ceiling included): CMS charged
+- **Fit of ALPHA_MAX** (running coupling): started 2026-12-23 with the code of 96870f0, `coupling_fit/output_alpha_max_96870f0/` (not in git).
+- **Fits of the fixed coupling g, until 2026-12-23.** Last one for hadrons (2026-12-22, code of 2c3d14a: N_1 of gluons up to x = 1/2 and the new virtuality ceiling included): CMS charged
   hadrons, 30-50%, 19 - 165 GeV, 9324 events, `FRAME` "current": **g = 2.126 +- 0.100** (data 0.096, simulation 0.029), chi^2/ndf = 7.2/11,
   alpha_s = 0.36. 48 - 165 GeV alone: 1.938 +- 0.175. "birth": 2.124 +- 0.098. The fit of 2026-12-18 ("birth", older code) gave 2.176 +- 0.091;
   at fixed g, R_AA is now 0.02 - 0.04 lower on average over the bins. As before, the model's R_AA rises more slowly with p_T than the data's. Results:
@@ -193,7 +202,7 @@ results by only a few percent, which is direct evidence that the seam is consist
     correlation lengths 0 to infinity): a hint, not established, that the model's loss has the wrong dependence on energy, with the
     high-pT hadrons (1.93) on the side of the jets. The full hadron fit is ~ the low-pT one because those bins have the smallest errors.
   - g falling with R in CMS (1.75, 1.62, 1.55) is what the missing medium response would do; restoring it would raise the jets' g, towards
-    the hadrons. A fixed coupling is a candidate for the energy dependence. Neither is tested.
+    the hadrons. The fixed coupling was a candidate for the energy dependence: hence the running one.
   - The soft-parton limit of the fit (5 GeV or 5% of pTHat) does not matter for hadrons (2.126 vs 2.118) but raises jet R_AA by 15 - 35%
     (pilot, `coupling_fit/README.md`); it is now off.
 - **Soft form of N_1** (noted 2026-12-22): N_0 uses the full leading-order splitting functions, N_1 the soft limit of GLV. That limit is more than
@@ -214,6 +223,6 @@ results by only a few percent, which is direct evidence that the seam is consist
   - g -> q qbar has no soft enhancement and would be off (`N0_GTOQQ: False`).
   - The pp reference has to use the same mode.
   - Open: the upper end in x for quarks, where the soft form is least valid.
-- **Older radiation models:** `aniso_NN` still conserves three-momentum, not energy, and lets a gluon emit the harder gluon. `iso_analytic` has no gluons.
+- **Older radiation models:** `aniso_NN` still conserves three-momentum, not energy, and lets a gluon emit the harder gluon.
 - **Soft heavy quarks** are evolved with massless kinematics, also near and below their mass, where `EMIN` used to stop them.
 - **Heavy quarks:** soft gluons off them always stay with Pythia. Q^2 - m^2 in the seam would fix it.

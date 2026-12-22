@@ -1,10 +1,10 @@
-# Running coupling: motivation and design notes
+# Running coupling
 
-Status (2026-12-23): planned, nothing implemented. The model uses one fixed in-medium coupling g (`global_constants.G`), fitted by
-`coupling_fit/`. This note records why a running coupling is wanted, what in the formalism allows it, and what has to be decided
-before it is built. The numbers of section 1 are fits; those of section 4 are rough estimates, not computed.
+Status (2026-12-23): implemented in all processes, `coupling.py`, on `claude/running-coupling`. The medium's free parameter is
+`global_constants.ALPHA_MAX`, which replaced the fixed coupling `G`. There is no option for a fixed coupling. The tests that need one replace the functions
+of `coupling.py` (`tests/fixed_coupling.py`).
 
-## 1. Motivation: the coupling fit
+## 1. Motivation: the fits of a fixed coupling
 
 Fit of 2026-12-23 (code of 36dfc9f, `FRAME` "current", no soft-parton limit, 9324 events, the same events for hadrons and jets;
 `coupling_fit/output_jets_36dfc9f/`, see `tauf_hybrid_summary.md`, section 5, "Jets against hadrons"):
@@ -23,11 +23,9 @@ hadrons and jets of all three experiments prefer g ~ 1.8 - 1.95; the low-p_T had
 (smallest errors), prefer ~2.1. At fixed g the model suppresses low-energy partons too little relative to high-energy ones. Since
 -ln R_AA ~ g^5 here, a 10% difference in g means roughly 60% more -ln R_AA needed at the low end relative to the high end.
 
-A running coupling does this in the right direction: alpha_s is larger at the smaller scales of lower-energy partons. Rough size, with
-alpha_s at Q^2 ~ 3 E mu: it falls by about a third between E = 20 and 200 GeV, g by ~15%, which is the size of the gap. Other
+A running coupling does this in the right direction: alpha_s is larger at the smaller scales of lower-energy partons. How much is in section 5. Other
 candidates, not exclusive: the missing medium response (CMS g falls with R: 1.75, 1.62, 1.55 at R = 0.4, 0.6, 1.0; restoring it would
-raise the jets' g towards the hadrons), and collisional energy loss from recoiling (dynamical, HTL) centres. An HTL potential with
-static centres changes the energy dependence only through the log of the q-integral, estimated at ~0.03 in g: too small.
+raise the jets' g towards the hadrons), and collisional energy loss from recoiling (dynamical, HTL) centres.
 
 ## 2. Is it allowed?
 
@@ -35,56 +33,81 @@ Yes. GLV at first order in opacity and the elastic kernel are leading-order resu
 scale is consistent at that order; the differences are next-to-leading order. A running coupling is a choice of scale that resums
 part of the higher orders (the logs of beta_0), not a derivation. With partons from 20 to 400 GeV these logs are large, so for a fit
 over that range it is closer to a necessity for accuracy than an optional refinement. It brings prescriptions the model has not had
-(section 3); they are to be fixed on physics grounds before any fit, not tuned to the gap. It is standard in GLV-based models
+(sections 3 and 4), which are fixed on physics grounds before any fit, not tuned to the gap. It is standard in GLV-based models
 (e.g. CUJET, DREENA; Peigne-Peshier, Zakharov for the choice of scales).
 
-## 3. Where g enters now, and what each would become
+## 3. The scale of each vertex
 
-The fitted g stands for all of these at once, a scale average that differs between a 20 GeV parton and a 300 GeV jet:
+One alpha_s(Q^2) everywhere: one loop from Pythia's alpha_s(M_Z) = 0.1365, thresholds at m_c and m_b, as N_0 had already.
 
-1. Emission vertex of N_1: C_R g^2 (`plasma_interaction.py`, the normalization of the spectrum). Candidate: alpha_s(k_perp^2).
-2. The two vertices of the scattering: through the rate, rho g^4 = 8 pi mu^2 / lambda. Candidate: alpha_s(q^2) at both, inside the
-   q-integral. The rate then no longer factors into L / lambda times a fixed shape of the potential.
-3. Debye mass: mu = g T sqrt(1 + N_f / 6). Candidate: a thermal coupling at ~2 pi T (e.g. from lattice), not the vacuum alpha_s(q^2):
-   below ~2 pi T the running is thermal, and the screened propagator already holds the medium's polarization.
-4. The cutoff Q^2 = Q_FACTOR E mu, through mu. With alpha_s(q^2), transfers near Q get the smaller coupling, so results should depend
-   less on Q_FACTOR.
+| Vertex | Coupling | Frozen |
+|---|---|---|
+| Emission, N_0 | alpha_s(k_perp^2) | no gluons below `N0_KT_MIN` = 0.5 GeV |
+| Emission, N_1 | alpha_s of the k_perp that the gluon has at its emission: k, or k - q if it is scattered afterwards | below `N0_KT_MIN`, alpha_s = 1.6 |
+| Exchanged gluon, both vertices, N_1 and elastic | alpha_ex^2(q^2), alpha_ex = min(alpha_s(q^2), ALPHA_MAX), q^2 = -t | at ALPHA_MAX |
+| Debye mass | min(alpha_s((2 pi T)^2), ALPHA_MAX) | at ALPHA_MAX |
 
-The vacuum radiation already runs: `vacuum_shower.py` gives N_0 alpha_s(k_perp^2), one-loop from Pythia's alpha_s(M_Z) = 0.1365 with
-thresholds at m_c and m_b. N_1 in the same shells uses fixed g^2 at its vertex. In the soft limit N_1 is N_0 times a medium factor, so
-alpha_s(k_perp^2) at the N_1 vertex removes an inconsistency between the two rather than adding an ingredient. For the gluons that
-matter (k_perp ~ 1 - 3 GeV) alpha_s(k_perp^2) ~ 0.25 - 0.4, close to the fitted 0.36.
+**N_1 has three powers of alpha_s, and k_perp is the scale of only part of one.** With H = k / k^2 (emission with k) and C = (k - q) / (k - q)^2 (emission with
+k - q, then scattered), the leading term of the spectrum is
 
-## 4. What has to be decided
+    alpha_ex^2(q^2) / (q^2 + mu^2)^2 * 2 [alpha_s((k - q)^2) C^2 - sqrt(alpha_s(k^2) alpha_s((k - q)^2)) C.H] (1 - cos((k - q)^2 z / (2 x E))).
 
-- **Scale at each vertex** (section 3), and whether a factor on it (e.g. Q^2 -> c Q^2) is varied as an uncertainty, as `N0_KAPPA` is.
-- **The infrared.** q ~ mu ~ 0.5 - 1 GeV and k_perp down to `MU_FLOOR` = 0.15 GeV are close to Lambda_QCD: a freezing prescription is
-  needed (a maximum alpha_max, or an effective coupling). Low-p_T results are sensitive to it, which is where the fit pulls. The fitted
-  parameter moves from g to alpha_max or a scale factor: still one number, but the p_T dependence becomes a prediction that the data test.
-- **What the fit fits.** With N_0 tied to Pythia's alpha_s(M_Z), the medium parameter would enter the scattering and mu only, or the
-  freezing value. To be decided with the coupling fit's design.
+- **The scale of C^2 is forced.** It is a gluon of N_0 at k - q, moved to k by an elastic scattering. Only with N_0's coupling at k - q and the elastic cross section
+  at q does the scattering conserve the number of vacuum gluons: int d^2k [alpha_s((k - q)^2) C^2 - alpha_s(k^2) H^2] = 0. `TestNormalization` compares N_1 with
+  N_0 times the elastic cross section, including these scales.
+- **The interference is a choice:** an amplitude sqrt(alpha_s) for each emission.
+- T2 - T4 contain only H: alpha_s(k^2).
+- **The flow terms** of T1 and T2 contain d sigma / dq^2 for a general potential v(q) (arXiv:2406.14628), so the derivative also acts on alpha_ex^2. They are
+  split between C^2 and C.H like the leading term; at a fixed coupling the two parts add up to the paper's formula (`test_split_by_vertex`).
+- **T3 and T4 are a prescription.** They are derived from the poles of the Gyulassy-Wang potential. alpha_ex^2(q^2) multiplies the integrand and is not
+  differentiated. They are sub-eikonal: without both, a first estimate moves ALPHA_MAX from 0.28 to 0.34 at the same loss of a 50 GeV gluon (T = 0.3 GeV).
+- **k^2, not k^2 / (x (1 - x)):** the scale of N_0 and of Pythia's shower, and argued for by Zakharov (arXiv:1803.09087).
+- **Elastic scattering:** the derivative of alpha_ex^2 adds -d ln(alpha_ex^2) / d ln(q^2) > 0 to the bracket of the skew a(q). The relation D_rest = M2 / 2 holds for
+  any cross section of -t (HANDOFF section 3).
+- **Debye mass:** 2 pi T is the scale of the thermal partons. If mu followed ALPHA_MAX without a limit, the loss would peak near ALPHA_MAX = 0.5 and then fall
+  (estimate). For ALPHA_MAX < 0.32 the limit matters only above T = 0.5 GeV.
+- **Not changed:** N_0, the seam (`formation.py`: formation times, no alpha_s), the pp reference, the cutoff Q^2 = Q_FACTOR (p.u) mu.
+- All scales are invariants or transverse to the parton, so N_1 stays independent of rapidity.
 
-## 5. Constraints of this model
+## 4. Why ALPHA_MAX is the free parameter
 
-- **Radiation and elastic scattering run together.** They share the medium (rho g^4 = 8 pi mu^2 / lambda) and the momentum-transfer
-  cutoff (`momentum_transfer_cutoff`); CLAUDE.md forbids changing one alone. Running only one would also make the first-kick overlap of
-  N_1 and the elastic scatterings inconsistent (`HANDOFF_tauf_hybrid.md`, section 3).
-- **The elastic sampler and its moments are written for fixed g.** `plasma_interaction.py` samples |q| from the Gyulassy-Wang form by an
-  analytic inverse, and the drift moments (ln(1 + xi) - ...) are closed forms of that kernel. With alpha_s(q^2)^2 they become a numerical
-  inverse (or rejection) and numerical moments. Technical work, not a formal barrier.
-- **Brick suite.** The analytic N_0 and N_1 references assume a fixed coupling in N_1: they must take the same running, or the comparison
-  mixes ingredients (`brick_suite.md`).
-- **Frame independence.** The scales must be built from invariants or from the fluid rest frame (p.u, as the kinematic cuts are),
-  not from lab energies, or N_1 picks up a dependence on rapidity (see the kinematic cuts at p.u, HANDOFF section 2).
-- **The seam** (`formation.py`) uses formation times, not alpha_s: unaffected, but N_0 and the Pythia veto must keep the identical
-  criterion.
+- The normalization is not free: alpha_s(M_Z) fixes it, for N_0, in Pythia, and at large q^2 here. 0.1365 is the value of Pythia's tune to LEP, the world average is
+  0.118; it is not a prediction from first principles, but it is not ours to fit either. A factor K on it would contradict it at large q^2.
+- alpha_s at one loop diverges at 0.33 GeV and the exchanged gluon has q ~ mu ~ 0.5 - 1 GeV, so something has to replace it there: a factor K would need a freezing
+  value besides. ALPHA_MAX is that value, and one parameter is enough. CUJET2.0 (arXiv:1402.2956) does the same and finds 0.23 - 0.30.
+- **What it means.** ALPHA_MAX = 0.27 is reached at q = 4.7 GeV (0.23: 7.9, 0.30: 3.6, 0.35: 2.5, 0.40: 1.9 GeV). Most scatterings of a parton with 20 - 50 GeV see
+  a constant coupling. ALPHA_MAX is therefore the effective strength of a soft scattering, and absorbs what the model lacks (recoiling centres, magnetic
+  exchange, higher orders in opacity, interference between emitters). It is no measurement of the infrared limit of QCD.
+- It has no equivalent in g: `config.py` refuses a config with `G`.
 
-## 6. Suggested order
+## 5. What it changes
 
-1. A brick test before any shower change: N_1 and the energy loss of a quark and a gluon at E = 20, 50 and 200 GeV with fixed g and with
-   each running option. The figure of merit is the change in the ratio of loss at 20 GeV to loss at 200 GeV (the fit asks for roughly 60%
-   more -ln R_AA at the low end, section 1).
-2. Emission vertex of N_1 with the alpha_s(k_perp^2) of N_0 (removes the existing inconsistency).
-3. Scattering vertices with alpha_s(q^2) and a thermal mu, in the radiation and the elastic scattering together, with the brick suite's
-   references updated.
-4. Coupling fit again, hadrons and jets on the same events (`coupling_fit/`, jets as of dff5493), and compare the p_T dependence.
+First order in opacity, gluon in a brick of 4 fm, no flow (`plasma_interaction.aniso_rad_dist`), against a fixed g = 2.118:
+
+| | T = 0.2 GeV | T = 0.3 GeV |
+|---|---|---|
+| ALPHA_MAX with the same loss at 50 GeV | 0.256 | 0.277 |
+| loss(20 GeV) / loss(200 GeV), relative to the fixed coupling | 1.81 | 1.84 |
+| Power of the loss in ALPHA_MAX, at 0.16 / 0.22 / 0.28 / 0.34 (50 GeV) | 1.5 / 1.5 / 1.4 / 1.1 | 1.45 / 1.4 / 1.3 / 0.85 |
+
+- **The energy dependence is mostly from the emission vertex**, which has no free parameter: a factor 1.67 - 1.74 alone, the exchange 1.20 - 1.28 alone (estimate).
+- **More and softer gluons.** alpha_s(k_perp^2) is 0.62 - 0.32 at 1 - 3 GeV, not 0.25 - 0.4 as this note said before. See `brick_suite.md`.
+- **ALPHA_MAX is less constrained than alpha_s was:** the loss went like alpha_s^2.5 (g^5), so the same data give about twice the relative error.
+- **Elastic scattering is weaker** at the same energy loss: <p_perp^2> is 50 - 65% of that with g = 2 - 2.1, because the emission vertex pulls ALPHA_MAX down.
+- **Time:** a medium event of the coupling fit takes 6.0 s instead of 4.4 s (20 hard events, 30-50% hydro). About half of it is 16% more partons to evolve, most of
+  the rest the numerical integrals of `radiation.py`.
+
+## 6. Uncertainties to quote, not to tune
+
+First estimates of the shift of ALPHA_MAX from 0.278, at the same loss of a 50 GeV gluon (T = 0.3 GeV), from a separate first-order calculation:
+
+- scale of the exchange q^2 / 2 and 2 q^2: 0.275 and 0.285;
+- a smooth instead of a sharp freezing: 0.299;
+- the emission vertex frozen at 0.7 and 1.0 GeV instead of 0.5: 0.295 and 0.318. **This is the largest one**, and it changes the energy dependence too;
+- `Q_FACTOR`: slightly less important than at a fixed coupling, because alpha_ex^2 falls towards the cutoff.
+
+## 7. Open
+
+- One ALPHA_MAX for hadrons at 19 - 48 and 48 - 165 GeV and for the jets is the test of all this (fit started 2026-12-23, `coupling_fit/output_alpha_max_96870f0/`).
+- If it fails, that is a result: medium response, recoiling centres, and the interference that N_1 neglects (`coherence_and_angular_ordering.md`) are next.
+- A u = 0 option for hydro events (isotropic radiation) does not exist; the brick has `mode.BRICK.U`.

@@ -12,8 +12,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `claude_docs/production_analysis_notes.md` collects what production settings mean for an analysis and the conventions of the `analysis/` scripts (truth vs. soft background, comparability with data). Update it when one is settled or found.
 - `claude_docs/signed_delta_j.md` records the update of the signed per-particle Δj analysis and the background subtraction strategies tried for jet observables with the soft background (constituent subtraction, background cones, cone minus mean soft), with their closure numbers. Consult it before changing that analysis or `jet_background.py`.
 - `claude_docs/signed_eec.md` records the update of the signed jet EEC, its background subtraction for pairs (cone minus background pairs), and its closure numbers. Consult it before changing that analysis.
-- `claude_docs/running_coupling.md` records the plan for a running coupling: its motivation from the coupling fit (hadrons vs. jets), where g
-  enters, and what has to be decided. Consult it before changing how g enters the radiation or the elastic scattering; update it when a choice is made.
+- `claude_docs/running_coupling.md` records the running coupling (`coupling.py`): the scale of each vertex and which of them are choices, why `ALPHA_MAX` is the free
+  parameter, what it changes, and its uncertainties. Consult it before changing how alpha_s enters the radiation or the elastic scattering; update it when a choice is
+  made. The exchange vertices of N_1 and of the elastic scattering must have the same coupling, and the emission vertex of N_1 that of N_0. Never change one side alone.
 - The Pythia FSR veto and the vacuum fill of the shells must use the identical seam criterion (`formation.py`). Never change one side alone.
 - Tests may use several cores, but fewer than half of those available (at most 7 of 16). Check free memory first: a process with the hydro event needs ~0.7 GB.
 - Keep test runs under ~5 min. Ask before any full event generation or anything in `osg/`.
@@ -32,7 +33,7 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (182 tests, ~2-4 min)
+# Maintained tests (188 tests, ~2-4 min)
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_brick_suite -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
@@ -57,11 +58,11 @@ python evolve_jet.py --config runs/X.yml --run-name X --task 3   # --task defaul
 # The same as a job array on NMSU Discovery's normal partition (limits, sizing and config settings in its header). Ask first.
 sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch
 
-# Automatic fit of the coupling g to R_AA (coupling_fit/README.md): resumable, takes hours. Ask first.
+# Automatic fit of ALPHA_MAX to R_AA (coupling_fit/README.md): resumable, takes hours. Ask first.
 python coupling_fit/run.py
 ```
 
-`tests/test_parton_propagation.py` and `tests/test_energy_loss.py` fail with `TypeError`: they still use the old Milne API (`Particle(tau=...)`, `prop(dtau=...)`). These failures are not regressions.
+`tests/test_parton_propagation.py` fails with `TypeError`: it still uses the old Milne API (`Particle(tau=...)`, `prop(dtau=...)`). This failure is not a regression.
 
 First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `local/ubuntu_install_duke.sh`, which builds the submodules (trento, freestream, osu-hydro, frzout, urqmd-afterburner, hic) into the env.
 
@@ -85,8 +86,8 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 
 `evolve_particle` dispatches on two config strings, implemented in `plasma_interaction.py`:
 
-- `RAD_MODEL`: `tauf_aniso_nn` (current; per-parton `ShellAccumulator` releases gluons after their formation time; with `jet.tauf.VACUUM` and `jet.pythia.FSR_TAUF_VETO` it also makes the late part of the vacuum shower), `aniso_NN`, `iso_analytic`, `None`. Despite their names, `tauf_aniso_nn` and `aniso_NN` use no network: `radiation.py` integrates the spectrum directly.
-- `COL_MODEL`: `flow_sampled` (sampled kicks, first order in q/E), `flow_sampled_exact` (all orders), `flow` (exact mean moments), `flow_lla` (leading log), `None`. Its momentum-transfer cutoff is the one of the radiation (`momentum_transfer_cutoff`): never change one alone.
+- `RAD_MODEL`: `tauf_aniso_nn` (current; per-parton `ShellAccumulator` releases gluons after their formation time; with `jet.tauf.VACUUM` and `jet.pythia.FSR_TAUF_VETO` it also makes the late part of the vacuum shower), `aniso_NN`, `None`. Despite their names, `tauf_aniso_nn` and `aniso_NN` use no network: `radiation.py` integrates the spectrum directly.
+- `COL_MODEL`: `flow_sampled` (sampled kicks, first order in q/E), `flow_sampled_exact` (all orders), `flow` (exact mean moments), `None`. Its momentum-transfer cutoff is the one of the radiation (`momentum_transfer_cutoff`): never change one alone.
 
 `analysis/` scripts are standalone, configured by editing the settings block at the top, and must be run from inside `analysis/` (they use `../` paths and import `observables.py`). Newer ones are split: `*_stage1` extracts features from HepMC in parallel (`python X_stage1.py [nproc]`) and later stages cut, bootstrap and plot, so `feature_dir` and cuts must be compatible with stage 1. `*_bak*` files are old copies.
 

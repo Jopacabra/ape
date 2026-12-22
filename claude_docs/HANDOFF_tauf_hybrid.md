@@ -14,7 +14,7 @@ diagnostics.
    `tests/validate_tauf_glv_brick.py`.
 3. `ape-elastic-sampler.patch`, `ape-elastic-sampler-fix.patch`, `ape-elastic-cutoff-leading-log.patch`,
    `ape-elastic-exact-moments.patch`: `COL_MODEL: "flow_sampled"` (sampled kicks), `"flow"` (exact moments),
-   `"flow_lla"` (original leading-log `drift_integrand` / `cet_integrand`).
+   `"flow_lla"` (original leading-log `drift_integrand` / `cet_integrand`; removed 2026-12-23).
 4. `flow-rad-nn-harmonics-fix.patch` (in `flow-rad-nn`, no longer used): `compute_dNdxd2k_grid` on `main` summed only A0 over the
    `delta_z` sub-steps, so A1 and A2 (flow anisotropy of the radiation) were always zero.
 
@@ -161,7 +161,12 @@ Brick validation findings (100 GeV gluon, T = 0.3 GeV, L = 4 fm, u = 0), with th
   for every z. Negativity of the per-step rate in the old `aniso_NN` comes from the kinematic k_perp truncation at
   small L (made worse by the clock reset), not from medium suppression.
 
-## 3. Elastic: `flow`, `flow_lla`, `flow_sampled`, `flow_sampled_exact`
+## 3. Elastic: `flow`, `flow_sampled`, `flow_sampled_exact`
+
+**Since 2026-12-23 the coupling of the exchanged gluon runs** (`running_coupling.md`): sigma(q) ~ alpha_ex^2(q^2) / (q^2 + mu^2)^2, alpha_ex = min(alpha_s(q^2),
+ALPHA_MAX). Both samplers draw trials at ALPHA_MAX and keep each with probability w = (alpha_ex(q^2) / ALPHA_MAX)^2. The bracket of a(q) gets the term
+-d ln(alpha_ex^2) / d ln(q^2). The moments become M2 = int_0^{Q^2} dq^2 w q^2 / (q^2 + mu^2)^2, D_rest = M2 / 2, D_lab = D_rest - w(Q^2) Q^4 / (2 (Q^2 + mu^2)^2).
+The formulas and numbers below are for a fixed coupling, w = 1.
 
 Kernel of `flow_sampled` per scattering (SSV arXiv:2104.09513 B18, single on-shell parton as source, number distribution, i.e. with
 the E_0/E_f factor):
@@ -212,7 +217,7 @@ the E_0/E_f factor):
     along the flow from T1 + T2, up to 2% of the yield from T3 (double Born, where the limit on q_z is not uniquely defined).
 - The leading-log drift is reproduced only with Q_FACTOR = e^2 (lab frame), so the test of that limit pins e^2 itself.
 - Exact moments ("flow"): D_rest = (1/2)[ln(1+xi) - xi/(1+xi)], D_lab = (1/2)[ln(1+xi) - xi(2xi+1)/(1+xi)^2],
-  M2 = ln(1+xi) - xi/(1+xi). With Q_FACTOR = 3 in the rest frame, "flow" is within 0-20% of "flow_lla".
+  M2 = ln(1+xi) - xi/(1+xi). With Q_FACTOR = 3 in the rest frame, "flow" is within 0-20% of the leading log.
 - **Validity:** with "rest" and Q_FACTOR = 3, Q reaches p.u at p.u = 3 mu. Below, kicks put partons off shell and the energy grows: +1.5%,
   +4.5% and +24% at 3, 2 and 1 GeV in 4 fm of static medium at T = 0.3 GeV. Use it with `jet.thermalization` (the default).
 
@@ -281,8 +286,8 @@ validation are in `claude_docs/tauf_vacuum_shower.md`.** In short:
 - Seam: an emission belongs to Pythia if x_birth^mu + 2 c_1 hbar c p_a^mu / Q^2 lies at proper time below tau_0. The veto
   and the fill use the same functions (`formation.py`). Never change one side alone.
 - Every parton inherits limits on its N_0 from the branching that made it. N_1 is not limited.
-- Coupling at the seam: N_1 uses fixed g = 2 (alpha_s ~ 0.32), N_0 runs with k_perp like Pythia (~0.25 at the tau_0
-  boundary for typical jets). N_0 is therefore continuous with Pythia; the N_0 / N_1 mismatch is accepted.
+- Coupling at the seam: N_0 runs with k_perp like Pythia (~0.25 at the tau_0 boundary for typical jets) and is therefore continuous with it. Since
+  2026-12-23 the emission vertex of N_1 has the same coupling (`running_coupling.md`); it had a fixed g = 2 before.
 
 ### Baseline: the gap that the shells refill
 
