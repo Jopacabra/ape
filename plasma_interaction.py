@@ -72,6 +72,14 @@ def sigma(temp, hard_pid=21, soft_pid=21):
     return cross_section
 
 
+def scattering_density(T, hard_pid=21):
+    """
+    Density of scattering centres [GeV^3], weighted with their colour factor relative to a gluon scattering on a quark: rho_quarks + 9/4 rho_gluons
+    for a gluon, 4/9 of it for a quark. d sigma / d^2q = 2 alpha_ex^2(q^2) / (q^2 + mu^2)^2 per centre of weight 1.
+    """
+    return inv_lambda(T, hard_pid) * 8 * np.pi * mu_DeBye(T) ** 2 / (4 * np.pi * config.constants.ALPHA_MAX) ** 2
+
+
 # Function to return inverse QGP drift mean free path in units of GeV
 # Total GW cross section, as per Sievert, Yoon, et. al.
 def inv_lambda(T, hard_pid=21, soft_pid=None):
@@ -553,15 +561,14 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
                            z0=boost * t / hbarc, dz=boost * dt / hbarc,  # dz = dt for a massless particle
                            q_max=momentum_transfer_cutoff(E, mu, uperp, uz))
 
-    # Multiply by constants and the scattering rate to get dN/dxd2k properly normalized, including Casimir factor
+    # Multiply by constants and the density of scattering centres to get dN/dxd2k properly normalized, including Casimir factor
     """
-    The derivation has rho * g^4 / (q^2 + mu^2)^2 for quark scattering centers. In terms of the total cross section of the
-    radiated gluon on a quark, sigma_qg = g^4 / (8 pi mu^2), this is rho * sigma_qg * 8 pi mu^2 / (q^2 + mu^2)^2.
-    The color of the center only changes sigma, so rho * sigma summed over quarks and gluons is the inverse mean free path.
-    It is the one of the radiated gluon, whatever the parent is: the parent's color charge is in CR.
+    The derivation has g^2 rho g^4 / (q^2 + mu^2)^2 for quark scattering centers. The couplings g^2 = 4 pi alpha_s are part of the spectrum, because they
+    run with k_perp and q. The color of the center only changes the size of the cross section, by 9/4 for a gluon. What is needed is therefore
+    rho_quarks + 9/4 rho_gluons, whatever the parent is: it is the radiated gluon that scatters, and the parent's color charge is in CR.
     """
-    inv_lambda_val = inv_lambda(T=temp, hard_pid=21) * to_rest  # rho'
-    norm = CR * (4 * np.pi * config.constants.ALPHA_MAX) * (8 * np.pi * mu ** 2) * inv_lambda_val / (2 * ((2 * np.pi) ** 3))
+    centres = scattering_density(temp, hard_pid=21) * to_rest  # rho'
+    norm = CR * (4 * np.pi) ** 3 * centres / (2 * ((2 * np.pi) ** 3))
     dt_rad_dist = norm * dt_rad_dist
 
     # Correlated to the original x_values, this is the distribution in the frame with nonzero longitudinal velocity

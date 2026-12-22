@@ -9,7 +9,9 @@ What must agree, and where
 --------------------------
 Let N_c(z_a, z_b) be the explicit expected number of gluons in shell cell c from scattering centres in [z_a, z_b]:
 
-    N_c = (8 pi mu^2 / lambda_g) C_R g^2 / (2 (2 pi)^3 (2 pi)^2)  *  int_cell  [T1 + T234](x, k; E, mu, u = 0, z_a, z_b) / x  dx d^2k
+    N_c = (rho_q + 9/4 rho_g) C_R (4 pi)^3 / (2 (2 pi)^3 (2 pi)^2)  *  int_cell  [T1 + T234](x, k; E, mu, u = 0, z_a, z_b) / x  dx d^2k
+
+with the running couplings of coupling.py inside T1 and T234.
 
 For a gluon, x ends at 1/2: the softer of the two gluons is the emitted one.
 
@@ -66,12 +68,13 @@ HBARC = 0.1973269804  # GeV fm, as in ape
 def _import_stack():
     """Import ape modules."""
     import config
+    import coupling
     import hard_particles
     import plasma
     import plasma_interaction as pi
     import parton_evolution
     import radiation
-    return types.SimpleNamespace(radiation=radiation, config=config, hard_particles=hard_particles,
+    return types.SimpleNamespace(radiation=radiation, config=config, coupling=coupling, hard_particles=hard_particles,
                                  plasma=plasma, pi=pi, parton_evolution=parton_evolution,
                                  kinematic_domain=radiation.kinematic_domain)
 
@@ -94,8 +97,9 @@ class ExplicitKernel:
     """
     Raw u = 0 kernel in the convention of radiation.spectrum: (T1 + T234) / (x (2 pi)^2), with z integrated over [z0, zf] in GeV^-1.
 
-    T1(u=0) = int_0^{q_max} dq int_0^{2pi} dphi  q / (q^2 + mu^2)^2  *  4 k.q / (k^2 |k - q|^2)  *  int dz (1 - cos(omega_{k-q} z)),
-    omega_{k-q} = |k - q|^2 / (2 x E), q_max = sqrt(Q_FACTOR E mu).
+    T1(u=0) = int_0^{q_max} dq int_0^{2pi} dphi  q alpha_ex^2(q^2) / (q^2 + mu^2)^2
+              * 4 [alpha_em(l^2) / l^2 - sqrt(alpha_em(k^2) alpha_em(l^2)) k.l / (k^2 l^2)]  *  int dz (1 - cos(l^2 z / (2 x E))),
+    l = k - q, q_max = sqrt(Q_FACTOR E mu).
     Quadrature: Gauss-Legendre in q, split at q = k (log-mapped above k), and Gauss-Legendre in phi on [0, pi]
     (the integrand is even in phi).
     """
@@ -135,7 +139,10 @@ class ExplicitKernel:
             kmq2 = np.maximum(k * k + q * q - 2.0 * k * q * cphi, 1e-300)
             kq = k * q * cphi
             omega = kmq2 / (2.0 * x * E)
-            integrand = q / (q * q + mu * mu) ** 2 * 4.0 * kq / (k * k * kmq2) * _z_integral(omega, z0, zf)
+            coupling = self.s.coupling
+            alpha_l = coupling.emission(kmq2)
+            vertex = 4.0 / kmq2 * (alpha_l - np.sqrt(coupling.emission(k * k) * alpha_l) * (k * k - kq) / (k * k))
+            integrand = q * coupling.exchange(q * q) ** 2 / (q * q + mu * mu) ** 2 * vertex * _z_integral(omega, z0, zf)
             out[i] = np.einsum("xqp,xqp->x", integrand * w, np.broadcast_to(wphi[None, None, :], integrand.shape))
         return out
 
@@ -213,8 +220,7 @@ def explicit_cumulative(s, kernel, grid, E, T, CR, z_values, terms="all", n_sub=
     """
     mu = s.pi.mu_DeBye(T=T)
     # Same prefactor as aniso_rad_dist, so it is checked independently in tests/test_tauf_radiation.py, not here
-    norm = (CR * 4.0 * np.pi * s.config.constants.ALPHA_MAX * 8.0 * np.pi * mu ** 2 * s.pi.inv_lambda(T, hard_pid=21)
-            / (2.0 * (2.0 * np.pi) ** 3))
+    norm = CR * (4.0 * np.pi) ** 3 * s.pi.scattering_density(T, hard_pid=21) / (2.0 * (2.0 * np.pi) ** 3)
     out = np.zeros((len(z_values), grid.n_kperp, grid.n_omega))
 
     if n_sub == 0:

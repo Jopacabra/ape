@@ -5,44 +5,62 @@ For one step [z0, z0 + dz] of path, spectrum() returns
 
     dN / (dx d^2k) = 1 / (x (2 pi)^2) * [A0 + A1 cos(phi) + A2 cos(2 phi)],
 
-without the coupling, Casimir factor and density (see plasma_interaction.aniso_rad_dist). phi is the angle between k and u_perp.
-There are four terms, T1 (the GLV bracket and its flow correction) to T4. Their integral over the momentum transfer q is
+without the Casimir factor and the density of scattering centres (see plasma_interaction.aniso_rad_dist). phi is the angle between k and
+u_perp. There are four terms, T1 (the GLV bracket and its flow correction) to T4. Their integral over the momentum transfer q is
 
-    int d^2q / (q^2 + mu^2)^2 * [...],   |q| < q_max,   and over z within the step in closed form.
+    int d^2q alpha_s^2(q^2) / (q^2 + mu^2)^2 * [...],   |q| < q_max,   and over z within the step in closed form.
 
 All quantities are in powers of GeV, and E, z and u_perp are given in the frame where the fluid has no velocity along the
 parton (u_z = 0).
 
+Coupling (coupling.py)
+----------------------
+The spectrum has three powers of alpha_s. Two belong to the exchanged gluon and depend on its momentum transfer: alpha_ex^2(q^2), inside the q
+integral. The third belongs to the emission. A gluon that is emitted before the scattering has l = k - q at its emission, not k. With
+H = k / k^2 (emission with k) and C = l / l^2 (emission with l, then scattered), at u = 0,
+
+    T1 = 4 [alpha_em(l^2) C^2 - sqrt(alpha_em(k^2) alpha_em(l^2)) C.H] (1 - cos),       T2 - T4 ~ H^2: alpha_em(k^2).
+
+The scale of C^2 is not a choice: this is a gluon of the vacuum spectrum N_0 at l, moved to k by an elastic scattering. The interference is one: an
+amplitude sqrt(alpha_em) for each emission. T1 and T2 contain the derivative d sigma / dq^2, which also acts on alpha_ex^2. T3 and T4 are derived for
+the poles of the Gyulassy-Wang potential, and there alpha_ex^2(q^2) is a prescription: it multiplies the integrand and is not differentiated.
+
 T1
 --
 The LPM phase of T1 is l^2 z / (2 x E) with l = k - q. It does not depend on the angle between k and l, so with l instead of q
-as the integration variable, the angle can be integrated in closed form. With D = q^2 + mu^2 = a - b cos(angle),
+as the integration variable, the angle can be integrated first. With D = q^2 + mu^2 = a - b cos(angle),
 
-    a = k^2 + l^2 + mu^2,   b = 2 k l,   m = k^2 - l^2 - mu^2,   J_n = int d(angle) / D^n   over the angles with |k - l| < q_max,
+    a = k^2 + l^2 + mu^2,   b = 2 k l,   m = k^2 - l^2 - mu^2,   s = d ln(alpha_ex^2) / d(q^2),
+    W_n = int d(angle) alpha_ex^2 / D^n,   V_n = int d(angle) alpha_ex^2 / D^n (s - 2 / D)     over the angles with |k - l| < q_max,
 
-what is left is one integral over l for each harmonic:
+what is left is one integral over l for each harmonic. With alpha_l = alpha_em(l^2) and g = sqrt(alpha_em(k^2) alpha_em(l^2)),
 
-    A0 = int dl 2 / (k^2 l) [m J_2 + J_1] Z(l)
-    A1 = -u_perp / (x E) int dl 2 / (k^2 l) { 2 k [(k^2 + mu^2) J_2 - J_1] - (2 k^2 - l^2) / (2 k) [m^2 J_3 + 2 m J_2 + J_1] } Z(l)
+    A0 = int dl 2 / (k^2 l) [2 k^2 alpha_l W_2 - g (a W_2 - W_1)] Z(l)
+    A1 = u_perp / (x E) int dl 4 / l {alpha_l [-(a W_2 - W_1) / k - h (m V_2 + V_1)]
+                                      + g [l^2 W_2 / k + h / (2 k^2) (a m V_2 + (a - m) V_1 - V_0)]} Z(l),      h = (2 k^2 - l^2) / (4 k)
     Z(l) = int dz [1 - cos(l^2 z / (2 x E))].
 
-The J_n depend on k but not on x or z, so they are computed once per k. The integrand peaks at l = k with width mu (q = 0).
+The W_n and V_n are integrated numerically, in an angle in which 1 / D is a cosine (_angular_integrals). They depend on k but not on x or z, so they are
+computed once per k. Where the exchange is frozen for all q < q_max, they are closed forms. The integrand peaks at l = k with width mu (q = 0).
 
 T2 - T4
 -------
-Their phase is k^2 z / (2 x E), so the integrals over q and z factorize. Those over q are closed forms (T2, T4) or a smooth 1D
-integral (T3), and depend on neither x nor k.
+Their phase is k^2 z / (2 x E), so the integrals over q and z factorize. Those over q depend on neither x nor k. They are 1D integrals, with the angle of q
+in closed form.
 """
 import math
 from functools import lru_cache
 
 import numpy as np
-from scipy.special import ellipe, ellipk, elliprf, elliprj
+from scipy.special import ellipe, ellipk
+
+import coupling
 
 N_NODES = (32, 48, 16)  # Gauss-Legendre nodes in the three segments of the l integral, see _t1_nodes
 # Phase between neighbouring nodes from which the cosine fades out, and from which it is dropped. The l integral of a cosine
 # that the nodes do not resolve is negligible, but a sum over such nodes is not.
 PHASE_FADE = (1.6, 3.1)
+N_ANGLE = 12  # nodes of the angular integrals of T1
 _SINC = [(-1) ** n * math.pi ** (2 * n) / math.factorial(2 * n + 1) for n in range(10)]  # sin(pi r) / (pi r) in powers of r^2
 _BLOCK = 128  # Points (x, k_perp) done at a time in T1. Keeps the arrays in the processor's cache; no effect on the result.
 
@@ -88,22 +106,40 @@ def _gauss_legendre(n):
 # T1 #
 ######
 def _angular_integrals(k, l, mu, q_max):
-    """J_1, J_2, J_3 (see above). The angles with |k - l| < q_max are |angle| < acos(cos_lim), or all of them."""
+    """
+    W_1, W_2, V_0, V_1, V_2 (see above). The angles with |k - l| < q_max are |angle| < acos(cos_lim), or all of them.
+
+    With tan(t / 2) = sqrt((a + b) / (a - b)) tan(angle / 2), d(angle) / D = dt / r and 1 / D = (a + b cos(t)) / r^2, r^2 = a^2 - b^2. The peak of
+    1 / D^n at q = 0 is gone, and Gauss-Legendre in t needs few nodes.
+    """
     a, b = k ** 2 + l ** 2 + mu ** 2, 2.0 * k * l
     minus, plus = (k - l) ** 2 + mu ** 2, (k + l) ** 2 + mu ** 2  # a - b and a + b
-    r2 = minus * plus  # a^2 - b^2
-    cos_lim = (k ** 2 + l ** 2 - q_max ** 2) / b
-    full = cos_lim <= -1.0
-    cos_lim = np.clip(cos_lim, -1.0, 1.0)
-    edge = np.where(full, 0.0, 2.0 * b * np.sqrt((1.0 - cos_lim) * (1.0 + cos_lim)))  # boundary terms of the recursion
-    D_lim = q_max ** 2 + mu ** 2
-    half = np.full(full.shape, 0.5 * np.pi)
-    cut = ~full
-    half[cut] = np.arctan2(np.sqrt((plus * (1.0 - cos_lim))[cut]), np.sqrt((minus * (1.0 + cos_lim))[cut]))
-    J1 = 4.0 * half / np.sqrt(r2)
-    J2 = (a * J1 + edge / D_lim) / r2
-    J3 = (3.0 * a * J2 - J1 + edge / D_lim ** 2) / (2.0 * r2)
-    return J1, J2, J3
+    r2 = minus * plus
+    cos_lim = np.clip((k ** 2 + l ** 2 - q_max ** 2) / b, -1.0, 1.0)
+    t_lim = 2.0 * np.arctan2(np.sqrt(plus * (1.0 - cos_lim)), np.sqrt(minus * (1.0 + cos_lim)))
+    jacobian = t_lim / np.sqrt(r2)  # 2 (even in the angle) * t_lim / 2 / r
+    if q_max <= coupling.freezing_scale():  # constant coupling: 1 / D^n is a polynomial in cos(t)
+        sin, cos = np.sin(t_lim), np.cos(t_lim)
+        alpha2 = coupling.exchange(0.0) ** 2
+        half = 2.0 / np.sqrt(r2) * alpha2
+        W1 = half * t_lim
+        W2 = half * (a * t_lim + b * sin) / r2
+        W3 = half * ((a * a + 0.5 * b * b) * t_lim + (2.0 * a + 0.5 * b * cos) * b * sin) / r2 ** 2
+        return W1, W2, -2.0 * W1, -2.0 * W2, -2.0 * W3
+    t, w = _gauss_legendre(N_ANGLE)
+    inv_D = (a[..., None] + b[..., None] * np.cos(0.5 * t_lim[..., None] * (t + 1.0))) / r2[..., None]
+    q2 = np.maximum(1.0 / inv_D - mu ** 2, 1e-12)
+    weight, slope = coupling.exchange_squared(q2)
+    weight *= w
+    s = slope / q2
+    s -= 2.0 * inv_D
+    s *= weight
+    W1 = weight.sum(axis=-1)
+    weight *= inv_D
+    V1 = s.sum(axis=-1)
+    V2 = np.einsum("...i,...i->...", s, inv_D)
+    s /= inv_D
+    return tuple(jacobian * v for v in (W1, weight.sum(axis=-1), s.sum(axis=-1), V1, V2))
 
 
 def _t1_nodes(k, mu, q_max, n_nodes):
@@ -128,12 +164,13 @@ def _t1_nodes(k, mu, q_max, n_nodes):
         weights.append(0.25 * mu * (b - a) * w * (e + 1.0 / e))  # 0.5 (b - a) w mu cosh(t)
     l, w = np.maximum(np.concatenate(nodes, axis=1), 1e-12), np.concatenate(weights, axis=1)
 
-    J1, J2, J3 = _angular_integrals(k, l, mu, q_max)
-    m = k ** 2 - l ** 2 - mu ** 2
-    pref = 2.0 * w / (k ** 2 * l)
-    f0 = pref * (m * J2 + J1)
-    f1 = -pref * (2.0 * k * ((k ** 2 + mu ** 2) * J2 - J1)
-                  - (2.0 * k ** 2 - l ** 2) / (2.0 * k) * (m ** 2 * J3 + 2.0 * m * J2 + J1))
+    W1, W2, V0, V1, V2 = _angular_integrals(k, l, mu, q_max)
+    a, m, h = k ** 2 + l ** 2 + mu ** 2, k ** 2 - l ** 2 - mu ** 2, (2.0 * k ** 2 - l ** 2) / (4.0 * k)
+    alpha_l = coupling.emission(l ** 2)
+    g = np.sqrt(coupling.emission(k ** 2) * alpha_l)
+    f0 = 2.0 * w / (k ** 2 * l) * (2.0 * k ** 2 * alpha_l * W2 - g * (a * W2 - W1))
+    f1 = 4.0 * w / l * (g * (l ** 2 * W2 / k + h / (2.0 * k ** 2) * (a * m * V2 + (a - m) * V1 - V0))
+                        - alpha_l * ((a * W2 - W1) / k + h * (m * V2 + V1)))
     return l, w, f0, f1
 
 
@@ -219,35 +256,33 @@ def t1_harmonics(x, k_perp, ix, ik, E, mu, u_perp, z0, dz, q_max, n_nodes=N_NODE
 ###########
 # T2 - T4 #
 ###########
-def _ellippi(n, m):
-    """Complete elliptic integral of the third kind."""
-    return elliprf(0.0, 1.0 - m, 1.0) + n / 3.0 * elliprj(0.0, 1.0 - m, 1.0, 1.0 - n)
-
-
-def _t2_qint(mu, q_max):
-    return np.pi * q_max ** 2 * (3.0 * q_max ** 2 + 4.0 * mu ** 2) / (mu ** 2 * (q_max ** 2 + mu ** 2) ** 2)
-
-
-def _t3_qint(mu, u_perp, q_max, n_nodes=32):
-    """The angle of q is integrated in terms of elliptic integrals, |q| numerically."""
+def _q_integrals(mu, u_perp, q_max, n_nodes=24):
+    """
+    int d^2q alpha_ex^2(q^2) / (q^2 + mu^2)^2 [...] of T2, T3 and T4. The angle of q is integrated in terms of elliptic integrals, |q| with
+    Gauss-Legendre in asinh(q / mu), split where the coupling freezes.
+    """
     t, w = _gauss_legendre(n_nodes)
-    q = 0.5 * q_max * (t + 1.0)
+    edges = np.arcsinh(np.array([0.0, min(coupling.freezing_scale(), q_max), q_max]) / mu)
+    half = 0.5 * np.diff(edges)[:, None]
+    s = (edges[:-1, None] + half * (t + 1.0)).ravel()
+    q = mu * np.sinh(s)
+    w = (half * w).ravel() * mu * np.cosh(s) * q  # q dq
     Q, M, U = q ** 2, mu ** 2, u_perp ** 2
     B = Q + M
+    alpha2, slope = coupling.exchange_squared(Q)
+    w = w * alpha2
+    t2 = 2.0 * np.pi * np.dot(w, (4.0 - 2.0 * Q / B + slope) / B ** 2)
+    ell_e, ell_k = ellipe(Q * U / B), ellipk(Q * U / B)
     P = 4.0 * (4.0 * Q ** 2 * (1.0 - U) + Q * M * (1.0 + 4.0 * U) - 3.0 * M ** 2)
-    val = np.sqrt(B) * (P * ellipe(Q * U / B) / (Q * (1.0 - U) + M) - 8.0 * (Q - M) * ellipk(Q * U / B)) / B ** 3
-    return 0.5 * q_max * np.dot(w, val * q)
-
-
-def _t4_qint(mu, u_perp, q_max):
-    uu, B = u_perp ** 2, q_max ** 2 + mu ** 2
-    return 2.0 * np.pi / (mu * np.sqrt(1.0 - uu)) - 4.0 * _ellippi(uu, uu * q_max ** 2 / B) / np.sqrt(B)
+    t3 = np.dot(w, np.sqrt(B) * (P * ell_e / (Q * (1.0 - U) + M) - 8.0 * (Q - M) * ell_k) / B ** 3)
+    t4 = 4.0 * np.dot(w, ell_e / (np.sqrt(B) * (Q * (1.0 - U) + M)))
+    return t2, t3, t4
 
 
 def t234_harmonics(x, k_perp, E, mu, u_perp, z0, dz, q_max):
     """A0 (T3 + T4), A1 (T2) and A2 (T4). x and k_perp broadcast against each other."""
     x, k_perp = np.asarray(x, dtype=float), np.asarray(k_perp, dtype=float)
-    t2, t3, t4 = _t2_qint(mu, q_max), _t3_qint(mu, u_perp, q_max), _t4_qint(mu, u_perp, q_max)
+    t2, t3, t4 = _q_integrals(mu, u_perp, q_max)
 
     kk, uu = k_perp ** 2, u_perp ** 2
     rate = kk / (2.0 * x * E)
@@ -256,7 +291,8 @@ def t234_harmonics(x, k_perp, E, mu, u_perp, z0, dz, q_max):
     A0 = (0.5 * t3 + (1.0 - 0.5 * uu) * t4) * sin / (x * E * kk)  # kk (1 - uu) + (k.u)^2, (k.u)^2 = kk uu (1 + cos 2 phi) / 2
     A1 = t2 * cos * u_perp / (x * E * k_perp)
     A2 = 0.5 * uu * t4 * sin / (x * E * kk)
-    return A0, A1, A2
+    alpha_k = coupling.emission(kk)
+    return alpha_k * A0, alpha_k * A1, alpha_k * A2
 
 
 ############
@@ -264,7 +300,8 @@ def t234_harmonics(x, k_perp, E, mu, u_perp, z0, dz, q_max):
 ############
 def spectrum(x, k_perp, phi, E, mu, u_perp, z0, dz, q_max, t234=True):
     """
-    Spectrum of one step on the grid of k_perp [GeV], phi and x, shape (n_k, n_phi, n_x). Zero outside the kinematic limits.
+    Spectrum of one step on the grid of k_perp [GeV], phi and x, shape (n_k, n_phi, n_x), with the coupling alpha_em alpha_ex^2 (see above) and
+    without the Casimir factor and the density of the medium. Zero outside the kinematic limits.
 
     E [GeV], u_perp: energy of the parton and transverse velocity of the fluid, in the frame with u_z = 0
     z0, dz [1/GeV]: start of the step since the parton's birth, and its length, in the same frame

@@ -13,11 +13,17 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import config  # noqa: E402
+import coupling  # noqa: E402
 import radiation  # noqa: E402
+from tests.fixed_coupling import fixed_coupling  # noqa: E402
 
 
 def integrand(qx, qy, kx, ky, x, E, mu, u, z0, dz):
-    """T1 + T2 + T3 + T4 (https://arxiv.org/abs/2406.14628) at one q, integrated over the step, with u_perp = u along x."""
+    """
+    T1 + T2 + T3 + T4 (https://arxiv.org/abs/2406.14628) at one q, integrated over the step, with u_perp = u along x. The paper's formula,
+    for a fixed coupling, which is left out.
+    """
     kk, ku = kx ** 2 + ky ** 2, kx * u
     lx, ly = kx - qx, ky - qy  # l = k - q
     ll, qq, kq, qu = lx ** 2 + ly ** 2, qx ** 2 + qy ** 2, kx * qx + ky * qy, qx * u
@@ -37,19 +43,49 @@ def integrand(qx, qy, kx, ky, x, E, mu, u, z0, dz):
                  + (t3 + t4) * z_integral(np.sin, rate_k))
 
 
+def running_integrand(qx, qy, kx, ky, x, E, mu, u, z0, dz):
+    """
+    The same with running couplings, to first order in u for T1 and T2. T1 is split into the gluon that was emitted before the scattering,
+    C^2 with C = l / l^2, and its interference with emission after it, C.H. T3 and T4 keep the derivative of the Gyulassy-Wang potential.
+    """
+    kk, ku = kx ** 2 + ky ** 2, kx * u
+    lx, ly = kx - qx, ky - qy
+    ll, qq, lu, kl, lq, qu = lx ** 2 + ly ** 2, qx ** 2 + qy ** 2, lx * u, kx * lx + ky * ly, lx * qx + ly * qy, qx * u
+    xE, h = x * E, 1e-4 * (qq + 1e-3)
+    exchange2 = lambda qq: coupling.exchange(qq) ** 2  # noqa: E731
+    d_exchange2 = (exchange2(qq + h) - exchange2(np.maximum(qq - h, 0.0))) / (h + np.minimum(h, qq))
+    v2, gw_slope = exchange2(qq) / (qq + mu ** 2) ** 2, -2.0 / (qq + mu ** 2)
+    slope = gw_slope + d_exchange2 / exchange2(qq)
+    RR = qq + mu ** 2 - qu ** 2
+    alpha_l, alpha_k = coupling.emission(ll), coupling.emission(kk)
+
+    def z_integral(function, rate):
+        return dz * function(rate * (z0 + dz / 2)) * np.sinc(rate * dz / (2 * np.pi))
+    potential = -qu * (2 * kk - ll) / (2 * xE) * slope
+    c2 = 4 / ll * (1 - 2 * lu / xE + potential)
+    ch = -4 / (kk * ll) * (kl * (1 + potential) - kk * lu / xE + ku * lq / xE)
+    t2 = ku / (xE * kk) * (4 + qq * slope)
+    t3 = (-(mu ** 2 * (qu ** 4 + 6 * qu ** 2 * RR - 3 * RR ** 2) - 2 * RR * (qu ** 4 - RR ** 2)) * gw_slope
+          / (4 * RR ** 1.5 * xE * kk))
+    t4 = (kk * (1 - u ** 2) + ku ** 2) / (xE * kk ** 2) * (RR + qu ** 2) ** 2 / RR ** 1.5
+    return v2 * ((alpha_l * c2 + np.sqrt(alpha_l * alpha_k) * ch) * (dz - z_integral(np.cos, ll / (2 * xE)))
+                 + alpha_k * t2 * (dz - z_integral(np.cos, kk / (2 * xE))) + alpha_k * (t3 + t4) * z_integral(np.sin, kk / (2 * xE)))
+
+
 def cutoff(E, mu, u_perp, factor=3.0):
     """Limit of q as in production (CUTOFF_FRAME "rest")."""
     return np.sqrt(factor * E / np.sqrt(1 - u_perp ** 2) * mu)
 
 
-def direct(x, k, phi, E, mu, u_perp, z0, dz, q_max, n=300, n_angle=900):
-    """Integral over q in polar coordinates: Gauss-Legendre in |q|, split at |q| = k, and uniform in the angle."""
+def direct(function, x, k, phi, E, mu, u_perp, z0, dz, q_max, n=300, n_angle=900):
+    """Integral over q in polar coordinates: Gauss-Legendre in |q|, split at |q| = k and where the coupling freezes, and uniform in the angle."""
     angle = 2 * np.pi * (np.arange(n_angle) + 0.5) / n_angle
     t, w = np.polynomial.legendre.leggauss(n)
     total = 0.0
-    for lo, hi in ((0.0, min(k, q_max)), (min(k, q_max), q_max)):
+    edges = np.unique(np.clip([0.0, k, coupling.freezing_scale(), q_max], 0.0, q_max))
+    for lo, hi in zip(edges[:-1], edges[1:]):
         q = 0.5 * (lo + hi) + 0.5 * (hi - lo) * t
-        val = integrand(q[:, None] * np.cos(angle), q[:, None] * np.sin(angle), k * np.cos(phi), k * np.sin(phi),
+        val = function(q[:, None] * np.cos(angle), q[:, None] * np.sin(angle), k * np.cos(phi), k * np.sin(phi),
                         x, E, mu, u_perp, z0, dz)
         total += np.sum(0.5 * (hi - lo) * w * q * val.mean(axis=1)) * 2 * np.pi
     return total / (x * (2 * np.pi) ** 2)
@@ -59,11 +95,22 @@ class TestSpectrum(unittest.TestCase):
     PHI = np.array([0.0, 0.7, np.pi / 2, 2.5])
 
     def compare(self, x, k, **kw):
+        """
+        With a fixed coupling against the paper's formula, and with the running one, where the exchange is frozen up to 4.7 GeV (ALPHA_MAX = 0.27) or
+        runs nearly everywhere (0.6).
+        """
+        with fixed_coupling(0.4):
+            self.compare_one(lambda *args: 0.4 ** 3 * integrand(*args), x, k, **kw)
+        for alpha_max in (0.27, 0.6):
+            with mock.patch.object(config.constants, "ALPHA_MAX", alpha_max):
+                self.compare_one(running_integrand, x, k, **kw)
+
+    def compare_one(self, function, x, k, **kw):
         """The formulas with many nodes, then the nodes used in production, relative to the size of T1 (T1 - T4 can cancel)."""
-        expected = np.array([direct(x, k, phi, **kw) for phi in self.PHI])
+        expected = np.array([direct(function, x, k, phi, **kw) for phi in self.PHI])
         fine = lambda *args: radiation_t1(*args, n_nodes=(400, 500, 100))  # noqa: E731
         radiation_t1 = radiation.t1_harmonics
-        with mock.patch.object(radiation, "t1_harmonics", fine):
+        with mock.patch.multiple(radiation, t1_harmonics=fine, N_ANGLE=80):
             result = radiation.spectrum(np.array([x]), np.array([k]), self.PHI, **kw)[0, :, 0]
             t1 = radiation.spectrum(np.array([x]), np.array([k]), self.PHI, t234=False, **kw)[0, :, 0]
         self.assertTrue(np.all(result != 0.0))
@@ -82,6 +129,23 @@ class TestSpectrum(unittest.TestCase):
                 (0.05, 2.0, dict(E=300.0, mu=0.5, u_perp=0.2, z0=0.0, dz=20.0)),  # the whole path as one step
                 (0.30, 1.0, dict(E=20.0, mu=0.35, u_perp=0.3, z0=0.0, dz=0.5))):
             self.compare(x, k, q_max=cutoff(kw["E"], kw["mu"], kw["u_perp"]), **kw)
+
+    def test_split_by_vertex(self):
+        """With a fixed coupling, the parts with different scales add up to the paper's formula, at every q."""
+        rng = np.random.default_rng(4)
+        q, k = rng.normal(size=(2, 2, 200))
+        args = (*q, *k, 0.3, 20.0, 0.5, 0.4, 3.0, 0.5)
+        with fixed_coupling(0.3):
+            np.testing.assert_allclose(running_integrand(*args), 0.3 ** 3 * integrand(*args), rtol=1e-9)
+
+    def test_frozen_exchange(self):
+        """The closed angular integrals below the freezing scale are the numerical ones."""
+        k, l = np.geomspace(0.5, 10.0, 12)[:, None], np.geomspace(0.01, 14.0, 60)[None, :]
+        with mock.patch.object(config.constants, "ALPHA_MAX", 0.2):
+            closed = radiation._angular_integrals(k, l, 0.5, 5.0)
+            with mock.patch.object(coupling, "freezing_scale", lambda: 0.0), mock.patch.object(radiation, "N_ANGLE", 40):
+                for a, b in zip(closed, radiation._angular_integrals(k, l, 0.5, 5.0)):
+                    np.testing.assert_allclose(a, b, rtol=1e-10, atol=1e-13 * np.abs(a).max())
 
     def test_any_cutoff(self):
         """The limit of q is an input: below and above k_perp, and without any relation to E."""
@@ -119,7 +183,8 @@ class TestSpectrum(unittest.TestCase):
                 self.assertLessEqual((np.abs(a - b) * weight).sum(), 1e-2 * np.abs(b * weight).sum())
 
     def test_three_variables(self):
-        """T1 depends only on k / mu, q_max / mu and z mu^2 / (x E), up to prefactors. Thin step."""
+        """With a fixed coupling, T1 depends only on k / mu, q_max / mu and z mu^2 / (x E), up to prefactors. Thin step."""
+        self.enterContext(fixed_coupling(0.3))
         kappa, eps, zeta = 2.5, 60.0, 1.3
         reduced = []
         for x, mu, u in ((0.1, 0.3, 0.2), (0.3, 0.9, 0.5), (0.2, 0.5, 0.97)):

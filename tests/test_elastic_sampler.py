@@ -481,7 +481,7 @@ class TestSharedCutoff(unittest.TestCase):
         for Q_factor, frame in ((3.0, "rest"), (3.0, "lab"), (0.5, "lab")):  # p.u = 2 E
             config.jet.elastic.Q_FACTOR, config.jet.elastic.CUTOFF_FRAME = Q_factor, frame
             n.append(float(pi.aniso_rad_dist(**args)[0, 0, 0]))
-        self.assertGreater(abs(n[1] / n[0] - 1), 1e-2)
+        self.assertGreater(abs(n[1] / n[0] - 1), 3e-3)  # 1.5% with a fixed coupling. alpha_ex^2 falls with q, which halves it
         self.assertGreater(abs(n[2] / n[0] - 1), 5e-2)
 
     def test_tilt_of_the_region(self):

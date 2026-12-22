@@ -18,6 +18,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config  # noqa: E402
+import coupling  # noqa: E402
 import hard_particles  # noqa: E402
 import plasma  # noqa: E402
 import plasma_interaction as pi  # noqa: E402
@@ -29,10 +30,10 @@ from radiation import kinematic_domain, spectrum  # noqa: E402
 def stub_spectrum(x, k_perp, phi, E, mu, u_perp, z0, dz, q_max, t234=True):
     """
     Analytic stand-in for radiation.spectrum. Positive, anisotropic:
-    A0 * (1 + 0.8 * u_perp * cos(phi)), with A0 ~ dz (1 - cos(omega_k z)) / (x k^2).
+    A0 * (1 + 0.8 * u_perp * cos(phi)), with A0 ~ dz (1 - cos(omega_k z)) / (x k^2), and a fixed coupling ALPHA_MAX.
     """
     k, phi, x = np.asarray(k_perp)[:, None, None], np.asarray(phi)[None, :, None], np.asarray(x)[None, None, :]
-    A0 = dz * (1.0 - np.cos(k ** 2 / (2 * x * E) * (z0 + dz / 2))) / (x * k ** 2) * 2e-2
+    A0 = dz * (1.0 - np.cos(k ** 2 / (2 * x * E) * (z0 + dz / 2))) / (x * k ** 2) * 2e-2 * config.constants.ALPHA_MAX ** 3
     grid = A0 * (1.0 + 0.8 * u_perp * np.cos(phi))
     _, _, kmin, kmax2, valid = kinematic_domain(x, E, mu, u_perp)
     return np.where(valid & (k > kmin) & (k ** 2 < kmax2), grid, 0.0)
@@ -605,13 +606,14 @@ class TestRapidityIndependence(unittest.TestCase):
 
 class TestNormalization(unittest.TestCase):
     """
-    Absolute normalization and x dependence of N_1, against a reference built from two ingredients only: the vacuum
-    spectrum n_0(k) = C_R alpha_s / (pi^2 x k^2), and the elastic cross section sigma. With H = k/k^2, C = (k-q)/(k-q)^2,
+    Absolute normalization, x dependence and couplings of N_1, against a reference built from two ingredients only: the vacuum
+    spectrum n_0(k) = C_R alpha_s(k^2) / (pi^2 x) H^2, and the elastic cross section d sigma / d^2q = 2 alpha_ex^2(q^2) / (q^2 + mu^2)^2 of a gluon
+    and a quark. With H = k/k^2, C = (k-q)/(k-q)^2, and the amplitudes h = sqrt(alpha_s(k^2)) H and c = sqrt(alpha_s((k-q)^2)) C,
 
-        dN_1/(dx d^2k) = C_R alpha_s / (pi^2 x) * rho sigma int dz int d^2q P(q) (|H - C|^2 + C^2 - H^2) (1 - cos)
+        dN_1/(dx d^2k) = C_R / (pi^2 x) * int dz int d^2q rho d sigma / d^2q (|h - c|^2 + c^2 - h^2) (1 - cos).
 
-    and P(q) = mu^2 / (pi (q^2 + mu^2)^2), the normalized distribution of kicks. The last two terms move vacuum gluons from
-    k - q to k, at the rate rho sigma at which a gluon scatters. This fixes every factor of x, E and 2 pi.
+    The last two terms move vacuum gluons from k - q to k, at the rate at which a gluon scatters. This fixes every factor of x, E and 2 pi, and the
+    scales of all three couplings.
     """
     T, E, DT, HBARC = 0.3, 100.0, 0.1, 0.1973269804
 
@@ -623,15 +625,15 @@ class TestNormalization(unittest.TestCase):
         d2q = q * (q_max / n) * (2.0 * np.pi / n)
         lx, ly = k - q * np.cos(phi), -q * np.sin(phi)  # k - q
         l2 = lx ** 2 + ly ** 2
-        B2 = (1.0 / k - lx / l2) ** 2 + (ly / l2) ** 2
+        h, c = np.sqrt(coupling.emission(k ** 2)) / k, np.sqrt(coupling.emission(l2) / l2)  # the amplitude of l is along l
+        B2 = (h - c * lx / np.sqrt(l2)) ** 2 + c ** 2 * ly ** 2 / l2
         w = l2 / (2.0 * omega)
         phase = (z1 - z0) - (np.sin(w * z1) - np.sin(w * z0)) / w
-        bracket = np.sum(d2q * mu ** 2 / (np.pi * (q ** 2 + mu ** 2) ** 2) * (B2 + 1.0 / l2 - 1.0 / k ** 2) * phase)
+        bracket = np.sum(d2q * 2.0 * coupling.exchange(q ** 2) ** 2 / (q ** 2 + mu ** 2) ** 2 * (B2 + c ** 2 - h ** 2) * phase)
         # Scattering rate of the radiated gluon in an ideal gas of gluons, u and d quarks. The cross section follows the
         # Casimir of the centre: 3 for gluons, 4/3 for quarks
         n_g, n_q = (1.2020569 * dof / np.pi ** 2 * self.T ** 3 for dof in (16.0, 0.75 * 24.0))
-        rate = (4.0 * np.pi * config.constants.ALPHA_MAX) ** 2 / (8.0 * np.pi * mu ** 2) * (n_q + 9.0 / 4.0 * n_g)
-        return CR * config.constants.ALPHA_MAX / (np.pi ** 2 * x) * rate * bracket
+        return CR / (np.pi ** 2 * x) * (n_q + 9.0 / 4.0 * n_g) * bracket
 
     def test_vacuum_spectrum_times_scattering_rate(self):
         use_spectrum(self, leading_term)
