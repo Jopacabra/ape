@@ -176,6 +176,26 @@ results by only a few percent, which is direct evidence that the seam is consist
   alpha_s = 0.36. 48 - 165 GeV alone: 1.938 +- 0.175. "birth": 2.124 +- 0.098. The fit of 2026-12-18 ("birth", older code) gave 2.176 +- 0.091;
   at fixed g, R_AA is now 0.02 - 0.04 lower on average over the bins. As before, the model's R_AA rises more slowly with p_T than the data's. Results:
   `coupling_fit/output_2026-12-22_{current,birth}/` (not in git).
+- **Jets against hadrons** (2026-12-23, code of 36dfc9f, `FRAME` "current", no soft-parton limit, 9324 events, the same events for hadrons and
+  jets; `coupling_fit/output_jets_36dfc9f/`, not in git). Separate fits of g; differences with the simulation error from shared bootstrap replicas:
+
+  | data | g | g - g(hadrons) |
+  |---|---|---|
+  | CMS charged hadrons, 19 - 165 GeV | 2.118 +- 0.094 | |
+  | hadrons 19 - 48 / 48 - 165 GeV | 2.126 +- 0.093 / 1.930 +- 0.181 | |
+  | ATLAS jets R = 0.4, 79 - 199 GeV (30-40% + 40-50%) | 1.844 +- 0.059 | -0.27 +- 0.11 |
+  | CMS jets R = 0.4 / 0.6 / 1.0, 250 - 400 GeV | 1.754 +- 0.119 / 1.616 +- 0.148 / 1.552 +- 0.196 | -0.36 / -0.50 / -0.57 (+- 0.15 - 0.22) |
+  | ALICE charged jets R = 0.4 / 0.6, 30 - 120 GeV | 1.992 +- 0.143 / 2.094 +- 0.225 | -0.13 +- 0.17 / -0.02 +- 0.24 |
+
+  - The jet data agree with each other (ATLAS - CMS at R = 0.4: 0.09 +- 0.13; ALICE lies between jets and hadrons, within ~1 sigma of both,
+    because of its 17 - 23% systematic errors). The tension is between hadrons and jets: ~2.5 sigma for ATLAS.
+  - Within the hadrons, 19 - 48 GeV minus 48 - 165 GeV is +0.20 +- 0.13 (correlated data errors included; +0.17 +- 0.11 to +0.30 +- 0.10 for
+    correlation lengths 0 to infinity): a hint, not established, that the model's loss has the wrong dependence on energy, with the
+    high-pT hadrons (1.93) on the side of the jets. The full hadron fit is ~ the low-pT one because those bins have the smallest errors.
+  - g falling with R in CMS (1.75, 1.62, 1.55) is what the missing medium response would do; restoring it would raise the jets' g, towards
+    the hadrons. A fixed coupling is a candidate for the energy dependence. Neither is tested.
+  - The soft-parton limit of the fit (5 GeV or 5% of pTHat) does not matter for hadrons (2.126 vs 2.118) but raises jet R_AA by 15 - 35%
+    (pilot, `coupling_fit/README.md`); it is now off.
 - **Soft form of N_1** (noted 2026-12-22): N_0 uses the full leading-order splitting functions, N_1 the soft limit of GLV. That limit is more than
   P(x) -> 2 C_R / x: it also drops the emitter's own scattering after the split and the (1 - x) in the formation time. Ending N_1 of gluons at
   x = 1/2 is exact for a kernel symmetric in x <-> 1 - x, but the soft form is symmetric only to leading order in x.
