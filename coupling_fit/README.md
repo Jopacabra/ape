@@ -24,7 +24,7 @@ left out (`--retry-failed` tries it again).
    are still needed are kept.
 3. Adds events until the simulation contributes less than `TARGET_ERROR` to the error of g, or `MAX_EVENTS` is reached.
 
-In `coupling_fit/output/` (or `--out DIR`): `result.json`, `fit.png`, `log.txt`, and the events in `chunks/`. To improve a finished fit,
+In `coupling_fit/output/` (or `--out DIR`): `result.json`, `fit.png`, `fit_jets.png`, `log.txt`, and the events in `chunks/`. To improve a finished fit,
 lower `TARGET_ERROR` in `settings.yml` and run the command again.
 
 `settings.yml` says which settings can be changed at any time. The others, `ape_config.yml` and the physics code are compared with those
@@ -53,6 +53,24 @@ power of g. Then g is fitted to the data with the errors of data and simulation,
   and the fitted g is a compromise.
 - **Not included** in the error of g: nuclear PDFs (the hard events are pp in both cases), fluctuations of the medium (one averaged event),
   and the uncertainty of the model itself.
+
+## Jets
+
+The same events also give the R_AA of inclusive jets (`generate.py`): anti-kT, E-scheme, truth level, full jets for every R of
+`JET_RADII` and charged-particle jets up to R = 0.6 (ALICE's largest), counted in 1 GeV bins from 20 to 700 GeV, on the first
+`JET_HADRONIZATIONS_*` hadronizations. g is fitted separately to each data set of `JETS` (`jet_data.py`, tables in `data/jets/`), with
+the surface and errors of the hadrons; with three bins or fewer the surface drops its x^2 and x ln g terms. `fit_jets.png` shows each
+data set with the model at its own g and at that of the hadrons. The difference of g to the hadrons has the simulation's error from the
+same bootstrap replicas, so its correlation is included; the data of different experiments are taken as independent.
+
+- **ATLAS** (R = 0.4) has no 30-50% class: 30-40% and 40-50% are combined, weighted by <T_AA>, in the bins they share (79 - 199 GeV),
+  with their systematic, T_AA and luminosity errors fully correlated (an assumption). Its systematic errors in HEPData are only ~1.2%,
+  so T_AA (3.5%) and luminosity (1.9%) dominate. The correlations of its statistical errors are in other bins and are not used.
+- **CMS** (R = 0.4, 0.6, 1.0) has 30-50% only at 250 - 400 GeV, in two bins. **ALICE** (charged jets, R = 0.4, 0.6) has systematic
+  errors of 17 - 38%.
+- `JETS_MAIN` (ATLAS) decides, with the hadrons, where the couplings go (the fewest that enclose both g) and when to stop
+  (`TARGET_ERROR_JETS`).
+- **Not in the model:** medium response (the lost energy does not come back as a wake), which matters more for large R.
 
 About 4% of the hard events cannot be hadronized: one color tag is unmatched after `proximity_color`, and all of those examined contain a
 diquark. They are left out of pp and medium alike, as in `evolve_jet.py`.

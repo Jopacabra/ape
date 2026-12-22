@@ -65,13 +65,16 @@ def data_covariance(data, length):
 ##############
 # Simulation #
 ##############
-def load_chunks(directory, cases, n_chunks):
+def load_chunks(directory, cases, n_chunks, columns=None):
     """
     Weights (N,) and yields {case: (N, bins)} of the events that all cases have, out of the first n_chunks chunks. Events whose
     hadronization failed in one of the cases are left out of all of them, and so are events that are not the same hard event in all
     cases, which should not happen. Also returns a summary of problems.
+
+    columns: {name: (key, lo, hi)} gives instead {name: {case: (N, bins)}}: the array `key` of the chunks, and for jets (lo, hi not
+    None) its 1 GeV bins summed into the bins [lo, hi) of the data, chunk by chunk, so that the fine bins never fill the memory.
     """
-    weights, yields = [], {case: [] for case in cases}
+    weights, picked = [], {name: {case: [] for case in cases} for name in (columns or {"yields": ("yields", None, None)})}
     info = {"chunks": 0, "events": 0, "failed_hadronization": 0, "different_hard_events": 0, "logged_errors": 0, "last_error": ""}
     for chunk in range(n_chunks):
         paths = [chunk_path(directory, case, chunk) for case in cases]
@@ -92,13 +95,25 @@ def load_chunks(directory, cases, n_chunks):
             info["logged_errors"] += int(f["n_errors"])
             info["last_error"] = str(f["last_error"]) or info["last_error"]
         weights.append(files[0]["weight"][ok])
-        for case, f in zip(cases, files):
-            yields[case].append(f["yields"][ok])
+        for name, (key, lo, hi) in (columns or {"yields": ("yields", None, None)}).items():
+            for case, f in zip(cases, files):
+                if key not in f:
+                    raise RuntimeError(f"{paths[cases.index(case)]} has no {key}: made without jets?")
+                picked[name][case].append((f[key] if lo is None else rebin(f[key], f["jet_edges"], lo, hi))[ok])
     if not weights:
         raise RuntimeError("No complete chunks yet.")
     if info["different_hard_events"] > 0.01 * info["events"]:
         raise RuntimeError(f"{info['different_hard_events']} events are not the same hard events in all cases. Do not trust this output.")
-    return np.concatenate(weights), {case: np.concatenate(y) for case, y in yields.items()}, info
+    picked = {name: {case: np.concatenate(y) for case, y in by_case.items()} for name, by_case in picked.items()}
+    return np.concatenate(weights), (picked if columns else picked["yields"]), info
+
+
+def rebin(fine, fine_edges, lo, hi):
+    """Counts (N, fine bins) summed into the bins [lo, hi), whose edges have to be edges of the fine bins."""
+    index = np.searchsorted(fine_edges, np.append(lo, hi[-1]))
+    if not np.allclose(fine_edges[np.minimum(index, len(fine_edges) - 1)], np.append(lo, hi[-1])) or not np.allclose(lo[1:], hi[:-1]):
+        raise ValueError(f"The bins {lo} - {hi} are not made of the 1 GeV bins of the jets, or have gaps.")
+    return np.add.reduceat(np.asarray(fine, dtype=float)[:, :index[-1]], index[:-1], axis=1)  # The last bin ends at hi[-1]
 
 
 def case_name(g):
@@ -128,25 +143,34 @@ def simulated_RAA(weights, yields, n_bootstrap, rng):
 # Surface #
 ###########
 class Surface:
-    """Smooth description of the simulated R_AA in pT and g, for the central values and for every bootstrap replica."""
+    """
+    Smooth description of the simulated R_AA in pT and g, for the central values and for every bootstrap replica. With three bins
+    or fewer, the terms x^2 and x ln g are left out (t2 = t4 = 0): they would not be constrained.
+    """
     def __init__(self, data, nodes, R, replicas):
         self.nodes, self.x = np.asarray(nodes, dtype=float), 0.5 * np.log(data["lo"] * data["hi"]) - np.log(50.0)
+        free = np.ones(len(PRIOR), dtype=bool) if len(self.x) > 3 else np.array([True, True, False, True, False])
         low, high = np.nanpercentile(np.where(np.isfinite(replicas), replicas, np.nan), [15.87, 84.13], axis=0)
         self.sigma = 0.5 * (high - low)
         usable = np.isfinite(R) & np.isfinite(self.sigma) & (self.sigma > 0) & np.isfinite(replicas).all(axis=0)
-        if usable.sum() < len(PRIOR) + 3:
+        if usable.sum() < free.sum() + 3:
             raise RuntimeError("Too few events for a fit.")
-        design = self._design(self.nodes)[usable]
-        sigma = self.sigma[usable]
+        design = self._design(self.nodes)[usable][:, free]
+        sigma, prior = self.sigma[usable], PRIOR[free]
 
         def solve(points, start):
             def residuals(t):
-                return np.concatenate([(np.exp(-np.exp(np.minimum(design @ t, 5.0))) - points) / sigma, (t - PRIOR[:, 0]) / PRIOR[:, 1]])
-            return least_squares(residuals, start, x_scale=PRIOR[:, 1])
-        best = solve(R[usable], PRIOR[:, 0])
-        self.theta = best.x
-        self.replicas = np.array([solve(r[usable], best.x).x for r in replicas])
-        self.chi2, self.ndf = float((best.fun[:-len(PRIOR)] ** 2).sum()), int(usable.sum()) - len(PRIOR)
+                return np.concatenate([(np.exp(-np.exp(np.minimum(design @ t, 5.0))) - points) / sigma, (t - prior[:, 0]) / prior[:, 1]])
+            return least_squares(residuals, start, x_scale=prior[:, 1])
+
+        def full(t):
+            theta = np.zeros(len(PRIOR))
+            theta[free] = t
+            return theta
+        best = solve(R[usable], prior[:, 0])
+        self.theta = full(best.x)
+        self.replicas = np.array([full(solve(r[usable], best.x).x) for r in replicas])
+        self.chi2, self.ndf = float((best.fun[:-len(prior)] ** 2).sum()), int(usable.sum()) - int(free.sum())
 
     def _design(self, g):
         """(len(g), bins, parameters)"""
@@ -170,7 +194,7 @@ def fit(data, surface, length, part=None):
     bootstrap replicas. "error" is the sum in quadrature.
     """
     part = np.ones(len(data["R"]), dtype=bool) if part is None else part
-    data = {key: value[part] for key, value in data.items()}
+    data = {key: value[part] if isinstance(value, np.ndarray) else value for key, value in data.items()}
     nodes, C_data, ln_data = surface.nodes, data_covariance(data, length), np.log(data["R"])
     step = nodes[1] - nodes[0]
     scanned = np.arange(max(nodes[0] - 2 * step, 0.1), nodes[-1] + 2 * step + 0.5 * G_STEP, G_STEP)
@@ -193,7 +217,7 @@ def fit(data, surface, length, part=None):
     error_simulation = best.std(ddof=1)
     return {"g": round(float(g), 6), "error": float(np.hypot(error_data, error_simulation)), "error_data": float(error_data),
             "error_simulation": float(error_simulation), "chi2": float(chi2.min()), "ndf": int(part.sum()) - 1,
-            "interpolated": bool(nodes[0] <= g <= nodes[-1]), "curve": (scanned, chi2)}
+            "interpolated": bool(nodes[0] <= g <= nodes[-1]), "curve": (scanned, chi2), "replica_g": best}
 
 
 def fit_all(directory, nodes, n_chunks, settings, data_path):
@@ -212,6 +236,37 @@ def fit_all(directory, nodes, n_chunks, settings, data_path):
               "other_lengths": {str(length): fit(data, surface, float(length)) for length in s["OTHER_CORRELATION_LENGTHS"]},
               "cross_check": fit(data, surface, s["SYS_CORRELATION_LENGTH"], part)}
     return result, {"data": data, "R": R, "surface": surface}
+
+
+def fit_jets(directory, nodes, n_chunks, settings):
+    """
+    Fit of g to each jet data set of settings["fit"]["JETS"] ({name: pT range}), on the same events and bootstrap replicas as the
+    hadrons (fit_all), so that differences of g have the simulation's error with its correlation. Returns results and plot data.
+    """
+    import jet_data
+    s = settings["fit"]
+    sets = {name: jet_data.load(name, *pT_range) for name, pT_range in s["JETS"].items()}
+    import generate  # For jet_key only. Its imports need APE_CONFIG, which run.py sets.
+    columns = {name: (generate.jet_key(kind, R), data["lo"], data["hi"]) for name, (data, kind, R) in sets.items()}
+    weights, yields, info = load_chunks(directory, ["pp"] + [case_name(g) for g in nodes], n_chunks, columns)
+    results, plots = {}, {}
+    for name, (data, kind, R_jet) in sets.items():
+        R, replicas = simulated_RAA(weights, yields[name], s["BOOTSTRAP_REPLICAS"], np.random.default_rng(1))
+        surface = Surface(data, nodes, R, replicas)
+        results[name] = {"kind": kind, "R": R_jet, "pT_range": [float(data["lo"][0]), float(data["hi"][-1])],
+                         "surface": {"chi2": surface.chi2, "ndf": surface.ndf, "parameters": surface.theta.tolist()},
+                         "main": fit(data, surface, s["SYS_CORRELATION_LENGTH"]),
+                         "other_lengths": {str(length): fit(data, surface, float(length)) for length in s["OTHER_CORRELATION_LENGTHS"]}}
+        plots[name] = {"data": data, "R": R, "surface": surface}
+    return results, plots, info
+
+
+def difference(a, b):
+    """g of fit a minus g of fit b. The data are independent; the simulation's error comes from the shared bootstrap replicas."""
+    error_simulation = float(np.std(a["replica_g"] - b["replica_g"], ddof=1))
+    error_data = float(np.hypot(a["error_data"], b["error_data"]))
+    return {"difference": round(a["g"] - b["g"], 6), "error": float(np.hypot(error_data, error_simulation)), "error_data": error_data,
+            "error_simulation": error_simulation}
 
 
 ########
@@ -233,7 +288,8 @@ def plot(path, result, plot_data, settings):
     spread = surface.ln_RAA(main["g"], surface.replicas)[:, 0].std(axis=0, ddof=1)
     left.fill_between(center, np.exp(best - spread), np.exp(best + spread), color=BLUE, alpha=0.2, lw=0)
     left.plot(center, np.exp(best), color=BLUE, lw=2, label=f"APE, g = {main['g']:.2f} (band: simulation)")
-    for k, (g, style, marker, shift) in enumerate(zip(nodes, (":", "--", "-."), "v^s", (0.97, 1.0, 1.03))):
+    for k, g in enumerate(nodes):
+        style, marker, shift = (":", "--", "-.", (0, (1, 3)), (0, (5, 5)))[k % 5], "v^sDo"[k % 5], 1 + 0.03 * (k - (len(nodes) - 1) / 2)
         left.plot(center, np.exp(surface.ln_RAA(g, surface.theta)[0, 0]), color=MUTED, lw=1, ls=style)
         left.errorbar(center * shift, R[k], yerr=surface.sigma[k], color=MUTED, lw=0.8, fmt=marker, ms=4, alpha=0.8,
                       label=f"APE, g = {g:.1f}")
@@ -264,6 +320,71 @@ def plot(path, result, plot_data, settings):
     for ax in (left, right):
         ax.spines[["top", "right"]].set_visible(False)
         ax.tick_params(colors=MUTED, labelcolor=INK)
+    tmp = f"{path}.tmp.png"
+    fig.savefig(tmp, dpi=150)
+    plt.close(fig)
+    os.replace(tmp, path)
+
+
+def plot_jets(path, hadrons, jets, jet_plots, comparison):
+    """
+    One panel per jet data set: data, the simulated couplings, and the model at the g of this data set and at the g of the hadrons.
+    Last panel: g of every data set, against that of the hadrons.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import NullFormatter, ScalarFormatter
+
+    INK, MUTED, BLUE, ORANGE, GRID = "#191919", "#666666", "#257de0", "#f47230", "#e6e6e6"
+    names = list(jets)
+    n_cols = 3
+    n_rows = -(-(len(names) + 1) // n_cols)
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(4.2 * n_cols, 3.6 * n_rows), layout="constrained", squeeze=False)
+    g_had = hadrons["g"]
+    for ax, name in zip(axes.flat, names):
+        (data, R, surface), result = (jet_plots[name][k] for k in ("data", "R", "surface")), jets[name]
+        center, g = np.sqrt(data["lo"] * data["hi"]), result["main"]["g"]
+        for value, color, label in ((g, BLUE, f"APE, g = {g:.2f} (fit)"), (g_had, ORANGE, f"APE, g = {g_had:.2f} (hadrons)")):
+            best = surface.ln_RAA(value, surface.theta)[0, 0]
+            spread = surface.ln_RAA(value, surface.replicas)[:, 0].std(axis=0, ddof=1)
+            ax.fill_between(center, np.exp(best - spread), np.exp(best + spread), color=color, alpha=0.2, lw=0)
+            ax.plot(center, np.exp(best), color=color, lw=1.8, label=label)
+        for k, node in enumerate(surface.nodes):
+            ax.errorbar(center * (1 + 0.02 * (k - (len(surface.nodes) - 1) / 2)), R[k], yerr=surface.sigma[k], color=MUTED, lw=0.8,
+                        fmt="v^sDo"[k % 5], ms=3.5, alpha=0.8, label=f"APE, g = {node:.1f}" if name == names[0] else None)
+        ax.errorbar(center, data["R"], yerr=data["R"] * data["stat"], fmt="o", ms=5, color=INK, lw=1.5, zorder=5, label=data["label"])
+        ax.bar(center, 2 * data["R"] * data["sys"], bottom=data["R"] * (1 - data["sys"]), width=0.6 * (data["hi"] - data["lo"]),
+               fill=False, edgecolor=INK, lw=0.8)
+        norm = np.sqrt(data["taa"] ** 2 + data["lumi"] ** 2).mean()
+        ax.set_title(f"{'Full' if result['kind'] == 'full' else 'Charged-particle'} jets, R = {result['R']:g}: "
+                     rf"$g = {g:.2f} \pm {result['main']['error']:.2f}$, $\chi^2$/ndf = {result['main']['chi2']:.1f}/{result['main']['ndf']}",
+                     fontsize=8.5)
+        ax.text(0.98, 0.04, (rf"$T_{{AA}}$, luminosity: $\pm${100 * norm:.1f}%" if norm else "no separate norm. error"),
+                transform=ax.transAxes, ha="right", color=MUTED, fontsize=7.5)
+        ax.set(xscale="log", xlabel=r"$p_T^{jet}$ [GeV]", ylabel=r"jet $R_{AA}$", ylim=(0, 1.2))
+        ax.xaxis.set_major_formatter(ScalarFormatter())
+        ax.xaxis.set_minor_formatter(NullFormatter())
+        ax.axhline(1, color=MUTED, lw=0.8)
+        ax.legend(frameon=False, fontsize=6.5, loc="upper left")
+
+    ax = axes.flat[len(names)]
+    labels = ["charged hadrons (CMS)"] + names
+    values = [hadrons] + [jets[name]["main"] for name in names]
+    y = np.arange(len(labels))[::-1]
+    ax.axvspan(g_had - hadrons["error"], g_had + hadrons["error"], color=ORANGE, alpha=0.2, lw=0)
+    for yk, value, label in zip(y, values, labels):
+        ax.errorbar(value["g"], yk, xerr=value["error"], fmt="o", color=ORANGE if label.startswith("charged") else BLUE, ms=5, lw=1.5)
+        extra = "" if label.startswith("charged") else (f"   $\\Delta g$ = {comparison[label]['difference']:+.2f} $\\pm$ "
+                                                        f"{comparison[label]['error']:.2f}")
+        ax.text(1.02, yk, extra, transform=ax.get_yaxis_transform(), va="center", fontsize=7.5, color=MUTED)
+    ax.set_yticks(y, labels, fontsize=8)
+    ax.set(xlabel="g (error: data and simulation)")
+    for a in axes.flat[len(names) + 1:]:
+        a.set_visible(False)
+    for a in axes.flat[:len(names) + 1]:
+        a.spines[["top", "right"]].set_visible(False)
+        a.tick_params(colors=MUTED, labelcolor=INK)
     tmp = f"{path}.tmp.png"
     fig.savefig(tmp, dpi=150)
     plt.close(fig)

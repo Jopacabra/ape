@@ -20,6 +20,8 @@ import numpy as np
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [PROJECT, os.path.join(PROJECT, "coupling_fit")]
 import fit as fitting  # noqa: E402
+import generate  # noqa: E402
+import jet_data  # noqa: E402
 import pool  # noqa: E402
 import run as workflow  # noqa: E402
 import config  # noqa: E402
@@ -84,9 +86,15 @@ def smooth_loss(data):
     return 0.31 * (np.sqrt(data["lo"] * data["hi"]) / 50.0) ** -0.7
 
 
-def toy_chunks(directory, g_true, data, couplings, n_chunks=40, size=50, power=5.4, seed=0, yield_pp=5.0):
-    """Chunks with -ln R_AA = smooth_loss (g / g_true)^power, and Poisson noise."""
-    loss = smooth_loss(data)
+def jet_loss(pT):
+    """-ln R_AA of jets, within a few percent of the data of ATLAS, CMS and ALICE (R = 0.4) at 30-50%."""
+    return 0.37 * (pT / 120.0) ** -0.5
+
+
+def toy_chunks(directory, g_true, data, couplings, n_chunks=40, size=50, power=5.4, seed=0, yield_pp=5.0, jets=True):
+    """Chunks with -ln R_AA = smooth_loss (g / g_true)^power, and Poisson noise. Jets the same, with jet_loss, in all JET_RADII."""
+    loss, fine = smooth_loss(data), generate.JET_PT_EDGES
+    jet_mean = 0.02 * np.exp(-jet_loss(0.5 * (fine[1:] + fine[:-1])))  # per 1 GeV bin and event, pp
     for chunk in range(n_chunks):
         rng = np.random.default_rng([seed, chunk])
         event = np.arange(chunk * size, (chunk + 1) * size)
@@ -96,7 +104,14 @@ def toy_chunks(directory, g_true, data, couplings, n_chunks=40, size=50, power=5
             path = fitting.chunk_path(directory, case, chunk)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             mean = yield_pp * np.exp(-loss * (g / g_true) ** power)
-            np.savez(path, yields=rng.poisson(mean, (size, len(mean))) / 1.0, **common)
+            yields = rng.poisson(mean, (size, len(mean))) / 1.0  # Before the jets: the same hadrons as without them
+            extra = {}
+            if jets:
+                mean_jets = 0.02 * np.exp(-jet_loss(0.5 * (fine[1:] + fine[:-1])) * (g / g_true) ** power)
+                extra = {generate.jet_key(kind, R): rng.poisson(mean_jets, (size, len(mean_jets))).astype(np.float32)
+                         for kind, R in generate.jet_keys([0.4, 0.6, 0.75, 1.0])}
+                extra["jet_edges"] = fine
+            np.savez(path, yields=yields, **common, **extra)
 
 
 class TestFit(unittest.TestCase):
@@ -169,14 +184,112 @@ class TestFit(unittest.TestCase):
                 fitting.load_chunks(d, ["pp", "g2.000"], 2)
 
 
+class FakeParticle:
+    """What jet_counts reads of a Pythia particle."""
+    def __init__(self, pT, eta, phi, charged=True, final=True):
+        self._pT, self._eta, self.charged, self.final = pT, eta, charged, final
+        self.p = (pT * np.cos(phi), pT * np.sin(phi), pT * np.sinh(eta), pT * np.cosh(eta))
+
+    def isFinal(self): return self.final
+    def isVisible(self): return True
+    def isCharged(self): return self.charged
+    def pT(self): return self._pT
+    def eta(self): return self._eta
+    def px(self): return self.p[0]
+    def py(self): return self.p[1]
+    def pz(self): return self.p[2]
+    def e(self): return self.p[3]
+
+
+class TestJets(unittest.TestCase):
+    def setUp(self):
+        self.settings = {"fit": {"SYS_CORRELATION_LENGTH": 1.0, "OTHER_CORRELATION_LENGTHS": [0], "BOOTSTRAP_REPLICAS": 100,
+                                 "JETS": {"ATLAS_0.4": [79, 199], "CMS_0.4": [250, 400], "ALICE_0.6": [30, 120]}}}
+
+    def test_data(self):
+        """Every data set loads, its bins are made of the 1 GeV bins of the jets, and ATLAS is the T_AA-weighted mean."""
+        for name in ("ATLAS_0.4", "CMS_0.4", "CMS_0.6", "CMS_1.0", "ALICE_0.4", "ALICE_0.6"):
+            data, kind, R = jet_data.load(name, 0, 1e9)
+            self.assertEqual(kind, "charged" if name.startswith("ALICE") else "full")
+            fitting.rebin(np.zeros((1, len(generate.JET_PT_EDGES) - 1)), generate.JET_PT_EDGES, data["lo"], data["hi"])
+            for key in ("stat", "sys", "taa", "lumi"):
+                self.assertTrue(np.all((data[key] >= 0) & (data[key] < 0.5)), (name, key))
+        atlas = jet_data.load("ATLAS_0.4", 0, 1e9)[0]
+        self.assertEqual((atlas["lo"][0], atlas["hi"][-1]), (79, 199))
+        self.assertAlmostEqual(atlas["R"][0], (4.94 * 0.606 + 2.63 * 0.702) / (4.94 + 2.63), places=3)  # Tables 22, 23 at 79 - 89 GeV
+        self.assertEqual(len(jet_data.load("CMS_0.4", 250, 400)[0]["R"]), 2)
+        with self.assertRaises(ValueError):
+            jet_data.load("ATLAS_0.6", 0, 1e9)
+
+    def test_rebin(self):
+        fine = np.zeros((1, len(generate.JET_PT_EDGES) - 1))
+        fine[0, [59, 68, 69, 178, 179]] = 1, 2, 4, 8, 16  # Bins starting at 79, 88, 89, 198, 199 GeV
+        np.testing.assert_array_equal(fitting.rebin(fine, generate.JET_PT_EDGES, np.array([79., 89]), np.array([89., 199])), [[3, 12]])
+        with self.assertRaises(ValueError):
+            fitting.rebin(fine, generate.JET_PT_EDGES, np.array([79.5]), np.array([89.]))
+
+    def test_jet_counts(self):
+        """Two close particles make one jet; neutral ones and those at |eta| > 0.9 are not in charged jets."""
+        event = [FakeParticle(50.0, 0.1, 0.0), FakeParticle(30.0, 0.15, 0.1, charged=False), FakeParticle(40.0, 0.0, 3.0),
+                 FakeParticle(25.0, 1.5, -1.5), FakeParticle(99.0, 0.0, 1.5, final=False)]
+        self.assertEqual(sorted(generate.jet_counts(event, [0.4, 0.6, 0.75, 1.0])),
+                         sorted(["jets_full_0.4", "jets_full_0.6", "jets_full_0.75", "jets_full_1", "jets_charged_0.4", "jets_charged_0.6"]))
+        counts = generate.jet_counts(event, [0.4])
+        pT_of = lambda c: sorted(generate.JET_PT_EDGES[:-1][np.repeat(np.arange(len(c)), c.astype(int))])
+        self.assertEqual(pT_of(counts["jets_full_0.4"]), [25.0, 40.0, 79.0])
+        self.assertEqual(pT_of(counts["jets_charged_0.4"]), [40.0, 50.0])  # The jet at eta 1.5 is outside, the neutral one missing
+
+    def test_few_bins(self):
+        """With two bins the surface has three parameters, and g comes out right."""
+        data = jet_data.load("CMS_0.4", 250, 400)[0]
+        nodes, loss = np.array([1.8, 2.0, 2.2]), jet_loss(np.sqrt(data["lo"] * data["hi"]))
+        R = np.exp(-loss * (nodes[:, None] / 2.07) ** 5.4)
+        surface = fitting.Surface(data, nodes, R, R * np.exp(1e-3 * np.random.default_rng(1).normal(size=(50, *R.shape))))
+        self.assertEqual(surface.ndf, 3)
+        self.assertLess(abs(fitting.fit({**data, "R": np.exp(-loss)}, surface, 1.0)["g"] - 2.07), 0.01)
+
+    def test_fit_jets_difference_and_plot(self):
+        hadron_data = fitting.load_data(DATA, 19.2, 165.0)
+        settings = {"fit": {**self.settings["fit"], "PT_RANGE": [19.2, 165.0], "PT_RANGE_CROSS_CHECK": [48.0, 165.0]}}
+        with tempfile.TemporaryDirectory() as d:
+            toy_chunks(d, 2.1, hadron_data, (1.8, 2.0, 2.2), n_chunks=20)
+            hadrons, _ = fitting.fit_all(d, [1.8, 2.0, 2.2], 20, settings, DATA)
+            jets, plots, info = fitting.fit_jets(d, [1.8, 2.0, 2.2], 20, settings)
+            self.assertEqual(info["events"], 1000)
+            comparison = {name: fitting.difference(r["main"], hadrons["main"]) for name, r in jets.items()}
+            for name, r in jets.items():
+                self.assertLess(abs(r["main"]["g"] - 2.1), 0.15, name)  # jet_loss is only close to the data
+                self.assertEqual(len(r["main"]["replica_g"]), 100)
+                self.assertGreater(comparison[name]["error_simulation"], 0)
+            fitting.plot_jets(os.path.join(d, "fit_jets.png"), hadrons["main"], jets, plots, comparison)
+            self.assertTrue(os.path.exists(os.path.join(d, "fit_jets.png")))
+
+    def test_chunks_without_jets_are_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            toy_chunks(d, 2.0, fitting.load_data(DATA, 19.2, 165.0), (2.0,), n_chunks=1, jets=False)
+            with self.assertRaises(RuntimeError):
+                fitting.fit_jets(d, [1.8, 2.0, 2.2], 1, self.settings)
+
+
+def workflow_settings():
+    import yaml
+    with open(os.path.join(PROJECT, "coupling_fit", "settings.yml")) as f:
+        return yaml.safe_load(f)
+
+
 class TestWorkflow(unittest.TestCase):
     def test_couplings_follow_the_fit(self):
         limits, nodes = [1.0, 3.0], [1.8, 2.0, 2.2]
-        self.assertEqual(workflow.next_couplings(nodes, 1.85, 0.05, limits), nodes)
-        self.assertEqual(workflow.next_couplings(nodes, 2.24, 0.05, limits), nodes)  # Not significant
-        self.assertEqual(workflow.next_couplings(nodes, 2.3, 0.05, limits), [2.0, 2.2, 2.4])
-        self.assertEqual(workflow.next_couplings(nodes, 1.7, 0.05, limits), [1.6, 1.8, 2.0])
-        self.assertIsNone(workflow.next_couplings([2.6, 2.8, 3.0], 3.1, 0.05, limits))
+        self.assertEqual(workflow.next_couplings(nodes, [(1.85, 0.05)], limits), nodes)
+        self.assertEqual(workflow.next_couplings(nodes, [(2.24, 0.05)], limits), nodes)  # Not significant
+        self.assertEqual(workflow.next_couplings(nodes, [(2.3, 0.05)], limits), [2.0, 2.2, 2.4])
+        self.assertEqual(workflow.next_couplings(nodes, [(1.7, 0.05)], limits), [1.6, 1.8, 2.0])
+        self.assertIsNone(workflow.next_couplings([2.6, 2.8, 3.0], [(3.1, 0.05)], limits))
+        # Hadrons and jets: the couplings enclose both
+        self.assertEqual(workflow.next_couplings(nodes, [(1.95, 0.05), (2.25, 0.05)], limits), nodes)
+        self.assertEqual(workflow.next_couplings(nodes, [(1.95, 0.05), (2.5, 0.05)], limits), [2.0, 2.2, 2.4, 2.6])
+        self.assertEqual(workflow.next_couplings([1.4, 1.7, 2.0], [(2.308, 0.157), (2.11, 0.11)], [0.8, 3.2]), [1.7, 2.0, 2.3])
+        self.assertEqual(workflow.next_couplings(nodes, [(2.3, 0.05), (2.5, 0.05)], limits), [2.2, 2.4, 2.6])
 
     def test_whole_loop(self):
         """With toy events at g = 2.2: moves the couplings, adds events until the error is small enough, and can be repeated."""
@@ -188,10 +301,21 @@ class TestWorkflow(unittest.TestCase):
                 raise KeyboardInterrupt
             toy_chunks(out.path, 2.2, data, [float(c[1:]) for c in cases[1:]], n_chunks, settings["generation"]["EVENTS_PER_CHUNK"], yield_pp=0.2)
 
+        real_load = workflow.yaml.safe_load
+
+        def fewer_fits(f):
+            """settings.yml with fewer replicas and jet data sets: each one costs a surface per replica in every fit."""
+            content = real_load(f)
+            if isinstance(content, dict) and "fit" in content:
+                content["fit"].update(BOOTSTRAP_REPLICAS=100, OTHER_CORRELATION_LENGTHS=[0],
+                                      JETS={key: content["fit"]["JETS"][key] for key in (content["fit"]["JETS_MAIN"], "CMS_0.4")})
+            return content
+
         saved_config = os.environ.get("APE_CONFIG")
         try:
             with (tempfile.TemporaryDirectory() as d, mock.patch.object(workflow, "generate", toy_generate), mock.patch("plasma.plasma"),
-                  mock.patch.object(workflow, "fingerprint", lambda *a: {"code": {}}), mock.patch.object(workflow.Output, "say")):
+                  mock.patch.object(workflow, "fingerprint", lambda *a: {"code": {}}), mock.patch.object(workflow.Output, "say"),
+                  mock.patch.object(workflow.yaml, "safe_load", fewer_fits)):
                 args = argparse.Namespace(out=d, workers=1, status=False, fit_only=False, retry_failed=False, accept_code_change=False)
                 with self.assertRaises(KeyboardInterrupt):
                     workflow.run(args)
@@ -204,6 +328,10 @@ class TestWorkflow(unittest.TestCase):
                 self.assertEqual(state["couplings"], [1.7, 2.0, 2.3])
                 self.assertLess(result["main"]["error_simulation"], 0.03)
                 self.assertLess(abs(result["main"]["g"] - 2.2), 0.12)
+                main = result["jets"][workflow_settings()["fit"]["JETS_MAIN"]]["main"]
+                self.assertLess(main["error_simulation"], 0.03)
+                self.assertLess(abs(main["g"] - 2.2), 0.12)
+                self.assertTrue(os.path.exists(os.path.join(d, "fit_jets.png")))
                 self.assertGreater(calls[-1][1], calls[0][1])  # More events than at first
                 n = len(calls)
                 workflow.run(args)

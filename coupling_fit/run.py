@@ -31,7 +31,7 @@ import pool  # noqa: E402
 # Everything that can change the generated events
 PHYSICS_CODE = ["collision.py", "config.py", "event_pipeline.py", "formation.py", "hard_particles.py", "media.py",
                 "parton_evolution.py", "plasma.py", "plasma_interaction.py", "pythia.py", "radiation.py", "utilities.py",
-                "vacuum_shower.py", "coupling_fit/generate.py"]
+                "vacuum_shower.py", "coupling_fit/generate.py"]  # The data (also coupling_fit/jet_data.py) can change at any time
 
 
 class Stop(Exception):
@@ -161,17 +161,14 @@ def generate(out, cases, n_chunks, settings, edges, medium, workers):
 
 
 def fit_and_report(out, nodes, n_chunks, settings):
+    """Fit hadrons and, if settings["fit"] has JETS, jets. Returns the hadron result and {name: jet result} (None: no jets)."""
     result, plot_data = fitting.fit_all(out.path, np.array(nodes), n_chunks, settings, os.path.join(HERE, settings["fit"]["DATA"]))
     fitting.plot(out.file("fit.png"), result, plot_data, settings)
-    clean = lambda r: {k: v for k, v in r.items() if k != "curve"}
+    clean = lambda r: {k: v for k, v in r.items() if k not in ("curve", "replica_g")}
     g = result["main"]["g"]
     summary = {**result, "main": clean(result["main"]), "cross_check": clean(result["cross_check"]),
                "other_lengths": {k: clean(v) for k, v in result["other_lengths"].items()}, "alpha_s": g ** 2 / (4 * math.pi),
-               "R_AA": {"pT_low": plot_data["data"]["lo"].tolist(), "pT_high": plot_data["data"]["hi"].tolist(),
-                        "data": plot_data["data"]["R"].tolist(),
-                        "model": {f"{node:.1f}": R.round(4).tolist() for node, R in zip(nodes, plot_data["R"])},
-                        "model_error": {f"{node:.1f}": e.round(4).tolist() for node, e in zip(nodes, plot_data["surface"].sigma)}}}
-    out.write("result.json", summary)
+               "R_AA": model_and_data(nodes, plot_data)}
 
     describe = lambda r: (f"g = {r['g']:.3f} +- {r['error']:.3f} (data {r['error_data']:.3f}, simulation {r['error_simulation']:.3f}), chi2/ndf = "
                           f"{r['chi2']:.1f}/{r['ndf']}" + ("" if r["interpolated"] else "  [outside the simulated couplings]"))
@@ -189,18 +186,57 @@ def fit_and_report(out, nodes, n_chunks, settings):
     if info["failed_hadronization"] or info["logged_errors"]:
         out.say(f"  Left out {info['failed_hadronization']} events without hadronization. {info['logged_errors']} errors logged"
                 + (f", the last one: {info['last_error']}" if info["logged_errors"] else "."))
-    return result
+
+    jets = None
+    if settings["fit"].get("JETS"):
+        try:
+            jets, jet_plots, _ = fitting.fit_jets(out.path, np.array(nodes), n_chunks, settings)
+        except RuntimeError as e:
+            out.say(f"  No fit to jets yet: {e}")
+        else:
+            comparison = {name: fitting.difference(r["main"], result["main"]) for name, r in jets.items()}
+            fitting.plot_jets(out.file("fit_jets.png"), result["main"], jets, jet_plots, comparison)
+            summary["jets"] = {name: {**r, "main": clean(r["main"]), "other_lengths": {k: clean(v) for k, v in r["other_lengths"].items()},
+                                      "R_AA": model_and_data(nodes, jet_plots[name])} for name, r in jets.items()}
+            summary["jets_minus_hadrons"] = comparison
+            out.say("  Jets (g of jets - g of hadrons: simulation errors from the same events):")
+            for name, r in jets.items():
+                c = comparison[name]
+                out.say(f"    {name:10s} {r['pT_range'][0]:.0f} - {r['pT_range'][1]:.0f} GeV: {describe(r['main'])}; surface chi2/ndf = "
+                        f"{r['surface']['chi2']:.1f}/{r['surface']['ndf']}; difference {c['difference']:+.3f} +- {c['error']:.3f} "
+                        f"(simulation {c['error_simulation']:.3f})")
+            main = settings["fit"]["JETS_MAIN"]
+            out.say(f"    {main}, other correlation lengths: "
+                    + ", ".join(f"{k}: {v['g']:.3f} +- {v['error']:.3f}" for k, v in jets[main]["other_lengths"].items()))
+    out.write("result.json", summary)
+    return result, jets
 
 
-def next_couplings(nodes, g, error, limits):
+def model_and_data(nodes, plot_data):
+    data, R, surface = plot_data["data"], plot_data["R"], plot_data["surface"]
+    return {"pT_low": data["lo"].tolist(), "pT_high": data["hi"].tolist(), "data": data["R"].tolist(),
+            "model": {f"{node:.1f}": r.round(4).tolist() for node, r in zip(nodes, R)},
+            "model_error": {f"{node:.1f}": e.round(4).tolist() for node, e in zip(nodes, surface.sigma)}}
+
+
+def next_couplings(nodes, fits, limits):
     """
-    Move the three couplings by one step towards the fitted g if it lies outside of them, by more than its error from the simulation.
-    None: no further step possible.
+    fits: [(g, error of g from the simulation)], of the hadrons and of the main jet data set. The couplings stay if every g lies
+    within them, up to that error. Otherwise they move on the same grid (spacing of the nodes) to the narrowest set, at least three,
+    that has every g within it up to its error, and of those the closest to the old couplings. For one g this is a shift by one
+    step. None: no such couplings within limits.
     """
-    if nodes[0] - error <= g <= nodes[-1] + error:
+    if all(nodes[0] - error <= g <= nodes[-1] + error for g, error in fits):
         return nodes
-    step = nodes[1] - nodes[0]
-    shifted = [round(n + math.copysign(step, g - nodes[1]), 6) for n in nodes]
+    step, origin = nodes[1] - nodes[0], nodes[0]
+    low_max = math.floor(min((g + error - origin) / step for g, error in fits) + 1e-9)  # The lowest node may not lie above this
+    high_min = math.ceil(max((g - error - origin) / step for g, error in fits) - 1e-9)  # the highest not below this
+    if high_min - low_max >= 2:
+        low, high = low_max, high_min
+    else:  # Three nodes, lowest in [high_min - 2, low_max]: the one closest to the old lowest node (0)
+        low = min(range(high_min - 2, low_max + 1), key=abs)
+        high = low + 2
+    shifted = [round(origin + i * step, 6) for i in range(low, high + 1)]
     return shifted if limits[0] <= shifted[0] and shifted[-1] <= limits[1] else None
 
 
@@ -244,30 +280,40 @@ def run(args):
 
     while True:
         generate(out, cases(), state["chunks"], settings, edges, medium, workers)
-        result = fit_and_report(out, state["couplings"], state["chunks"], settings)
-        main, n = result["main"], state["chunks"]
+        result, jets = fit_and_report(out, state["couplings"], state["chunks"], settings)
+        n = state["chunks"]
+        # What decides where the couplings go and when to stop: the hadrons and, with jets, the main jet data set
+        controls = [("hadrons", result["main"], rules["TARGET_ERROR"])]
+        if settings["fit"].get("JETS"):
+            if jets is None:  # Not enough events for the jets yet
+                controls.append(("jets", {"g": result["main"]["g"], "error_simulation": math.inf}, rules["TARGET_ERROR_JETS"]))
+            else:
+                main = settings["fit"]["JETS_MAIN"]
+                controls.append((main, jets[main]["main"], rules["TARGET_ERROR_JETS"]))
 
-        shifted = next_couplings(state["couplings"], main["g"], main["error_simulation"], rules["COUPLING_LIMITS"])
+        shifted = next_couplings(state["couplings"], [(c["g"], min(c["error_simulation"], 1.0)) for _, c, _ in controls],
+                                 rules["COUPLING_LIMITS"])
         if shifted is None:
             out.say(f"The fit wants a g outside of COUPLING_LIMITS = {rules['COUPLING_LIMITS']}. Stopping: check the model or the limits.")
             return
         if shifted != state["couplings"]:
             out.say(f"g is outside of the simulated couplings. Moving on to {shifted}.")
             state["couplings"] = shifted
-        elif main["error_simulation"] <= rules["TARGET_ERROR"]:
+        elif all(c["error_simulation"] <= target for _, c, target in controls):
             state["finished"] = True
             out.write("state.json", state)
-            out.say(f"Finished: the error of g from the simulation is below {rules['TARGET_ERROR']}. Results: {out.file('result.json')}, "
-                    f"{out.file('fit.png')}")
+            out.say(f"Finished: the error of g from the simulation is below the target for {', '.join(name for name, _, _ in controls)}. "
+                    f"Results: {out.file('result.json')}, {out.file('fit.png')}")
             return
         else:
             limit = rules["MAX_EVENTS"] // size
             if n >= limit:
-                out.say(f"Stopping at MAX_EVENTS, before reaching TARGET_ERROR = {rules['TARGET_ERROR']}. The fit above is valid.")
+                out.say("Stopping at MAX_EVENTS, before reaching the target errors. The fit above is valid.")
                 return
-            needed = math.ceil(1.05 * n * (main["error_simulation"] / rules["TARGET_ERROR"]) ** 2)
+            needed = max(math.ceil(1.05 * n * min(c["error_simulation"] / target, 10.0) ** 2) for _, c, target in controls)
             state["chunks"] = min(2 * n, max(needed, n + 1), limit)
-            out.say(f"About {min(needed, limit) * size} events needed for an error of {rules['TARGET_ERROR']} from the simulation.")
+            out.say(f"About {min(needed, limit) * size} events needed for the target errors from the simulation "
+                    + ", ".join(f"({name}: {target})" for name, _, target in controls) + ".")
         out.write("state.json", state)
 
 

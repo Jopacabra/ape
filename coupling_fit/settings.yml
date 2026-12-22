@@ -9,6 +9,10 @@ generation:  # Changing any of these needs a new output directory (--out). The w
     HADRONIZATIONS_PP: 200  # How often the partons of every shower are hadronized. Hadronization otherwise dominates the
     HADRONIZATIONS_AA: 300  # statistical error, and repeating it (~1 ms) is much cheaper than new events.
     ETA_MAX: 1.0  # Charged hadrons with |eta| < ETA_MAX, as in the data
+    JET_RADII: [0.4, 0.6, 0.75, 1.0]  # Anti-kT jets: full for all, charged-particle up to R = 0.6, see generate.py. [] for none.
+    # Must have every R of fit: JETS. R = 0.75 has no data at 30-50%; kept for later.
+    JET_HADRONIZATIONS_PP: 4  # Of the hadronizations above, how many are clustered into jets: per pp shower, and in the medium.
+    JET_HADRONIZATIONS_AA: 20  # Jets fluctuate less with the hadronization than single hadrons.
 
 fit:  # Can be changed at any time. Repeat the fit with --fit-only. Only a wider PT_RANGE needs a new output directory.
     DATA: data/CMS_PbPb_5020_30_50_RAA_Table11.csv  # arXiv:1611.01664, https://doi.org/10.17182/hepdata.77101.v2/t11
@@ -17,6 +21,14 @@ fit:  # Can be changed at any time. Repeat the fit with --fit-only. Only a wider
     SYS_CORRELATION_LENGTH: 1.0  # of the systematic errors, in ln pT. An assumption, see fit.py.
     OTHER_CORRELATION_LENGTHS: [0, 0.3, 3.0, .inf]  # To see how much the assumption matters. 0: uncorrelated, .inf: fully
     BOOTSTRAP_REPLICAS: 500
+    JETS:  # Jet data sets, see jet_data.py: "<experiment>_<R>": pT range [GeV] (edges of data bins). {} for none.
+        ATLAS_0.4: [79, 199]  # 30-40% and 40-50% combined; above 199 GeV their bins differ
+        CMS_0.4: [250, 400]  # 30-50% has only these two bins
+        CMS_0.6: [250, 400]
+        CMS_1.0: [250, 400]
+        ALICE_0.4: [30, 120]  # Charged-particle jets
+        ALICE_0.6: [30, 120]
+    JETS_MAIN: ATLAS_0.4  # Decides, with the hadrons, where the couplings go and when to stop (TARGET_ERROR_JETS)
 
 run:  # Can be changed at any time
     WORKERS: 12  # Fewer if there is not enough memory
@@ -26,6 +38,7 @@ run:  # Can be changed at any time
     COUPLING_LIMITS: [0.8, 3.2]
     FIRST_FIT_AT: 600  # [events]
     TARGET_ERROR: 0.03  # Stop when the simulation contributes less than this to the error of g
+    TARGET_ERROR_JETS: 0.03  # The same for g of JETS_MAIN
     MAX_EVENTS: 60000
     CHUNK_TIMEOUT: 1800  # [s] Kill a chunk that takes longer: it hangs
     MESSAGE_EVERY: 60  # [s]
