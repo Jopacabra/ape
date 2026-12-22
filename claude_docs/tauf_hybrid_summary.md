@@ -151,11 +151,12 @@ results by only a few percent, which is direct evidence that the seam is consist
 - **Medium:** runs with the vacuum shells and current code, checking the log, the `rad_*` diagnostics and energy loss. A first
   test (12 dijets in the stored 30-50% event) ran cleanly. There is no large production with the current code yet. Events made
   before the energy-conserving recoil of N_1 (2026-12-17) have partons that lose too little energy.
-- **Axis of N_1** (2026-12-21): "current" is the consistent choice of `FRAME` (HANDOFF section 2, "When the parent turns"), but **the settings
-  disagree**: the template `config.yml` says "current" (since 9b0cba8), while the fallback in `config.py` for configs without `FRAME` and
-  `coupling_fit/ape_config.yml` still say "birth", like every `user_config.yml` copied from the template before. A run takes what its own config
-  file says, so check it there. To do: change the other two, take the azimuth of the flow in the basis that turns with the parent, measure the
-  effect, and check the fitted g again.
+- **Axis of N_1** (2026-12-21): "current" is the consistent choice of `FRAME` (HANDOFF section 2, "When the parent turns"). The template
+  `config.yml` (since 9b0cba8) and `coupling_fit/ape_config.yml` (since 2026-12-22) say "current"; the fallback in `config.py` for configs without
+  `FRAME` still says "birth", like every `user_config.yml` copied from the template before then. A run takes what its own config file says, so check
+  it there. *Effect on the fitted g* (2026-12-22, same hard events, see **Coupling** below): 2.126 +- 0.100 with "current", 2.124 +- 0.098 with "birth".
+  The simulated R_AA of the two differ by about +-0.01 per bin (at most 0.04), below the simulation error of a bin (~0.03). To do: change the fallback
+  in `config.py`, and take the azimuth of the flow in the basis that turns with the parent.
 - **Angular ordering of N_0** (off by default): to be decided on physics, see `tauf_vacuum_shower.md` section 7.
 - **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
 - **Overlap of N_1 with elastic scattering (pinned indefinitely, 2026-12-16):** the first elastic kick of a vacuum gluon is also part of
@@ -170,8 +171,11 @@ results by only a few percent, which is direct evidence that the seam is consist
 - **Energy in vacuum branchings:** N_0 conserves three-momentum, and its on-shell partons have more energy than their parent. A cascade of
   N_0 alone (tau_0 = 0.37 fm) gains 5.1 / 2.0 / 0.7% at 10 / 50 / 200 GeV. In vacuum the parent's virtuality would have to come from a
   recoiling partner, as in Pythia's dipoles. A single emitter has none. The pp reference has the same gain.
-- **Coupling:** the fitted g is from before N_1 of gluons ended at x = 1/2 (2026-12-22), which takes 15% of its energy away in a 4 fm brick
-  at 100 GeV. To be fitted again.
+- **Coupling** (fitted again 2026-12-22, code of 2c3d14a: N_1 of gluons up to x = 1/2 and the new virtuality ceiling included): CMS charged
+  hadrons, 30-50%, 19 - 165 GeV, 9324 events, `FRAME` "current": **g = 2.126 +- 0.100** (data 0.096, simulation 0.029), chi^2/ndf = 7.2/11,
+  alpha_s = 0.36. 48 - 165 GeV alone: 1.938 +- 0.175. "birth": 2.124 +- 0.098. The fit of 2026-12-18 ("birth", older code) gave 2.176 +- 0.091;
+  at fixed g, R_AA is now 0.02 - 0.04 lower on average over the bins. As before, the model's R_AA rises more slowly with p_T than the data's. Results:
+  `coupling_fit/output_2026-12-22_{current,birth}/` (not in git).
 - **Soft form of N_1** (noted 2026-12-22): N_0 uses the full leading-order splitting functions, N_1 the soft limit of GLV. That limit is more than
   P(x) -> 2 C_R / x: it also drops the emitter's own scattering after the split and the (1 - x) in the formation time. Ending N_1 of gluons at
   x = 1/2 is exact for a kernel symmetric in x <-> 1 - x, but the soft form is symmetric only to leading order in x.
