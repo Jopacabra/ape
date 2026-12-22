@@ -14,7 +14,8 @@ generation:  # Changing any of these needs a new output directory (--out). The w
     JET_HADRONIZATIONS_PP: 4  # Of the hadronizations above, how many are clustered into jets: per pp shower, and in the medium.
     JET_HADRONIZATIONS_AA: 20  # Jets fluctuate less with the hadronization than single hadrons.
 
-fit:  # Can be changed at any time. Repeat the fit with --fit-only. Only a wider PT_RANGE needs a new output directory.
+fit:  # Can be changed at any time and refitted with --fit-only, except PT_RANGE: the events hold its bins, and a change is refused.
+     # Fit a part of it with PT_RANGE_CROSS_CHECK instead.
     DATA: data/CMS_PbPb_5020_30_50_RAA_Table11.csv  # arXiv:1611.01664, https://doi.org/10.17182/hepdata.77101.v2/t11
     PT_RANGE: [19.2, 165.0]  # [GeV] Edges of bins in the data
     PT_RANGE_CROSS_CHECK: [48.0, 165.0]  # [GeV] Reported, not used for anything
