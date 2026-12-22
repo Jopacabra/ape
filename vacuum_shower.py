@@ -10,22 +10,12 @@ Channels:
 """
 import numpy as np
 
+from coupling import alpha_s
+
 CA, CF, TR = 3.0, 4.0 / 3.0, 0.5
 
-# Match Pythia's final-state shower (TimeShower defaults): one-loop running from alpha_s(M_Z), with thresholds at m_c, m_b
-ALPHAS_MZ, M_Z, M_C, M_B = 0.1365, 91.188, 1.5, 4.8
 FLAVOURS = (1, 2, 3, 4, 5)  # TimeShower:nGluonToQuark = 5
 MASSES = {1: 0.33, 2: 0.33, 3: 0.5, 4: 1.5, 5: 4.8, 21: 0.0}  # Pythia's m0
-
-
-def alpha_s(k2):
-    """One-loop alpha_s(k_perp^2 [GeV^2])."""
-    k2 = np.asarray(k2, dtype=float)
-    b5, b4, b3 = ((33.0 - 2.0 * n) / (12.0 * np.pi) for n in (5, 4, 3))
-    inv_b = 1.0 / ALPHAS_MZ + b5 * np.log(M_B ** 2 / M_Z ** 2)
-    inv_c = inv_b + b4 * np.log(M_C ** 2 / M_B ** 2)
-    return 1.0 / np.where(k2 > M_B ** 2, 1.0 / ALPHAS_MZ + b5 * np.log(k2 / M_Z ** 2),
-                          np.where(k2 > M_C ** 2, inv_b + b4 * np.log(k2 / M_B ** 2), inv_c + b3 * np.log(k2 / M_C ** 2)))
 
 
 KT_FLOOR = 0.4  # [GeV] Lowest allowed infrared cutoff. The one-loop pole is at k_perp = 0.33 GeV.

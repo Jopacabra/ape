@@ -211,5 +211,11 @@ class jet:
 
 # Global constants
 class constants:
-    G = float(cfg['global_constants']['G'])
+    if 'G' in cfg['global_constants']:
+        raise ValueError("global_constants.G, the fixed in-medium coupling, was replaced by global_constants.ALPHA_MAX, the value at which the "
+                         "running coupling of the medium's scatterings freezes. It has no equivalent: G^2 / (4 pi) is NOT the new value. "
+                         "See config.yml and claude_docs/running_coupling.md.")
+    ALPHA_MAX = float(cfg['global_constants']['ALPHA_MAX'])
+    if not ALPHA_MAX > 0.0:
+        raise ValueError(f"global_constants.ALPHA_MAX must be positive, not {ALPHA_MAX}.")
     ROOT_S = float(cfg['global_constants']['ROOT_S'])

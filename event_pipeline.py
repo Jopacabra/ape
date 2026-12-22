@@ -11,7 +11,7 @@ them directly. Nothing happens at import.
 Random numbers come from the rng passed, except for the production point and the colors of radiated gluons
 (EventRecord.spawn_radiation), which use the module's generator utilities.rng: make_hard_event can restart it.
 
-Read config at every call, never in default arguments: the coupling fit changes config.constants.G between events.
+Read config at every call, never in default arguments: the coupling fit changes config.constants.ALPHA_MAX between events.
 """
 import logging
 

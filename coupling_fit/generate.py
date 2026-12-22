@@ -130,7 +130,7 @@ def run_event(event, case, gen, edges, medium):
     else:
         showers, n_had, n_jet = 1, gen["HADRONIZATIONS_AA"], gen.get("JET_HADRONIZATIONS_AA", 0)
         stream = int(round(1000 * float(case[1:])))
-        config.constants.G = float(case[1:])  # Read at every use, see plasma_interaction.py
+        config.constants.ALPHA_MAX = float(case[1:]) ** 2 / (4.0 * np.pi)  # Read at every use, see plasma_interaction.py
     seeds = rng_for(gen["SEED"], event, stream).integers(1, MAX_SEED, showers)
 
     results = []

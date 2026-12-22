@@ -16,6 +16,7 @@ from scipy.integrate import quad
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tests.test_tauf_radiation import BrickMedium, stub_spectrum, use_spectrum  # noqa: E402
 import config  # noqa: E402
+import coupling  # noqa: E402
 import formation  # noqa: E402
 import hard_particles  # noqa: E402
 import parton_evolution  # noqa: E402
@@ -57,8 +58,8 @@ class VacuumCase(unittest.TestCase):
 
 class TestKernels(unittest.TestCase):
     def test_coupling(self):
-        self.assertAlmostEqual(float(vs.alpha_s(vs.M_Z ** 2)), vs.ALPHAS_MZ, places=12)
-        for m in (vs.M_C, vs.M_B):  # continuous at the thresholds
+        self.assertAlmostEqual(float(vs.alpha_s(coupling.M_Z ** 2)), coupling.ALPHAS_MZ, places=12)
+        for m in (coupling.M_C, coupling.M_B):  # continuous at the thresholds
             self.assertAlmostEqual(float(vs.alpha_s(m * m * (1 - 1e-9))), float(vs.alpha_s(m * m * (1 + 1e-9))), places=6)
         num = quad(lambda l: float(vs.alpha_s(math.exp(l))), math.log(0.3), math.log(400.0), limit=200)[0]
         self.assertAlmostEqual(float(vs.alpha_s_integral(400.0) - vs.alpha_s_integral(0.3)), num, places=4)

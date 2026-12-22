@@ -105,5 +105,5 @@ jet:
         COLOR_FLOW: False
         REPEAT: 1
 global_constants:
-    G: 2.0
+    ALPHA_MAX: 0.27
     ROOT_S: 5020

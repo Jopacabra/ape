@@ -213,7 +213,7 @@ def explicit_cumulative(s, kernel, grid, E, T, CR, z_values, terms="all", n_sub=
     """
     mu = s.pi.mu_DeBye(T=T)
     # Same prefactor as aniso_rad_dist, so it is checked independently in tests/test_tauf_radiation.py, not here
-    norm = (CR * s.config.constants.G ** 2 * 8.0 * np.pi * mu ** 2 * s.pi.inv_lambda(T, hard_pid=21)
+    norm = (CR * 4.0 * np.pi * s.config.constants.ALPHA_MAX * 8.0 * np.pi * mu ** 2 * s.pi.inv_lambda(T, hard_pid=21)
             / (2.0 * (2.0 * np.pi) ** 3))
     out = np.zeros((len(z_values), grid.n_kperp, grid.n_omega))
 

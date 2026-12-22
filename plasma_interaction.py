@@ -27,12 +27,9 @@ class NoMedium(Exception):
 
 # Function to return DeBye mass at a particular point
 # Ref - https://inspirehep.net/literature/1725162
-def mu_DeBye(T, g=None):
+def mu_DeBye(T):
     Nf = 2  # Number of light quark flavors
-    if g is None:
-        g = config.constants.G
-    debye_mass = g * T * np.sqrt(1 + Nf /6)
-    return debye_mass
+    return np.sqrt(4 * np.pi * config.constants.ALPHA_MAX * (1 + Nf / 6)) * T
 
 
 # Function to return total cross section at a particular point for parton and *gluon* in medium
@@ -43,12 +40,12 @@ def sigma(temp, hard_pid=21, soft_pid=21):
     We select the appropriate cross-section for a known parton and
     known medium parton specified when called
     """
-    coupling = config.constants.G
+    g4 = (4 * np.pi * config.constants.ALPHA_MAX) ** 2
 
     mu2 = mu_DeBye(T=temp) ** 2
-    sigma_gg_gg = (9/(32 * np.pi)) * coupling ** 4 / mu2
-    sigma_qg_qg = (1/(8 * np.pi)) * coupling ** 4 / mu2
-    sigma_qq_qq = (1/(18 * np.pi)) * coupling ** 4 / mu2
+    sigma_gg_gg = (9/(32 * np.pi)) * g4 / mu2
+    sigma_qg_qg = (1/(8 * np.pi)) * g4 / mu2
+    sigma_qq_qq = (1/(18 * np.pi)) * g4 / mu2
 
     if hard_pid == 21 and soft_pid == 21:
         # gg -> gg cross-section
@@ -564,7 +561,7 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
     It is the one of the radiated gluon, whatever the parent is: the parent's color charge is in CR.
     """
     inv_lambda_val = inv_lambda(T=temp, hard_pid=21) * to_rest  # rho'
-    norm = CR * (config.constants.G ** 2) * (8 * np.pi * mu ** 2) * inv_lambda_val / (2 * ((2 * np.pi) ** 3))
+    norm = CR * (4 * np.pi * config.constants.ALPHA_MAX) * (8 * np.pi * mu ** 2) * inv_lambda_val / (2 * ((2 * np.pi) ** 3))
     dt_rad_dist = norm * dt_rad_dist
 
     # Correlated to the original x_values, this is the distribution in the frame with nonzero longitudinal velocity

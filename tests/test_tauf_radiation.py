@@ -630,8 +630,8 @@ class TestNormalization(unittest.TestCase):
         # Scattering rate of the radiated gluon in an ideal gas of gluons, u and d quarks. The cross section follows the
         # Casimir of the centre: 3 for gluons, 4/3 for quarks
         n_g, n_q = (1.2020569 * dof / np.pi ** 2 * self.T ** 3 for dof in (16.0, 0.75 * 24.0))
-        rate = config.constants.G ** 4 / (8.0 * np.pi * mu ** 2) * (n_q + 9.0 / 4.0 * n_g)
-        return CR * config.constants.G ** 2 / (4.0 * np.pi ** 3 * x) * rate * bracket
+        rate = (4.0 * np.pi * config.constants.ALPHA_MAX) ** 2 / (8.0 * np.pi * mu ** 2) * (n_q + 9.0 / 4.0 * n_g)
+        return CR * config.constants.ALPHA_MAX / (np.pi ** 2 * x) * rate * bracket
 
     def test_vacuum_spectrum_times_scattering_rate(self):
         use_spectrum(self, leading_term)

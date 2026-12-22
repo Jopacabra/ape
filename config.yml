@@ -98,6 +98,5 @@ jet:  # Parameters for the jet production processes to be run
         COLOR_FLOW:  False  # Whether to retain Pythia shower & color connections of radiation for string hadronization
         REPEAT: 1  # Optional. String hadronizations of each hard event, written as separate HepMC events of the same file, each with 1 / (number of successes) of the event's weight.
 global_constants:  # Physical constants to be set by the user.
-    # Coupling is set by case selection in ebe scripts. Uses G_RAD by default.
-    G: 2.0  # Coupling constant for IN-MEDIUM strong interaction
+    ALPHA_MAX: 0.27  # The free parameter of the medium: value at which the running coupling of the scatterings (N_1 and elastic) freezes, alpha = min(alpha_s(q^2), ALPHA_MAX). Not fitted yet. See claude_docs/running_coupling.md.
     ROOT_S: 5020  # [GeV] sqrt(s) in GeV of collision system - also change Trento cross-section!
