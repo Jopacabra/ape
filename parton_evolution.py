@@ -250,13 +250,10 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                         emission_momenta = []
                         rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
 
-                    elif rad_model == "iso_analytic":
-                        rad_delta = pi.rad_delta(particle, plasma_object, dt)
                     elif rad_model == "None":
                         rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
                     else:
-                        logging.error("Unknown RAD_MODEL, defaulting to iso_analytic")
-                        rad_delta = pi.rad_delta(particle, plasma_object, dt)
+                        raise ValueError(f"Unknown RAD_MODEL '{rad_model}'.")
                 except pi.HadronGas:
                     logging.debug("Particle escaped plasma.")
                     break
@@ -278,9 +275,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 coll_t0 = time.time()
                 try:
                     if config.jet.COL_MODEL == "flow":
-                        coll_delta = pi.collisional_delta(particle, plasma_object, dt, moments="exact")
-                    elif config.jet.COL_MODEL == "flow_lla":
-                        coll_delta = pi.collisional_delta(particle, plasma_object, dt, moments="lla")
+                        coll_delta = pi.collisional_delta(particle, plasma_object, dt)
                     elif config.jet.COL_MODEL == "flow_sampled":
                         coll_delta = pi.sampled_collisional_delta(particle, plasma_object, dt, rng=rng)
                     elif config.jet.COL_MODEL == "flow_sampled_exact":

@@ -62,7 +62,7 @@ jet:  # Parameters for the jet production processes to be run
     thermalization:
         ENABLED: True  # Thermalize soft partons, needed with COL_MODEL "flow_sampled"
         PU_OVER_MU: 3.0  # A parton is soft if its energy in the fluid's rest frame is below PU_OVER_MU * mu_Debye
-    RAD_MODEL: "tauf_aniso_nn"  # Choice of radiation module. "iso_analytic", "aniso_NN", "tauf_aniso_nn", or "None".
+    RAD_MODEL: "tauf_aniso_nn"  # Choice of radiation module. "aniso_NN", "tauf_aniso_nn", or "None".
     tauf:  # Settings for RAD_MODEL "tauf_aniso_nn" (formation-time ordered release). Block optional -- these are defaults.
         RELEASE_PHASE: 6.283185307179586  # Shells release every RELEASE_PHASE * tau_f of path. 2 pi keeps windows positive at leading log.
         N_KPERP: 12  # Number of log-spaced k_perp shells, MU_FLOOR to E/2 at birth

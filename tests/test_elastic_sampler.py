@@ -106,7 +106,7 @@ class TestKernel(unittest.TestCase):
 
     def test_sampler_matches_leading_log_drift(self):
         """
-        With the cutoff Q^2 = e^2 E mu (lab frame, u_z = 0), the sampled mean drift equals drift_integrand. The cutoff is
+        With the cutoff Q^2 = e^2 E mu (lab frame, u_z = 0), the sampled mean drift equals its leading log, (1/2) ln(E/mu). The cutoff is
         pinned here: production runs use Q_FACTOR = 3, the cutoff of the radiation, which gives a smaller drift.
         """
         Q_factor = np.e ** 2
@@ -114,6 +114,7 @@ class TestKernel(unittest.TestCase):
         mu = pi.mu_DeBye(T)
         gamma = 1 / np.sqrt(1 - uperp ** 2)
         inv_lambda_fm = pi.inv_lambda(T, hard_pid=21) / 0.1973269804
+        leading_log = lambda E: uperp * gamma * mu ** 2 * inv_lambda_fm * np.log(E / mu) / (2 * E)  # noqa: E731
         saved = config.jet.K_F_DRIFT
         config.jet.K_F_DRIFT = 1.0
         try:
@@ -121,7 +122,7 @@ class TestKernel(unittest.TestCase):
             for E in (10.0, 30.0, 100.0, 300.0):
                 Q = np.sqrt(Q_factor * E * mu)
                 exact = notes_drift_rate(E, mu, uperp, gamma, inv_lambda_fm, Q)
-                ll = pi.drift_integrand(T=T, u_perp=uperp, u_par=uz, E=E, hard_pid=21)
+                ll = leading_log(E)
                 self.assertLess(abs(exact / ll - 1), 0.03, f"E={E}: exact {exact:.5f} vs leading log {ll:.5f}")
             # Monte Carlo through the sampler at E = 30 GeV
             E, n = 30.0, 3_000_000
@@ -131,7 +132,7 @@ class TestKernel(unittest.TestCase):
             par = k["q"] * np.cos(k["phi"])
             measured = rate_trials * par.mean()
             err = rate_trials * par.std() / np.sqrt(par.size)
-            ll = pi.drift_integrand(T=T, u_perp=uperp, u_par=uz, E=E, hard_pid=21)
+            ll = leading_log(E)
             self.assertLess(abs(measured - ll), 5 * err + 0.03 * ll, f"{measured:.5f} +- {err:.5f} vs {ll:.5f}")
         finally:
             config.jet.K_F_DRIFT = saved
@@ -271,23 +272,16 @@ class TestExactMoments(unittest.TestCase):
             self.assertLess(abs(cet - c_exact), 5 * c_err + 0.02 * abs(c_exact),
                             f"{frame}: cet MC {cet:.5f} +- {c_err:.5f} vs exact {c_exact:.5f}")
 
-    def test_flow_and_flow_lla_routing(self):
-        """collisional_delta: 'exact' uses the exact moments, 'lla' the original leading-log integrands."""
+    def test_flow_applies_the_moments(self):
+        """collisional_delta: the drift along u_perp, the energy transfer along the parton."""
         T, E = 0.3, 50.0
         u = np.array([0.0, 0.5, 0.2])  # parton along +x: u_perp = (0, 0.5, 0.2), u_par = 0
         medium = BrickMedium(T=T, u=u, rmax=10.0, tau0=config.jet.TAU_PROD)
-        for moments, d_fn, c_fn in (("exact", pi.drift_integrand_exact, pi.cet_integrand_exact),
-                                    ("lla", pi.drift_integrand, pi.cet_integrand)):
-            p = make_gluon(E=E, direction=(1, 0, 0), t=1.0)
-            delta = pi.collisional_delta(p, medium, dt=0.1, moments=moments)
-            uperp = np.linalg.norm(u)
-            exp_par = d_fn(T=T, u_perp=uperp, u_par=0.0, E=E, hard_pid=21) * 0.1
-            exp_long = c_fn(T=T, u_perp=uperp, u_par=0.0, E=E, hard_pid=21) * 0.1
-            dp = np.array([delta.dpx, delta.dpy, delta.dpz])
-            self.assertAlmostEqual(dp @ (u / uperp), exp_par, places=12)
-            self.assertAlmostEqual(dp[0], exp_long, places=12)
-        with self.assertRaises(ValueError):
-            pi.collisional_delta(make_gluon(E=E, t=1.0), medium, dt=0.1, moments="nope")
+        delta = pi.collisional_delta(make_gluon(E=E, direction=(1, 0, 0), t=1.0), medium, dt=0.1)
+        uperp = np.linalg.norm(u)
+        dp = np.array([delta.dpx, delta.dpy, delta.dpz])
+        self.assertAlmostEqual(dp @ (u / uperp), pi.drift_integrand_exact(T=T, u_perp=uperp, u_par=0.0, E=E, hard_pid=21) * 0.1, places=12)
+        self.assertAlmostEqual(dp[0], pi.cet_integrand_exact(T=T, u_perp=uperp, u_par=0.0, E=E, hard_pid=21) * 0.1, places=12)
 
 
 def scatter(n, E, u, mu, rng, Q_factor=3.0, frame="rest"):

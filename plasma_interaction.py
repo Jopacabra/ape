@@ -115,147 +115,12 @@ def inv_lambda_rhograd(T, gradtemp, hard_pid=21, soft_pid=None):
         # Gives just the density of the pid you asked for.
         return sigma(temp=T, hard_pid=hard_pid, soft_pid=soft_pid) * rho(temp=T, soft_pid=soft_pid)
 
-# Define integrand for mean q_drift (k=0 moment)
-def drift_integrand(T, u_perp, u_par, E, hard_pid=21):
-    FmGeV = 1/0.19732687
-
-    # Compute inverse mfp and debye mass
-    inv_lambda_val = inv_lambda(T, hard_pid=hard_pid, soft_pid=None)
-    mu = mu_DeBye(T)
-
-    # Compute Jacobian and gamma factor
-    r"""
-    The density we use here (in the MFP) is the fluid rest frame density. It is related to the lab frame density by
-    $\rho_{lab frame} = \gamma \rho_{fluid rest frame}$. The $dz$ label used in the derivation by SSV is a labeling of
-    scattering centers that does not correspond to the lab frame time $dt$ -- there is a Jacobian: $dz = (1 - u_z) dt$. 
-    """
-    u = np.sqrt(u_par**2 + u_perp**2)
-    gamma = 1 / (np.sqrt(1 - u**2))
-    flux = gamma # * (1 - u_par), but we drop it explicitly to avoid computing the ratio
-
-    # Converts factor of fermi from integral to factor of GeV^{-1}
-    r"""
-    Notice that this is not the same as the mean $p_\perp$ that is expressly provided by SSV. This is instead now the 
-    single particle average broadening rate per unit lab frame time.
-    """
-    return ((FmGeV) * (1 / E) * config.jet.K_F_DRIFT
-            * ((1/2) * flux * np.maximum(np.log(E/mu), 0.0)  # Leading log: nothing left of it below mu
-               * (u_perp)  # 1 / (1 - uz) cancelled by Jacobian
-               * (mu**2)
-               * inv_lambda_val))  # Units of (GeV / fm)
-
-
-# Define integrand for mean collisional energy transfer
-def cet_integrand(T, u_perp, u_par, E, hard_pid=21):
-    FmGeV = 1/0.19732687
-
-    # Compute inverse mfp and debye mass
-    inv_lambda_val = inv_lambda(T, hard_pid=hard_pid, soft_pid=None)
-    mu = mu_DeBye(T)
-
-    # Compute Jacobian and gamma factor
-    r"""
-    The density we use here (in the MFP) is the fluid rest frame density. It is related to the lab frame density by
-    $\rho_{lab frame} = \gamma \rho_{fluid rest frame}$. The $dz$ label used in the derivation by SSV is a labeling of
-    scattering centers that does not correspond to the lab frame time $dt$ -- there is a Jacobian: $dz = (1 - u_z) dt$. 
-    """
-    u = np.sqrt(u_par**2 + u_perp**2)
-    gamma = 1 / (np.sqrt(1 - u**2))
-    flux = gamma # * (1 - u_par), but we drop it explicitly to avoid computing the ratio
-
-    # Converts factor of fermi from integral to factor of GeV^{-1}
-    return ((FmGeV) * (1 / E) * config.jet.K_F_DRIFT
-            * (1/2) * flux * np.maximum(np.log(E/mu), 0.0)
-               * (((u ** 2) - u_par) / (1 - u_par))
-               * (mu**2)
-               * inv_lambda_val)  # Units of (GeV / fm)
-
-
-# Integrand for energy loss
-def rad_energy_integrand(T, L, E, u_par=0.0, hard_pid=21, model='GLV'):
-    """
-    Compute the energy radiated in gluon spectrum per unit length of this step.
-
-    Params:
-        T : Temperature of plasma seen in this step
-        L : The total pathlength traveled in plasma of this particle. Note that this should be total pathlength minus pathlength in fs.
-        u_par : The parallel flow velocity of the medium
-        hard_pid : The pdg hard parton id of the particle
-        model : The energy loss model to use. Options are 'GLV' and 'BBMG'
-    """
-    FmGeV = 1/0.19732687
-
-    # Average medium parameters
-    mu = mu_DeBye(T)
-    inv_lambda_val = inv_lambda(T, hard_pid=hard_pid, soft_pid=None)
-
-    # Select radiation energy model and return appropriate energy per unit pathlength
-    if model == 'BBMG':
-        # Note that we apply FERMI GeV twice... Once for the t factor, once for the (int dt).
-        return (config.jet.K_BBMG * ((FmGeV) ** 2) * L * (T ** 3)
-                * zeta(q=-1) * (1 / np.sqrt(1 - (u_par ** 2)))
-                * (1))
-    elif model == 'GLV':
-        # https://inspirehep.net/literature/539404
-        # Note that we apply FERMItoGeV twice... Once for the t factor, once for the (int dt).
-        # Set C_R, "quadratic Casimir of the representation R of SU(3) for the parton"
-        if hard_pid == 21:
-            # For a gluon it's the adjoint representation C_A = N_c = 3
-            CR = 3
-        elif np.abs(hard_pid) < 7:
-            # For a quark it's the fundamental representation C_F = 4/3 in QCD
-            CR = 4/3
-        else:
-            # Ill-defined for other partons
-            logging.error("Ill-defined Casimir factor for radiative energy transfer!")
-            CR = 0
-
-        # Set alpha_s
-        alphas = (config.constants.G**2) / (4*np.pi)
-
-        # Calculate and return energy radiated per unit length of this step.
-        return (CR * alphas / 2) * (((FmGeV) ** 2)
-                                         * L
-                                         * (mu**2)
-                                         * inv_lambda_val
-                                         * np.maximum(np.log(E / mu), 0.0))  # No energy loss below mu
-    else:
-        return 0
-
-
-# Integrand for energy loss
-# https://journals.aps.org/prd/pdf/10.1103/PhysRevD.44.R2625
-def coll_energy_loss_integrand(T, tau, E, hard_pid=21):
-    FmGeV = 1/0.19732687
-    nf = 2  # Source?
-
-    # Set C_R, "quadratic Casimir of the representation R of SU(3) for the parton"
-    if hard_pid == 21:
-        # For a gluon it's the adjoint representation C_A = N_c = 3
-        CR = 3
-    elif np.abs(hard_pid) < 7:
-        # For a quark it's the fundamental representation C_F = 4/3 in QCD
-        CR = 4 / 3
-    else:
-        # Ill-defined for other partons
-        logging.error("Ill-defined Casimir factor for radiative energy transfer!")
-        CR = 0
-
-    # Set alpha_s
-    ALPHAS = (config.constants.G**2) / (4*np.pi)
-
-    # Calculate and return energy loss per unit length of this step.
-    mg = (config.constants.G * T / np.sqrt(3)) * np.sqrt(1 + (nf / 6))  # Thermal gluon mass, see paper
-    return (-1) * FmGeV * CR * (3 / 4) * (8 * np.pi * (ALPHAS ** 2) / 3) * (1 + (nf / 6)) * (T ** 2) * np.log(
-        (2 ** (nf / (2 * (6 + nf)))) * 0.920 * (np.sqrt(E * T) / mg))
-
-
 # The upper limit of the momentum transfer, for radiation and elastic scattering
 def momentum_transfer_cutoff(E, mu, uperp, uz, Q_factor=None, frame=None):
     """
     Upper limit Q [GeV] of the momentum transfer from a scattering centre to a parton with lab energy E, where the fluid has the
     velocity (uperp, uz) relative to the parton. This is the only place where it is defined: the integral over q in the radiation
-    (aniso_rad_dist) and all elastic models except "flow_lla" take it from here, so that both see the same medium.
+    (aniso_rad_dist) and all elastic models take it from here, so that both see the same medium.
 
         CUTOFF_FRAME    Q^2 = Q_FACTOR * mu * ...     limits in the elastic scattering       limits in the radiation
         "rest"          p . u (fluid's rest frame)    invariant transfer, sqrt(-t) < Q       transverse transfer, q_perp < Q
@@ -288,7 +153,7 @@ Means of the sampled kernel (see the "flow_sampled" block below), per lab-frame 
     D_rest(xi) = (1/2) [ ln(1 + xi) - xi / (1 + xi) ]                 cutoff -t < Q^2 to first order,     xi = Q_FACTOR E' / mu
 The rest-frame cutoff edge moves with angle, q_edge = Q (1 + Delta(Q)/2E), which adds (1/2) xi^2/(1 + xi)^2 to D
 (see "Tilt of the cutoff region" in the "flow_sampled" block).
-Leading log: D -> (1/2) ln(xi), M2 -> ln(xi); drift_integrand / cet_integrand keep (1/2) ln(E/mu) ("flow_lla").
+Leading log: D -> (1/2) ln(xi), M2 -> ln(xi).
 K_F_DRIFT scales the flow-induced kernel term (D), as in the sampler; the u_z <q_perp^2> term is kinematic.
 """
 
@@ -325,19 +190,8 @@ def cet_integrand_exact(T, u_perp, u_par, E, hard_pid=21):
 
 
 # Collisional interaction momentum transfer public API
-def collisional_delta(particle: hard_particles.Particle, medium: plasma.plasma, dt: float,
-                      moments: str = "exact") -> hard_particles.ParticleDelta:
-    """
-    Deterministic mean elastic momentum transfer over one step.
-    moments="exact": drift_integrand_exact / cet_integrand_exact (COL_MODEL "flow").
-    moments="lla":   leading-log drift_integrand / cet_integrand (COL_MODEL "flow_lla").
-    """
-    if moments == "exact":
-        drift_fn, cet_fn = drift_integrand_exact, cet_integrand_exact
-    elif moments == "lla":
-        drift_fn, cet_fn = drift_integrand, cet_integrand
-    else:
-        raise ValueError(f"Unknown collisional moments '{moments}'. Use 'exact' or 'lla'.")
+def collisional_delta(particle: hard_particles.Particle, medium: plasma.plasma, dt: float) -> hard_particles.ParticleDelta:
+    """Deterministic mean elastic momentum transfer over one step (COL_MODEL "flow"): drift_integrand_exact and cet_integrand_exact."""
     # Start counters
     dpx = 0
     dpy = 0
@@ -363,7 +217,7 @@ def collisional_delta(particle: hard_particles.Particle, medium: plasma.plasma, 
     pathlength = np.sqrt(delta_x**2 + delta_y**2 + delta_z**2)
 
     # Compute flow-induced broadening, add to momentum transfer.
-    drift = drift_fn(T=temp, u_perp=np.linalg.norm(uperp), u_par=upar_scalar,
+    drift = drift_integrand_exact(T=temp, u_perp=np.linalg.norm(uperp), u_par=upar_scalar,
                                                E=particle.E, hard_pid=particle.id) * pathlength
     uperp_mag = np.linalg.norm(uperp)
     if uperp_mag > 0.0:
@@ -377,7 +231,7 @@ def collisional_delta(particle: hard_particles.Particle, medium: plasma.plasma, 
     dpz += float(drift_vec[2])
 
     # Compute longitudinal momentum transfer, add to momentum transfer
-    cet = cet_fn(T=temp, u_perp=np.linalg.norm(uperp), u_par=upar_scalar,
+    cet = cet_integrand_exact(T=temp, u_perp=np.linalg.norm(uperp), u_par=upar_scalar,
                                                E=particle.E, hard_pid=particle.id) * pathlength
     p_mag = np.linalg.norm(p)
     p_hat = p / p_mag  # Unit vector in direction of p
@@ -418,8 +272,8 @@ stays on shell. To first sub-eikonal order:
 At u = 0 the parton's energy is unchanged (q_z = -q_perp^2 / 2E). The mean transverse kick per lab length is
     (u_perp gamma mu^2 / 2 E lambda) [ln(1 + xi) - xi(2 xi + 1)/(1 + xi)^2]  ->  (u_perp gamma mu^2 / 2 E lambda) ln(xi / e^2),
 xi = Q^2/mu^2 (lab cutoff; see drift_integrand_exact for the rest-frame cutoff). The means of this kernel are
-drift_integrand_exact and cet_integrand_exact (COL_MODEL "flow"). Q_FACTOR = e^2 with the lab cutoff reproduces the
-leading-log drift_integrand ("flow_lla") up to O(mu/E).
+drift_integrand_exact and cet_integrand_exact (COL_MODEL "flow"). Q_FACTOR = e^2 with the lab cutoff gives the leading log
+(1/2) ln(E/mu) up to O(mu/E).
 
 UV cutoff Q (momentum_transfer_cutoff, the same as in the radiation):
 - CUTOFF_FRAME "rest" (default): applied to the momentum transfer in the rest frame of the scattering centres,
@@ -645,45 +499,6 @@ def sampled_collisional_delta(particle: hard_particles.Particle, medium: plasma.
     return hard_particles.ParticleDelta(dpx=float(dp[0]), dpy=float(dp[1]), dpz=float(dp[2]))
 
 
-# Radiative interaction momentum transfer public API
-def rad_delta(particle: hard_particles.Particle, medium: plasma.plasma, dtau: float) -> hard_particles.ParticleDelta:
-    # Start counters
-    dpx = 0
-    dpy = 0
-    dpz = 0
-
-    # Gather particle and medium properties.
-    p = particle.p3
-    point = particle.coords_milne
-    temp = medium.temp(point).item()
-    if temp == np.nan:  # Cancel evolution if we exit the plasma space
-        raise NoMedium()
-    elif temp < config.jet.T_HRG:  # Cancel evolution if we exit the plasma phase
-        raise HadronGas()
-
-    # Get total pathlength traveled in the plasma
-    pathlength = particle.pathlength_since(medium.tau0)
-
-    # Get pathlength traveled in this step
-    delta_t, delta_x, delta_y, delta_z = particle.next_pathlength(dtau, cart=True)
-    delta_pathlength = np.sqrt(delta_x ** 2 + delta_y ** 2 + delta_z ** 2)
-
-    # Compute radiative longitudinal energy loss -- Note particle LOSES the energy radiated, so we have (-1) factor
-    E_change = float((-1) * rad_energy_integrand(temp, pathlength, particle.E, hard_pid=particle.id,
-                                      model='GLV') * delta_pathlength)
-    E_change = max(E_change, -max(particle.E - mu_DeBye(temp), 0.0))  # The loss ~ ln(E / mu) ends at mu. Don't step past it.
-
-    # Add energy change to momentum parallel to particle motion (unit vector in direction of p)
-    # Radiated energy does only comes from momentum of particle, not from mass.
-    p_hat = p / np.linalg.norm(p)
-    dpx += float(E_change * p_hat[0])
-    dpy += float(E_change * p_hat[1])
-    dpz += float(E_change * p_hat[2])
-
-
-    return hard_particles.ParticleDelta(dpx=dpx, dpy=dpy, dpz=dpz)
-
-
 def rest_frame_boost(uperp, uz):
     """
     (p . u) / E for a massless parton in a fluid with velocity (uperp, uz) relative to its direction: the parton's energy in
@@ -782,92 +597,6 @@ def lf_emission_momentum(k: np.ndarray, particle, medium: plasma.plasma):
     return np.array(k[0]*k_x_hat + k[1]*k_y_hat + k[2]*k_z_hat)
 
 
-def E_gluons(particle: hard_particles.Particle, medium: plasma.plasma, dtau: float):
-    """
-    This function returns the analytically computed energy of emitted gluons at first order in opacity with infinite
-    kinematic bounds, as in https://arxiv.org/pdf/nucl-th/0012092 Eq. 9, for a single step.
-    """
-    # Gather particle and medium properties.
-    HBARC = 0.197327  # GeV·fm
-    ALPHAS = (config.constants.G**2) / (4*np.pi)
-    if particle.isq:
-        CR = 4 / 3
-    elif particle.isg:
-        CR = 3
-    else:
-        # Default to quark CF
-        CR = 4 / 3
-    E = particle.E
-    point = particle.coords_milne
-    temp = medium.temp(point).item()
-    if temp == np.nan:  # Cancel evolution if we exit the plasma space
-        raise NoMedium()
-    elif temp < config.jet.T_HRG:  # Cancel evolution if we exit the plasma phase
-        raise HadronGas()
-
-    # Get pathlength traveled in this step
-    delta_t, delta_x, delta_y, delta_z = particle.next_pathlength(dtau, cart=True)
-    delta_L = np.sqrt(delta_x ** 2 + delta_y ** 2 + delta_z ** 2)
-
-    # The (z-z0) factor should be identified with the current pathlength in the plasma, particle.tau. This retains the
-    # overall L^2 behavior of the function. The $\int dz$ factor gives us the pathlength in this step.
-    intdz = delta_L / HBARC
-    L0 = (max(particle.tau - medium.tau0, 0) / HBARC)  # Pathlength already traversed in the plasma at beginning of step
-    L = (L0 + L0 + intdz) / 2  # Average pathlength in plasma of step, preventing 0.
-    mu = mu_DeBye(T=temp)
-
-    return ((2 * CR * ALPHAS/np.pi) * intdz * (mu ** 2) * inv_lambda(T=temp, hard_pid=particle.id)
-            * L * np.log(E / mu))
-
-
-def N_gluons(particle: hard_particles.Particle, medium: plasma.plasma, tau: float, dtau: float):
-    """
-    This function returns the analytically computed number of emitted gluons at first order in opacity with infinite
-    kinematic bounds, as in https://arxiv.org/pdf/nucl-th/0012092 Eq. 7
-
-    We take the opposite limit as they do to arrive at Eq. 9, assuming small x << x_c = (L mu^2 / (2 E)).
-    Then, we can apply a factor of (1/(xE)) and integrate over x from x_{min} = mu/E to x_{max} = x_c. We need
-    a minimum value of x here because, while dI/dx propto log(1/x) is integrable to zero,
-    dN/dx propto log(1/x)/x is not.
-    """
-    # Gather particle and medium properties.
-    HBARC = 0.197327  # GeV·fm
-    ALPHAS = (config.constants.G**2) / (4*np.pi)
-    if particle.isq:
-        CR = 4 / 3
-    elif particle.isg:
-        CR = 3
-    else:
-        # Default to quark CF
-        CR = 4 / 3
-    E = particle.E
-    point = particle.coords_milne
-    temp = medium.temp(point).item()
-    if temp == np.nan:  # Cancel evolution if we exit the plasma space
-        raise NoMedium()
-    elif temp < config.jet.T_HRG:  # Cancel evolution if we exit the plasma phase
-        raise HadronGas()
-
-    # Get pathlength traveled in this step
-    delta_t, delta_x, delta_y, delta_z = particle.next_pathlength(dtau, cart=True)
-    delta_L = np.sqrt(delta_x ** 2 + delta_y ** 2 + delta_z ** 2)
-
-    # The (z-z0) factor should be identified with the current pathlength in the plasma, particle.tau. This retains the
-    # overall L^2 behavior of the function. The $\int dz$ factor gives us the pathlength in this step.
-    intdz = delta_L / HBARC
-    L0 = (max(tau, 0) / HBARC)
-    L = (L0 + L0 + intdz) / 2  # Average pathlength in plasma of step, preventing 0.
-    mu = mu_DeBye(T=temp)
-    xmin = mu / E
-    inv_lambda_val = inv_lambda(T=temp, hard_pid=particle.id)
-    log_factor = np.log(L * (mu ** 2) / (2 * E * xmin))
-
-    # Note here that the 1/2 inside the log is scheme dependent. It also is a constant, so leading log approximations
-    # often drop it. Don't be too perturbed by its presence or absence in different works.
-    return ((CR * ALPHAS/np.pi) * intdz * inv_lambda_val
-            * log_factor**2)
-
-
 def sample_rad_dist(rad_dist, k_perp_values, phi_values,
                     x_values, N_samples=1, mu=0.3, E=10.0, rng=np.random.default_rng()):
     """
@@ -943,76 +672,6 @@ def sample_rad_dist(rad_dist, k_perp_values, phi_values,
         return np.reshape(emission_momentum, 3)
     else:
         return emission_momentum
-
-
-def sample_from_pdf(pdf_func, xmin, xmax, n_samples=1, n_grid=1_000, rng=None):
-    """Rejection-sample from a PDF proportional to pdf_func on [xmin, xmax]."""
-    rng = rng or np.random.default_rng()
-
-    # Estimate the max of the PDF over the domain (for the envelope)
-    x_grid = np.linspace(xmin, xmax, n_grid)
-    y_grid = pdf_func(x_grid)
-    pdf_max = np.nanmax(y_grid[np.isfinite(y_grid)])
-
-    samples = np.empty(n_samples)
-    count = 0
-    while count < n_samples:
-        # draw a batch at a time for speed
-        batch = n_samples - count
-        x_candidates = rng.uniform(xmin, xmax, size=batch * 2)
-        y_candidates = rng.uniform(0, pdf_max, size=batch * 2)
-        accepted = x_candidates[y_candidates < pdf_func(x_candidates)]
-        n_take = min(len(accepted), batch)
-        samples[count:count + n_take] = accepted[:n_take]
-        count += n_take
-
-    return samples[0:n_samples]
-
-
-# Function to return the current emission rate and a sampled emission
-def iso_an_Ng_and_k(particle: hard_particles.Particle, medium: plasma.plasma, tau: float, dtau: float,
-                    rng=np.random.default_rng()):
-    # Particle and medium props
-    if particle.isq:
-        CR = 4 / 3
-    elif particle.isg:
-        CR = 3
-    else:
-        logging.error("Invalid particle ID for aniso_nn radiation module!")
-        raise Exception
-    p = particle.p3
-    E = np.linalg.norm(p) # Feed massless energy, since using massless derivation
-    point = particle.coords_milne
-    temp = medium.temp(point).item()
-    mu = mu_DeBye(temp)
-
-    # kinematic bounds
-    # gamma = 1 / np.sqrt(1 - uz ** 2)
-    # E_prime = gamma * (1 - uz) * E
-    x_min, x_max, k_perp_min, k_perp_max_sq, valid = kinematic_domain(0.5, E, mu, u_perp=0.0)  # x=0.5 maximizes k_perp_max
-    k_perp_max = np.sqrt(k_perp_max_sq)
-
-    if not valid:
-        return 0, None
-
-    # https://arxiv.org/pdf/nucl-th/0006010 -- ballpark shape
-    kperpfunc = lambda x: 1 / (x ** 2)
-    xfunc = lambda x: (1 / x - 1 + x / 2)
-
-    kperp = sample_from_pdf(pdf_func=kperpfunc, xmin=k_perp_min, xmax=k_perp_max, rng=rng).item()
-    x = sample_from_pdf(pdf_func=xfunc, xmin=x_min, xmax=x_max, rng=rng).item()
-    phi = rng.uniform(0, 2*np.pi, 1).item()
-
-    k = np.array([kperp * np.cos(phi), kperp * np.sin(phi),
-                  np.sqrt((x ** 2) * (E ** 2) - (kperp ** 2))])
-    if k is None:
-        return 0, None
-    else:
-        if np.isnan(np.amax(k)):
-            print(x)
-            print(k)
-            return 0, None
-        return N_gluons(particle=particle, medium=medium, tau=tau, dtau=dtau), k
 
 
 def _direct_aniso_nn_Ng_and_k(E: float, temp: float, uperp: float, uz: float, t: float, dt: float,
@@ -1200,7 +859,6 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
         # distribution returned in (k_perp, phi, x) in parton frame,
         t_since_em = t - particle.t_em
         Ng, k = aniso_nn_Ng_and_k(particle=particle, medium=plasma_object, t=t_since_em, dt=dt)
-        # Ng, k = iso_an_Ng_and_k(particle=particle, medium=plasma_object, t=t_since_em, dtau=dtau)
 
         # If Ng invalid or zero, break
         if Ng == 0:  # No valid kinematics or rare case caused by net cancellation of positive and negative intensities
@@ -1221,7 +879,6 @@ def aniso_nn(particle: hard_particles.Particle, plasma_object: plasma.plasma, dt
 
         # Approximate radiation rate
         rate = Ng / dt
-        # logging.debug(f"Ratio over analytic: {rate / (N_gluons(particle=particle, medium=plasma_object, dt=dt) / dt)}")
 
         # Survival probability style sample for next emission position -- no thinning for constant known rate
         t_to_emit = rng.exponential(1.0 / rate)

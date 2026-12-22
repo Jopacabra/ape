@@ -137,18 +137,22 @@ class jet:
     DT = float(cfg['jet']['DT'])
     T_HRG = float(cfg['jet']['T_HRG'])
     K_F_DRIFT = float(cfg['jet']['K_F_DRIFT'])
-    K_BBMG = 1  #float(cfg['jet']['K_BBMG'])
     RAP_MAX_EVOLVE = float(cfg['jet']['RAP_MAX_EVOLVE'])
     class thermalization:
         # Optional block -- defaults apply if absent from user_config.yml.
         _c = cfg['jet'].get('thermalization', None) or {}
         # On by default with the elastic models that are expanded in q / E, which are not valid for soft partons
-        ENABLED = bool(_c.get('ENABLED', str(cfg['jet']['COL_MODEL']) in ('flow', 'flow_lla', 'flow_sampled')))
+        ENABLED = bool(_c.get('ENABLED', str(cfg['jet']['COL_MODEL']) in ('flow', 'flow_sampled')))
         PU_OVER_MU = float(_c.get('PU_OVER_MU', 3.0))
         if 'EMIN' in _c:
             warnings.warn("jet.thermalization.EMIN and MED were removed and are ignored. See config.yml for the new options.")
     RAD_MODEL = str(cfg['jet']['RAD_MODEL'])
     COL_MODEL = str(cfg['jet']['COL_MODEL'])
+    for _name, _model, _known in (("RAD_MODEL", RAD_MODEL, ("tauf_aniso_nn", "aniso_NN", "None")),
+                                  ("COL_MODEL", COL_MODEL, ("flow_sampled", "flow_sampled_exact", "flow", "None"))):
+        if _model not in _known:
+            raise ValueError(f"Unknown jet.{_name} '{_model}'. Use one of {', '.join(_known)}. "
+                             "('iso_analytic' and 'flow_lla' were removed on 2026-12-23.)")
     # Generations that radiate: partons of generation < RAD_GENS radiate (the partons of the hard event are generation 0, what
     # they emit generation 1, ...). Later generations still scatter elastically (COL_MODEL). null: no limit.
     RAD_GENS = cfg['jet']['RAD_GENS']
@@ -160,8 +164,8 @@ class jet:
         # Optional block -- defaults apply if absent from user_config.yml. Both options apply to the integral over the momentum
         # transfer in the radiation too, see plasma_interaction.momentum_transfer_cutoff.
         _c = cfg['jet'].get('elastic', None) or {}
-        # Cutoff Q^2 = Q_FACTOR * energy * mu. With "lab", e^2 would make the sampled mean drift equal the leading-log
-        # drift_integrand, (1/2) ln(E/mu): the exact moment is (1/2)[ln(xi) - 2 + O(1/xi)], xi = Q^2/mu^2.
+        # Cutoff Q^2 = Q_FACTOR * energy * mu. With "lab", e^2 would make the sampled mean drift equal its leading log,
+        # (1/2) ln(E/mu): the exact moment is (1/2)[ln(xi) - 2 + O(1/xi)], xi = Q^2/mu^2.
         Q_FACTOR = float(_c.get('Q_FACTOR', 3.0))
         CUTOFF_FRAME = str(_c.get('CUTOFF_FRAME', 'rest'))  # energy is 'rest': p . u, 'lab': E
         if CUTOFF_FRAME not in ('rest', 'lab'):

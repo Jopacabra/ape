@@ -410,16 +410,6 @@ class TestEvolveWithShells(unittest.TestCase):
                 n += particle.el_n_scatter
         self.assertGreater(n, 20)
 
-    def test_iso_analytic_stops_at_mu(self):
-        """The loss ~ ln(E / mu) has no meaning below mu: no gain there, and no step past it."""
-        medium = BrickMedium(T=0.3, rmax=50.0)
-        mu = pi.mu_DeBye(0.3)
-        for E in (0.3, 0.8, 5.0):
-            particle = make_gluon(E=E, t=8.0)
-            delta = pi.rad_delta(particle, medium, 2.0)
-            self.assertLessEqual(delta.dpx, 0.0)
-            self.assertGreaterEqual(E + delta.dpx, min(E, mu) - 1e-12)
-
     def test_aniso_nn_leaves_energy(self):
         """The emissions of one step leave the parent at least sqrt(2) mu."""
         mu, rng = pi.mu_DeBye(0.35), np.random.default_rng(9)
