@@ -10,7 +10,8 @@ python coupling_fit/run.py --status     # progress, without generating anything
 python coupling_fit/run.py --fit-only   # repeat the fit with the events there are
 ```
 
-Expect 1 - 3 hours with 6 workers (~30 events per minute, 2000 - 5000 events). The first fit comes after ~20 minutes.
+With jets and without the soft-parton limit, expect about 7 hours per 10000 events with 14 workers on an 8-core laptop, and
+10000 - 30000 events. Without jets and with the limit: 3 - 4 hours. The first fit comes after ~30 minutes.
 
 **Interruptions.** Ctrl-C, a closed terminal, a crash or a power failure cost at most the chunks in progress, about a minute of work per
 process. The same command continues. Workers never outlive the main process, and a chunk that crashes or hangs is tried twice and then
@@ -35,9 +36,13 @@ of the existing events, and a run with different ones is refused instead of mixi
 - **Every set of final partons is hadronized 200 - 300 times.** With one hadronization, ~97% of the variance above 48 GeV comes from
   it. Repeating it takes ~1 ms, if the event record is built only once.
 - **pp is showered 5 times for every hard event.** It is cheap, and after the hadronization the shower is the largest source of noise.
-- **Soft partons only shower in vacuum**, below 5 GeV or 5% of pT-hat. Nearly all partons are soft, but they hardly contribute to hadrons
-  above 19 GeV. Test: scaling the momenta of all partons below the limit by 0.7 changes the pp yields by 3 - 5% or less in nearly all bins,
-  within errors, for 5 GeV, but by -7% in the two lowest bins for 10 GeV. The limit relative to pT-hat was not tested separately.
+- **Soft partons can be left to the vacuum shower** (`PARTON_PT_MIN`, `PARTON_PT_MIN_OVER_PTHAT`), off by default since the jets
+  (2026-12-22). Below 5 GeV or 5% of pT-hat, partons hardly contribute to hadrons above 19 GeV, and skipping their evolution makes a
+  medium event ~2.4 times faster. Test: scaling the momenta of all partons below the limit by 0.7 changes the pp yields by 3 - 5% or less in
+  nearly all bins, within errors, for 5 GeV, but by -7% in the two lowest bins for 10 GeV. Pilot on the same 1160 events at g = 2.126
+  (2026-12-22): without the limit, hadron R_AA changes by -2.2 +- 2.4%, but jet R_AA falls by 15 - 35% in nearly every bin, for ATLAS,
+  CMS and ALICE and R = 0.4 and 0.6 alike, worth about +10% in g: jets lose much of their energy through soft partons that leave the cone.
+  The limit is only for hadron-only fits.
 - **Only useful pT-hat**, and the same hard events for pp and all couplings, so that their fluctuations partly cancel.
 
 ## The fit

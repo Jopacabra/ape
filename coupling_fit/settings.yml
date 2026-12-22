@@ -3,8 +3,8 @@
 generation:  # Changing any of these needs a new output directory (--out). The workflow checks this.
     SEED: 20261217  # Every random number follows from this and the number of the event
     EVENTS_PER_CHUNK: 10  # Events per file. An interruption loses the unfinished files, at most one per worker.
-    PARTON_PT_MIN: 5.0  # [GeV] Softer partons do not see the medium and only shower in vacuum. 10 biases the lowest bins by ~6%.
-    PARTON_PT_MIN_OVER_PTHAT: 0.05  # The same, relative to pTHat. Hadrons below 0.2 pTHat are only ~5% of the yield in any bin.
+    PARTON_PT_MIN: 0.0  # [GeV] Softer partons do not see the medium and only shower in vacuum. 0: all do. 5 (with 0.05 below) is ~2.4
+    PARTON_PT_MIN_OVER_PTHAT: 0.0  # times faster and fine for hadrons, but raises jet R_AA by 15 - 35%; relative to pTHat. See README.md.
     SHOWERS_PP: 5  # Vacuum showers for every hard event. They are cheap, and their fluctuations are a large part of the error.
     HADRONIZATIONS_PP: 200  # How often the partons of every shower are hadronized. Hadronization otherwise dominates the
     HADRONIZATIONS_AA: 300  # statistical error, and repeating it (~1 ms) is much cheaper than new events.
