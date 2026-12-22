@@ -14,6 +14,8 @@ Why these scales: claude_docs/running_coupling.md.
 
 config is read at every use, so that ALPHA_MAX can be changed between events.
 """
+from functools import lru_cache
+
 import numpy as np
 
 import config
@@ -65,5 +67,10 @@ def freezing_scale():
 
 
 def debye(T):
-    """The coupling in the Debye mass at temperature T [GeV]."""
-    return exchange((2.0 * np.pi * T) ** 2)
+    """The coupling in the Debye mass at temperature T [GeV], a number. Remembered, because every step asks for it many times at the same T."""
+    return _debye(float(T), config.constants.ALPHA_MAX)
+
+
+@lru_cache(maxsize=256)
+def _debye(T, alpha_max):  # alpha_max only identifies the result
+    return float(exchange((2.0 * np.pi * T) ** 2))
