@@ -991,9 +991,10 @@ length pi are not: they alternate in sign.
 The release only decides THAT there is an emission. It is the earliest time at which the probability is well defined, not
 the time of the emission. Every gluon is placed
     FSR_TAUF_C1 * tau_f after its window opened,      at t_birth + 2 pi (n - 1) tau_f + c_1 tau_f for window n,
-on the parton's recorded path (ParentPath), with the tau_f of its own omega and k_perp, not that of the shell. c_1 is the same as in the seam with Pythia, so N_0 appears where the seam says
-that it forms. A gluon can appear before the scattering that contributed to it: GLV contains emission before and after the
-scattering, and their interference. This holds only within a window. Further away, the interference averages out.
+on the parton's recorded path (ParentPath), with the tau_f of its own omega and k_perp, not that of the shell. c_1 is the same as
+in the seam with Pythia, so N_0 appears where the seam says that it forms. A gluon can appear before the scattering that contributed
+to it: GLV contains emission before and after the scattering, and their interference. This holds only within a window. Further
+away, the interference averages out.
 Between the emission and the release, the parton is scattered and radiates with the momentum it had without the emission,
 an error of order x.
 
