@@ -997,12 +997,15 @@ scattering, and their interference. This holds only within a window. Further awa
 Between the emission and the release, the parton is scattered and radiates with the momentum it had without the emission,
 an error of order x.
 
-Recoil. A medium-induced emission conserves the energy p . u in the fluid's rest frame, as the elastic scatterings do: the static
-centres take up momentum, but no energy. There, the parent keeps E - omega and the direction of p - k, and the centres take up
-    |q| = |p - k| - (E - omega)  ~  k_perp^2 / (2 x (1 - x) E)  =  1 / tau_f  up to a factor 1 / (1 - x),
+Recoil. On-shell partons cannot conserve energy and momentum in an emission. What is left over goes to what made the emission
+possible, which takes up momentum, but no energy in its own rest frame. There, the parent keeps E - omega and the direction of
+p - k, and the other side takes up
+    |q| = |p - k| - (E - omega)  ~  k_perp^2 / (2 x (1 - x) E)  =  1 / tau_f,
 the smallest momentum that keeps all partons on shell. This is the longitudinal transfer that GLV needs for an emission. See
-medium_recoil. A vacuum emission (N_0) has no centres to take up anything. It conserves the three-momentum, and the energy of the
-on-shell partons grows.
+medium_recoil. For medium-induced radiation the other side is the static centres, at rest in the fluid, as in the elastic
+scattering. For vacuum radiation (N_0) it is the hard scattering that the parton comes from (Particle.source_frame). N_0 and N_1
+interfere, so an emission has no definite origin: both take up the recoil together, see recoil_frame.
+claude_docs/recoil_schemes.md has the physics and the alternatives.
 
 Emissions do NOT reset the clock. This is independent (Poisson) emission. The parent only recoils.
 
@@ -1043,13 +1046,28 @@ def _rotation_between(a, b):
 
 def medium_recoil(p, k, u):
     """
-    Momenta p, shape (..., 3), of a parton after the medium-induced emission of k, where the fluid has the velocity u. Conserves the
-    energy in the rest frame of the fluid: the parton keeps E - omega and the direction of p - k there. Needs E > omega.
+    Momenta p, shape (..., 3), of a parton after the emission of k, if what takes up the recoil has the velocity u: the fluid for
+    medium-induced radiation, see recoil_frame for the other cases. Conserves the energy in its rest frame: the parton keeps
+    E - omega and the direction of p - k there. Needs E > omega in that frame.
     """
     p_rest, k_rest = boost_momentum(p, u), boost_momentum(k, u)
     left = p_rest - k_rest
     E_left = np.linalg.norm(p_rest, axis=-1) - np.linalg.norm(k_rest)
     return boost_momentum((E_left / np.linalg.norm(left, axis=-1))[..., None] * left, -np.asarray(u, dtype=float))
+
+
+def recoil_frame(source, u, medium_share):
+    """
+    Velocity of what takes up the recoil of an emission drawn from N_0 + N_1: the hard scattering (velocity source) and the
+    scattering centres (at rest in the fluid, velocity u) together. It is that of the mean of their four-velocities, weighted with
+    their parts of the spectrum: medium_share = N_1 / (N_0 + N_1). 0 is a vacuum emission, 1 is the recoil of GLV in the medium.
+    A prescription: first order in opacity does not say how they share it. The recoil does not depend on which of the two spectra
+    the gluon is attributed to.
+    """
+    source, u = np.asarray(source, dtype=float), np.asarray(u, dtype=float)
+    a = (1.0 - medium_share) / np.sqrt(1.0 - source @ source)
+    b = medium_share / np.sqrt(1.0 - u @ u)
+    return (a * source + b * u) / (a + b)
 
 
 class ParentPath:
@@ -1204,6 +1222,7 @@ class ShellAccumulator:
         self.tau0 = float(tau0) if tau0 is not None else 0.0
         self.birth = (particle.t_0, particle.x_0, particle.y_0, particle.z_0)
         self.pid = int(particle.id)
+        self.source_frame = np.array(particle.source_frame, dtype=float)
         self.angular_ordering = bool(s.N0_ANGULAR_ORDERING)
 
         # Limits from the branching that made the parton. Its own emissions do not change them: its clock already orders them.
@@ -1481,14 +1500,16 @@ class ShellAccumulator:
             return np.zeros(3)
         return self.flow[max(bisect.bisect_right(self.flow, t, key=lambda f: f[0]) - 1, 0)][1]
 
-    def _can_afford(self, t, k, u, mu):
+    @staticmethod
+    def _can_afford(momenta, k, frame, k_min):
         """
-        Whether a medium-induced emission of k at time t leaves the parton sqrt(2) mu in the fluid's rest frame, then and at all
-        later times up to now. _sample_medium has the same limit, but it neglects the angles between p, k and u.
+        Whether the emission of k leaves a parton with any of the momenta, shape (n, 3), at least sqrt(2) k_min in the frame that
+        takes up the recoil. k_min is the lowest k_perp of the spectrum: the Debye mass, or N0_KT_MIN in vacuum. The sampling has
+        the same limit, but neglects the angles between p, k and the frame.
         """
-        p_dot_u = lambda p: np.linalg.norm(p, axis=-1) - p @ u
-        left = (p_dot_u(self.path.momenta_since(t)) - p_dot_u(k)) / np.sqrt(1.0 - u @ u)
-        return bool(left.min() >= np.sqrt(2.0) * mu * (1.0 - 1e-9))
+        p_dot_u = lambda p: np.linalg.norm(p, axis=-1) - p @ frame
+        left = (p_dot_u(momenta) - p_dot_u(k)) / np.sqrt(1.0 - frame @ frame)
+        return bool(left.min() >= np.sqrt(2.0) * k_min * (1.0 - 1e-9))
 
     def _recoil(self, particle, t, change):
         """Apply a recoil at time t to the history of the parton, and to the parton itself. Not with jet.tauf.RECOIL False."""
@@ -1545,7 +1566,7 @@ class ShellAccumulator:
             if self.frame == "current":
                 k = _rotation_between(self.e_z, p_em / np.linalg.norm(p_em)) @ k
             u = self._flow_at(t_em)
-            if not self._can_afford(t_em, k, u, mu):
+            if not self._can_afford(self.path.momenta_since(t_em), k, u, mu):
                 self.n_kin_lost += 1
                 continue
             self._recoil(particle, t_em, lambda q: medium_recoil(q, k, u))
@@ -1556,7 +1577,7 @@ class ShellAccumulator:
     def _release_vacuum(self, mask2d, particle, at_exit):
         """
         Release N_0 + N_1 from the given shells, in order of emission time: every emission changes the kinematics of the
-        next one. N_0 conserves the three-momentum, N_1 the energy in the fluid's rest frame.
+        next one. The hard scattering and the fluid take up the recoil together, see recoil_frame.
 
         Each branching uses the parton's momentum at the time of the emission. The momentum between then and now is corrected
         for the recoil (self.path). A g -> q qbar ends the parton in the past: the caller has to drop what it emitted later.
@@ -1581,7 +1602,7 @@ class ShellAccumulator:
             self.N_released += float(pos.sum())
             self.neg_clipped += float(neg.sum()) - neg_ceiling
 
-        # Draw the emissions: (emission time, ik, iphi, iw, channel index, (omega, k_perp) or None if medium-induced).
+        # Draw the emissions: (emission time, ik, iphi, iw, channel index, (omega, k_perp) or None if medium-induced, N_1's share).
         # sample_vacuum fails only in shells with a vanishing allowed sliver; that emission is lost.
         draws = []
         n = int(self.rng.poisson(pos.sum()))
@@ -1594,7 +1615,7 @@ class ShellAccumulator:
                 if from_vacuum and point is None:
                     self.n_kin_lost += 1
                     continue
-                draws.append((self._emission_time(ik, iw, point), ik, iphi, iw, 0, point))
+                draws.append((self._emission_time(ik, iw, point), ik, iphi, iw, 0, point, b / (a + b)))
         qq = n0[1:]
         n = int(self.rng.poisson(qq.sum())) if qq.size else 0
         if n:
@@ -1605,12 +1626,12 @@ class ShellAccumulator:
                     self.n_kin_lost += 1
                     continue
                 t_em = self._emission_time(ik, iw, point, *self.channels[ic + 1])
-                draws.append((t_em, ik, int(self.rng.integers(self.n_phi)), iw, ic + 1, point))
+                draws.append((t_em, ik, int(self.rng.integers(self.n_phi)), iw, ic + 1, point, 0.0))
         draws.sort(key=lambda d: d[0])
 
         mu = self.last_mu if np.isfinite(self.last_mu) else mu_DeBye(T=config.jet.T_HRG)
         emissions = []
-        for t_em, ik, iphi, iw, ic, point in draws:
+        for t_em, ik, iphi, iw, ic, point, share in draws:
             x_em, p = self.path.at(t_em)
             E = float(np.linalg.norm(p))
             channel, flavour = self.channels[ic]
@@ -1637,14 +1658,12 @@ class ShellAccumulator:
             if from_vacuum or self.frame == "current":
                 k = _rotation_between(self.e_z, p / E) @ k
 
-            if from_vacuum:
-                recoil = lambda q: q - k
-            else:
-                u = self._flow_at(t_em)
-                if not self._can_afford(t_em, k, u, mu):
-                    self.n_kin_lost += 1
-                    continue
-                recoil = lambda q: medium_recoil(q, k, u)
+            frame = recoil_frame(self.source_frame, self._flow_at(t_em), share)
+            held = p[None] if channel == "qq" else self.path.momenta_since(t_em)
+            if not self._can_afford(held, k, frame, self.kt_min if from_vacuum else mu):
+                self.n_kin_lost += 1
+                continue
+            recoil = lambda q: medium_recoil(q, k, frame)
 
             # Limits from the invariant mass of the released pair (massless, on-shell daughters)
             rest = recoil(p)

@@ -207,10 +207,10 @@ class TestRelease(VacuumCase):
             released = acc.release_all(p)
             for j, e in enumerate(released):
                 E = np.linalg.norm(before)
-                k, rest = e["k"], before - e["k"]
                 if e["id"] != 21 and not e["first"]:
                     break
-                q2 = (np.linalg.norm(k) + np.linalg.norm(rest)) ** 2 - E ** 2
+                k, rest = e["k"], pi.medium_recoil(before, e["k"], np.zeros(3))
+                q2 = E ** 2 - np.sum((k + rest) ** 2)
                 z = np.linalg.norm(k) / E
                 self.assertAlmostEqual(e["q2_max"] / (kappa * z * q2), 1.0, places=6)
                 self.assertAlmostEqual(e["xi_max"], 1 - k @ rest / np.linalg.norm(k) / np.linalg.norm(rest), places=8)
@@ -232,30 +232,45 @@ class TestRelease(VacuumCase):
         self.assertGreater(n_gluon, 100)
         self.assertGreater(n_split, 10)
 
-    def test_recoil_of_both_kinds(self):
-        """N_0 conserves the three-momentum, N_1 the energy in the rest frame of the fluid."""
-        rng, u = np.random.default_rng(13), np.array([0.1, 0.5, -0.2])
+    def test_recoil_is_shared(self):
+        """
+        Every emission conserves the energy in the frame between hard scattering and fluid that belongs to its share of N_1,
+        whether it is attributed to N_0 or N_1.
+        """
+        rng, u, source = np.random.default_rng(13), np.array([0.1, 0.5, -0.2]), np.array([0.0, 0.1, 0.3])
         n = {True: 0, False: 0}
         for _ in range(60):
-            p = parton(E=80.0, direction=(1.0, 0.3, -0.4))
+            p = parton(E=80.0, direction=(1.0, 0.3, -0.4), source_frame=tuple(source))
             acc = pi.ShellAccumulator(p, rng=rng, vacuum=True, tau0=TAU0)
             acc.last_mu = 0.5
             acc.flow.append((p.t, u))
-            acc.counts[:, :, acc.w < 20.0] = 0.002
+            soft = acc.w < 20.0
+            acc.n0[0] = np.where(soft, 0.032, 0.0)  # expected numbers of N_0 and N_1 1 : 2 wherever there is any
+            acc.n0[1:] = 0.0
+            acc.counts[:, :, soft] = 0.004
             before = p.p3.copy()
+            frame = pi.recoil_frame(source, u, 2 / 3)
+            energy = lambda q: np.linalg.norm(q) - q @ frame
             for e in acc.release_all(p):
-                if not e["first"]:
-                    np.testing.assert_allclose(e["k"], before, atol=1e-9)
-                    break
-                after = before - e["k"] if e["vacuum"] else pi.medium_recoil(before, e["k"], u)
-                E, w = np.linalg.norm(after), np.linalg.norm(e["k"])
-                z = w / np.linalg.norm(before)
-                self.assertAlmostEqual(e["q2_max"] / (2 * z * (E * w - after @ e["k"])), 1.0, places=6)  # mass of the pair
+                after = pi.medium_recoil(before, e["k"], frame)
+                self.assertAlmostEqual((energy(after) + energy(e["k"])) / energy(before), 1.0, places=10)
+                w = np.linalg.norm(e["k"])
+                q2 = 2 * (np.linalg.norm(after) * w - after @ e["k"])  # mass of the pair
+                self.assertAlmostEqual(e["q2_max"] / (w / np.linalg.norm(before) * q2), 1.0, places=6)
                 n[e["vacuum"]] += 1
                 before = after
-            else:
-                np.testing.assert_allclose(p.p3, before, atol=1e-9)
+            np.testing.assert_allclose(p.p3, before, atol=1e-9)
         self.assertGreater(min(n.values()), 20)
+
+    def test_recoil_frame(self):
+        """The frame of the hard scattering without N_1, that of the fluid without N_0, in between otherwise, in any frame."""
+        source, u = np.array([0.0, 0.1, 0.3]), np.array([0.5, 0.2, 0.0])
+        np.testing.assert_allclose(pi.recoil_frame(source, u, 0.0), source, atol=1e-15)
+        np.testing.assert_allclose(pi.recoil_frame(source, u, 1.0), u, atol=1e-15)
+        np.testing.assert_allclose(pi.recoil_frame(u, u, 0.3), u, atol=1e-15)
+        four = lambda v: np.append(1.0, v) / np.sqrt(1.0 - v @ v)
+        V, mean = pi.recoil_frame(source, u, 0.3), 0.7 * four(source) + 0.3 * four(u)
+        np.testing.assert_allclose(four(V), mean / np.sqrt(mean[0] ** 2 - mean[1:] @ mean[1:]), atol=1e-14)
 
     def test_emissions_of_a_fixed_emitter_are_independent(self):
         """Without recoil, the number released from all shells is a Poisson number with mean N_0: no emission limits the next one."""
@@ -400,44 +415,54 @@ class TestEvolution(VacuumCase):
             self.assertLess(abs(a.mean() - b.mean()), 4 * math.sqrt((a.var() + b.var()) / len(a)))
 
     def test_energy_with_medium_radiation(self):
-        """In the fluid's rest frame, only vacuum emissions change the energy: they conserve momentum, so it grows."""
+        """
+        All emissions conserve the energy in the fluid's rest frame if the hard scattering is at rest there too, whatever the shares
+        of N_0 and N_1. If it is not, those without any N_0 still do.
+        """
         use_spectrum(self, stub_spectrum)
         config.jet.tauf.VACUUM = True
         rng = np.random.default_rng(9)
         u = np.array([0.0, 0.4, 0.0])
         p_dot_u = lambda q: np.linalg.norm(q) - q @ u
-        n_after_split = n_medium_only = 0
+        n_after_split = n_medium_only = n_both = 0
         for i in range(200):
-            p = parton(E=60.0, direction=(1.0, 0.2, 0.1), q2_max=1.0 if i % 4 == 0 else math.inf)  # 1 GeV^2: no N_0
+            no_n0 = i % 4 == 0
+            p = parton(E=60.0, direction=(1.0, 0.2, 0.1), q2_max=1.0 if no_n0 else math.inf,  # 1 GeV^2: no N_0
+                       source_frame=(0.0, 0.0, 0.0) if no_n0 else tuple(u))
             p0 = p.p3.copy()
             k, x, _ = parton_evolution.evolve_particle(p, BrickMedium(T=0.4, u=u, rmax=3.0), rng=rng)
             self.assertTrue(len(k) == len(x) == len(p.emission_info))
             self.assertTrue(np.all(np.diff([a[0] for a in x]) >= 0.0))
             n_after_split += p.rad_n_after_split
             split = any(not e["first"] for e in p.emission_info)
-            gain = sum(p_dot_u(q) for q in k) + (0.0 if split else p_dot_u(p.p3)) - p_dot_u(p0)
-            self.assertGreater(gain, -1e-9)
-            if not any(e["vacuum"] for e in p.emission_info) and p.rad_n_after_split == 0:
-                self.assertLess(gain, 1e-9)
-                n_medium_only += len(k) > 0
-        self.assertGreater(n_medium_only, 20)
+            final = sum(p_dot_u(q) for q in k) + (0.0 if split else p_dot_u(p.p3))
+            if p.rad_n_after_split == 0:  # else the energy of what was dropped is not back in the quarks if it was released before
+                self.assertAlmostEqual(final / p_dot_u(p0), 1.0, places=9)
+            n_medium_only += no_n0 and len(k) > 0
+            n_both += len({e["vacuum"] for e in p.emission_info}) == 2
+        self.assertGreater(min(n_medium_only, n_both), 20)
         self.assertGreater(n_after_split, 0)  # the case where the history is cut back did occur
 
     def test_event_record(self):
-        """A full vacuum cascade conserves momentum and flavour and leaves every color tag with exactly one partner."""
+        """
+        A full vacuum cascade conserves flavour, and the energy in the rest frame of the hard scattering, whatever that is, and
+        leaves every color tag with exactly one partner.
+        """
         rng = np.random.default_rng(10)
-        for _ in range(10):
-            a = parton(21, 80.0, (1.0, 0.0, 0.0))
-            b = parton(21, 80.0, (-1.0, 0.1, 0.0))
+        for i in range(10):
+            source = ((0.0, 0.0, 0.0), (0.05, 0.1, 0.9))[i % 2]
+            a = parton(21, 80.0, (1.0, 0.0, 2.0 * (i % 2)), source_frame=source)
+            b = parton(21, 80.0, (-1.0, 0.1, 2.0 * (i % 2)), source_frame=source)
             a.col, a.acol, b.col, b.acol, b.tag = 101, 102, 102, 101, 1
             event = hard_particles.EventRecord(particles=[a, b])
-            total = a.p3 + b.p3
+            energy = lambda q: np.linalg.norm(q) - q @ np.array(source)
+            total = energy(a.p3) + energy(b.p3)
             event.spawn_child_particles()
             parton_evolution.evolve_event_in_vacuum(event, TAU0, rng)
             final = [p for p in event if p.status > 0]
             self.assertGreater(len(final), 2)
             self.assertEqual([p.tag for p in event], list(range(len(event))))
-            np.testing.assert_allclose(sum(p.p3 for p in final), total, atol=1e-8)
+            self.assertAlmostEqual(sum(energy(p.p3) for p in final) / total, 1.0, places=9)
             self.assertEqual(sum(np.sign(p.id) for p in final if p.isq), 0)
             col, acol = [p.col for p in final if p.col], [p.acol for p in final if p.acol]
             self.assertEqual(len(set(col)), len(col))
