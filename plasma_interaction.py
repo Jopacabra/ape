@@ -1007,6 +1007,11 @@ scattering. For vacuum radiation (N_0) it is the hard scattering that the parton
 interfere, so an emission has no definite origin: both take up the recoil together, see recoil_frame.
 claude_docs/recoil_schemes.md has the physics and the alternatives.
 
+What recoil closes is dropped, for N_0 and N_1 alike. The expected numbers in the shells are those of the whole phase space open to
+the parton when they were filled: N_0 at birth, N_1 in every step. An emission is drawn from that region, and dropped if the parton
+cannot make it any more. What is left is a Poisson number with the mean of the region that is still open, with the spectrum
+unchanged there (thinning, as in a veto algorithm). Drawing again instead would raise the spectrum in the open region.
+
 Emissions do NOT reset the clock. This is independent (Poisson) emission. The parent only recoils.
 
 At medium exit (T < T_HRG, leaving the grid, or |eta_s| too large), every shell is flushed: its positive part is
@@ -1189,6 +1194,8 @@ class ShellAccumulator:
         self.c1 = config.jet.pythia.FSR_TAUF_C1
 
         self.counts = np.zeros((self.n_kperp, self.n_phi, self.n_omega))
+        # |N_1| added to every (k_perp, omega) shell since its last release, and the same times the parton's energy at the time
+        self.filled, self.filled_E = np.zeros((2, self.n_kperp, self.n_omega))
         self.last_mu = np.nan
         self.flow = []          # (time, velocity of the fluid) at the start of every step in the medium
         self.max_boost = 0.0    # largest (p . u) / E so far: the widest kinematic window that has filled the shells
@@ -1432,7 +1439,11 @@ class ShellAccumulator:
         # Expected number per shell: sum over k_perp and omega sub-slices of density x slice weight, times dphi
         dist = dist.reshape(self.n_kperp, self.n_ksub, self.n_phi, x_eval.size)
         binned = (dist * weight[:, :, None, :]).sum(axis=1).reshape(self.n_kperp, self.n_phi, cols.size, self.n_wsub)
-        self.counts[:, :, cols] += sum(binned[..., i] for i in range(self.n_wsub)) * self.dphi
+        added = sum(binned[..., i] for i in range(self.n_wsub)) * self.dphi
+        self.counts[:, :, cols] += added
+        size = np.abs(added).sum(axis=1)
+        self.filled[:, cols] += size
+        self.filled_E[:, cols] += E * size
 
     ###########
     # Release #
@@ -1472,27 +1483,54 @@ class ShellAccumulator:
             wait = formation.formation_point((0.0, 0.0, 0.0, 0.0), b, c, self.c1)[0]
         return max(float(self.t_birth + self.opened[ik, iw] + wait), float(self.path.x[0][0]))
 
-    def _sample_medium(self, ik, iphi, iw, E_now, mu):
+    def _filled_at(self, mask2d):
+        """
+        The parton's mean energy when N_1 was added to each (k_perp, omega) shell, which sets the region that its expected number
+        stands for. Forgets it for the given shells, which are being released.
+        """
+        E = np.where(self.filled > 0.0, self.filled_E / np.maximum(self.filled, 1e-300), self.E_birth)
+        self.filled[mask2d] = self.filled_E[mask2d] = 0.0
+        return E
+
+    def _medium_omega_range(self, E, mu):
+        """
+        Allowed range of omega for medium-induced radiation off a parton with energy E: leaves it at least sqrt(2) mu in the fluid's
+        rest frame, and a gluon at least half of its energy. Empty (inf, 0) if nothing is allowed.
+        """
+        x_lo, x_hi, _, _, ok = kinematic_domain(0.5, E * (self.max_boost if self.max_boost > 0.0 else 1.0), mu, u_perp=0.0)
+        return (float(x_lo) * E, min(float(x_hi), self.x_end) * E) if ok else (np.inf, 0.0)
+
+    def _medium_kt2_range(self, omega, E, mu):
+        """The same for k_perp^2 at the gluon energy omega."""
+        boost = self.max_boost if self.max_boost > 0.0 else 1.0
+        _, _, k_min, k2_max, ok = kinematic_domain(omega / E, E * boost, mu, u_perp=0.0)
+        return (float(k_min) ** 2, min(float(k2_max), (omega * self.sin_theta) ** 2)) if ok else (np.inf, 0.0)
+
+    def _sample_medium(self, ik, iphi, iw, E, mu):
         """
         Sample (omega, phi, k_perp) within a shell of the medium-induced spectrum: log-uniform in omega, then uniform in
-        k_perp^2 (d^2k measure) over the part of the shell's k_perp range that is kinematically allowed at this omega,
-        uniform in phi. E_now: parent energy after earlier recoils. Returns None if nothing is allowed. The kinematic limits
-        leave the parent at least sqrt(2) mu in the fluid's rest frame, and a gluon at least half of its energy.
+        k_perp^2 (d^2k measure), uniform in phi, over the part of the shell that is allowed at the energy E of the parton when the
+        shell was filled. Returns None if that is empty.
         """
-        E_rest = E_now * (self.max_boost if self.max_boost > 0.0 else 1.0)
-        x_lo, x_hi, _, _, ok_E = kinematic_domain(0.5, E_rest, mu, u_perp=0.0)
-        w_lo = max(self.w_edges[iw], float(x_lo) * E_now)
-        w_hi = min(self.w_edges[iw + 1], min(float(x_hi), self.x_end) * E_now)
-        if (not bool(ok_E)) or w_hi <= w_lo:
+        w_lo, w_hi = self._medium_omega_range(E, mu)
+        w_lo, w_hi = max(self.w_edges[iw], w_lo), min(self.w_edges[iw + 1], w_hi)
+        if w_hi <= w_lo:
             return None
         omega = float(np.exp(self.rng.uniform(np.log(w_lo), np.log(w_hi))))
         phi = float(self.rng.uniform(self.phi_edges[iphi], self.phi_edges[iphi + 1]))
-        _, _, kperp_min, kperp_max_sq, ok = kinematic_domain(omega / E_now, E_rest, mu, u_perp=0.0)
-        k2_lo = max(self.k_edges[ik] ** 2, float(kperp_min) ** 2)
-        k2_hi = min(self.k_edges[ik + 1] ** 2, float(kperp_max_sq), (omega * self.sin_theta) ** 2)
-        if (not ok) or k2_hi <= k2_lo:
+        k2_lo, k2_hi = self._medium_kt2_range(omega, E, mu)
+        k2_lo, k2_hi = max(self.k_edges[ik] ** 2, k2_lo), min(self.k_edges[ik + 1] ** 2, k2_hi)
+        if k2_hi <= k2_lo:
             return None
         return omega, phi, float(np.sqrt(self.rng.uniform(k2_lo, k2_hi)))
+
+    def _medium_allowed(self, omega, kperp, E, mu):
+        """Whether a parton with energy E can still make the medium-induced emission (omega, k_perp)."""
+        w_lo, w_hi = self._medium_omega_range(E, mu)
+        if not w_lo < omega < w_hi:
+            return False
+        k2_lo, k2_hi = self._medium_kt2_range(omega, E, mu)
+        return k2_lo < kperp ** 2 < k2_hi
 
     def _flow_at(self, t):
         """Velocity of the fluid where the parton was at time t, or the nearest one that it has seen."""
@@ -1529,6 +1567,7 @@ class ShellAccumulator:
         mask3d = np.broadcast_to(mask2d[:, None, :], self.counts.shape)
         block = np.where(mask3d, self.counts, 0.0)
         self.counts = np.where(mask3d, 0.0, self.counts)
+        E_filled = self._filled_at(mask2d)
 
         pos = np.clip(block, 0.0, None)
         N = float(pos.sum())
@@ -1553,8 +1592,8 @@ class ShellAccumulator:
 
         emissions = []
         for a, b, c in zip(ik, iphi, iw):
-            drawn = self._sample_medium(a, b, c, float(np.linalg.norm(particle.p3)), mu)
-            if drawn is None:
+            drawn = self._sample_medium(a, b, c, E_filled[a, c], mu)
+            if drawn is None or not self._medium_allowed(drawn[0], drawn[2], float(np.linalg.norm(particle.p3)), mu):
                 self.n_kin_lost += 1
                 continue
             omega, phi, kperp = drawn
@@ -1588,6 +1627,7 @@ class ShellAccumulator:
         n1 = np.where(mask2d[:, None, :], self.counts, 0.0)
         n0 = np.where(mask2d[None, :, :], self.n0, 0.0)
         self.counts = np.where(mask2d[:, None, :], 0.0, self.counts)
+        E_filled = self._filled_at(mask2d)
         self.n0 = np.where(mask2d[None, :, :], 0.0, self.n0)
 
         # Gluon channel: the two spectra interfere, so only their sum has to be positive
@@ -1639,16 +1679,16 @@ class ShellAccumulator:
             # The parton has to be able to afford the emission when it happens, and still now, after what was released
             # before. A parton that ends at t_em has no "now".
             energies = [E] if channel == "qq" else [E, float(np.linalg.norm(particle.p3))]
+            # The number of emissions was set by the region allowed when the shell was filled. Where recoil has closed part of it
+            # since, that part of the number has to go too.
             if from_vacuum:
-                # The number of emissions was set by the region allowed at birth. Where recoil has closed part of it since,
-                # that part of the number has to go too.
                 if not all(self.vacuum_allowed(*point, e, channel, flavour, self.q2_birth) for e in energies):
                     self.n_kin_lost += 1
                     continue
                 drawn = (point[0], self.rng.uniform(self.phi_edges[iphi], self.phi_edges[iphi + 1]), point[1])
             else:
-                drawn = self._sample_medium(ik, iphi, iw, min(energies), mu)
-                if drawn is None:
+                drawn = self._sample_medium(ik, iphi, iw, E_filled[ik, iw], mu)
+                if drawn is None or not all(self._medium_allowed(drawn[0], drawn[2], e, mu) for e in energies):
                     self.n_kin_lost += 1
                     continue
             omega, phi, kperp = drawn

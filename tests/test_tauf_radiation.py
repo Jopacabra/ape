@@ -208,6 +208,42 @@ class TestShellAccumulator(unittest.TestCase):
             particle.px, particle.py, particle.pz = E, 0.0, 0.0
         self.assertGreater(acc.n_kin_lost, 0)
 
+    def test_what_recoil_closes_is_dropped(self):
+        """
+        Shells filled at one energy and released at a lower one give the number that filling them at the lower energy would have given,
+        and none is moved into the region that is still open.
+        """
+        E, E_now, medium = 100.0, 60.0, BrickMedium(T=0.3)
+
+        def flat(x, k_perp, phi, **kw):  # dN/(dx d^2k) such that all shells matter, independent of the energy at fixed omega
+            return np.ones((len(k_perp), len(phi), len(x))) * 1e-3 * kw["E"] / 100.0
+
+        def fill(energy):
+            particle = make_gluon(E=E)
+            acc = pi.ShellAccumulator(particle, rng=self.rng, n_kperp=24, n_omega=40)  # fine: the edges are averaged over 4 nodes
+            particle.px = energy
+            acc.accumulate(particle, medium, dt=0.1)
+            return acc, particle
+        use_spectrum(self, flat)
+        full, particle = fill(E)
+        np.testing.assert_allclose(full._filled_at(np.zeros_like(full.filled, bool))[full.filled > 0], E, rtol=1e-12)
+        still_open = fill(E_now)[0].counts
+        scale, trials = 6.0 / full.counts.sum(), 3000  # 6 gluons on average
+        counts, filled, filled_E = full.counts * scale, full.filled.copy(), full.filled_E.copy()
+        full.last_mu, n, soft = pi.mu_DeBye(0.3), 0, 0
+        with mock.patch.object(config.jet.tauf, "RECOIL", False):  # only the energy given here matters
+            for _ in range(trials):
+                full.counts, full.filled, full.filled_E = counts.copy(), filled.copy(), filled_E.copy()
+                particle.px = E_now
+                omega = np.array([np.linalg.norm(e["k"]) for e in full.release_all(particle)])
+                self.assertTrue(np.all(omega < 0.5 * E_now))
+                n, soft = n + omega.size, soft + np.sum(omega < full.w_edges[30])
+        for got, expected in ((n, still_open.sum()), (soft, still_open[..., :30].sum())):
+            expected *= scale * trials
+            self.assertLess(abs(got - expected), 4 * np.sqrt(expected) + 0.01 * expected)
+        self.assertLess(still_open.sum() * scale, 0.7 * 6.0)  # recoil has closed a good part
+        self.assertGreater(full.n_kin_lost, 0.2 * trials)
+
     def test_soft_parent_radiates_up_to_the_kinematic_limit(self):
         """There is no lower limit to the parent's energy besides the one in kinematic_domain, and E / 2 for a gluon."""
         E, mu = 4.0, 0.4
