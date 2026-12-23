@@ -3,7 +3,34 @@
 Made 2026-12-23 on `claude/recoil-schemes`, with the energy-conserving recoil. Script: `tests/validate_pp_data.py`. Output: `results/pp_data_comparison/`.
 It is a diagnostic, and nothing was tuned. The choice of shells only with 0.118 (user, 2026-12-23) was made on principle, not because of this comparison.
 
-## Setup
+**The next section is the current state. Everything after it was made with the virtuality ceiling, which was removed on 2026-12-24.**
+
+## Daughters as full emitters, and the infrared cutoff (2026-12-24)
+Shells only, alpha_s(M_Z) = 0.118, code of f079006, 5,000 events per arm, the same hard scatterings and analysis as below. `N0_KT_MIN` = 0.65 GeV is the lowest value possible with
+two loops, 1.0 and 1.5 are the arms `glv_118_kt1.0` and `glv_118_kt1.5`. Output: `results/pp_data_full_emitters/` (not in git), with the older arms copied in for comparison.
+Model / data; the last columns are double ratios of jet spectra (CMS 250 - 500 GeV, ALICE charged jets 60 - 140 GeV), which do not depend on K.
+
+| arm | K | hadrons / jets | D(z < 0.03) | D(0.05 - 0.16) | D(z > 0.2) | jets R = 1.0 / 0.2 | charged jets R = 0.6 / 0.2 |
+|---|---|---|---|---|---|---|---|
+| cutoff 0.65 GeV | 0.48 | 1.17 +- 0.07 | 1.92 +- 0.04 | 0.78 +- 0.01 | 1.11 +- 0.04 | 1.75 +- 0.14 | 1.15 +- 0.06 |
+| cutoff 1.0 GeV | 0.66 | 1.51 +- 0.07 | 1.35 +- 0.03 | 0.84 +- 0.01 | 1.29 +- 0.03 | 1.29 +- 0.07 | 0.92 +- 0.04 |
+| cutoff 1.5 GeV | 0.74 | 1.56 +- 0.07 | 1.15 +- 0.02 | 0.86 +- 0.01 | 1.36 +- 0.03 | 1.09 +- 0.06 | 0.91 +- 0.04 |
+| with the ceiling, 0.65 GeV | 0.85 | 0.81 +- 0.04 | 1.18 +- 0.02 | 1.04 +- 0.01 | 0.95 +- 0.03 | 0.80 +- 0.03 | 0.86 +- 0.04 |
+| Pythia, no ISR, MPI | 0.99 | 0.90 +- 0.04 | 1.03 +- 0.01 | 1.07 +- 0.01 | 0.95 +- 0.02 | 0.80 +- 0.02 | 0.88 +- 0.03 |
+| Pythia | 1.39 | 0.78 +- 0.04 | 1.12 +- 0.01 | 1.07 +- 0.01 | 0.97 +- 0.03 | 1.00 +- 0.03 | 0.92 +- 0.04 |
+
+1. **The cutoff is a large uncertainty.** Between 0.65 and 1.5 GeV the rate of R = 0.4 jets (K) changes by a factor 1.5 and D(z < 0.03) from 1.92 to 1.15. The shape of the R = 0.4 jet
+   spectrum hardly changes.
+2. **Too much energy at large angles.** The R = 1.0 to R = 0.2 ratio is 1.75 of the data at 0.65 GeV. The arm to compare with is Pythia without ISR and MPI, 0.80. It comes down with the cutoff, but
+   stays above that at 1.5 GeV.
+3. **No cutoff describes the fragmentation.** Every one has too few hadrons at z of 0.05 - 0.16 and too many at z > 0.2, the latter growing with the cutoff. Our reading, not tested: jets that
+   radiate lose energy out of the cone, so those that pass a p_T cut are mostly the ones that did not.
+4. High-pT hadrons are now 1.2 - 1.6 of the data relative to jets, because the jets lose energy and leading hadrons much less.
+5. *Not separated:* a higher cutoff also hardens the fragmentation by itself. There is no run with the ceiling at 1.0 or 1.5 GeV.
+
+What follows for the medium: R_AA is relative to this pp reference, so it depends on the cutoff too. By how much is not known.
+
+## Setup (with the ceiling, 2026-12-23)
 - 5,000 hard events per arm (20,000 for plain Pythia), pT-hat 20 - 600 GeV, 20 hadronizations per event (one for plain Pythia), hadron level.
 - Data: jets of ATLAS, CMS and ALICE (charged), charged hadrons of CMS, D(z) of ATLAS. The last two are from HEPData, in `tests/pp_data/`.
 - One normalization K = model / data per arm, from the ATLAS jets of 79 - 400 GeV. Jet and hadron spectra are divided by it. D(z) has no free factor.

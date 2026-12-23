@@ -190,7 +190,9 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
   ATLAS jets R = 0.4 0.253 +- 0.026. At the hadrons' value the ATLAS jet R_AA is 0.88 of the data. A precise fit waits until
   `N0_KT_MIN` is settled. This value is from before the virtuality ceiling was removed. Details: `running_coupling.md` section 7.
 - **Without the virtuality ceiling** (2026-12-24): in pp the rate of parton-level jets (R = 0.4, 40 - 160 GeV) falls from 0.83 - 0.94 to 0.53 - 0.60 of Pythia's, and the energy of a 100 GeV gluon outside 0.4 rad
-  grows from 0.20 to 0.23 at `N0_KT_MIN` = 1.5 GeV and from 0.21 to 0.32 at 0.65 GeV. The comparison with pp data, R_AA and `ALPHA_MAX` have to be redone, with `N0_KT_MIN` varied.
+  grows from 0.20 to 0.23 at `N0_KT_MIN` = 1.5 GeV and from 0.21 to 0.32 at 0.65 GeV. Against pp data (shells only, 0.118, `pp_comparison.md`)
+  the rate of R = 0.4 jets changes by a factor 1.5 between cutoffs of 0.65 and 1.5 GeV, jets of R = 1.0 relative to R = 0.2 are 1.75 to 1.09 of the data (0.80 before), and no cutoff describes
+  D(z). R_AA and `ALPHA_MAX` have to be redone, with `N0_KT_MIN` varied.
 - **After the new recoil** (2026-12-23, `recoil_schemes.md`): no R_AA with useful precision yet. All earlier medium results and fits of
   the coupling, with vacuum radiation, are from before it: jets then had too much energy, in the medium and in the pp reference. For later review: recoil exactly
   along the emitter (B') for N_0 and N_1, the density of dropped emissions, and the two infrared cutoffs.
