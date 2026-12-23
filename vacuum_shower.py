@@ -7,6 +7,9 @@ Channels:
   "g"   gluon emission. q -> q g over the full range of x. For g -> g g the emitted gluon is by definition the softer one
         (x < 1/2), so the two halves of the symmetric kernel are folded together.
   "qq"  g -> q qbar, per flavour. x belongs to one of the two quarks, over the full range.
+
+jet.tauf.N0_SOFT: P(x) = 2 C_R / x for gluon emission, the soft limit that N_1 has, over the same range of x as N_1. There is no g -> q qbar then
+(config.py): its P(x) stays finite for x -> 0, so it vanishes at the order in x that the soft limit keeps.
 """
 import numpy as np
 
@@ -34,6 +37,8 @@ def x_kernel(x, is_gluon, channel="g"):
     """x * P(x): the splitting kernel per unit ln(x)."""
     if channel == "qq":
         return TR * x * (x ** 2 + (1.0 - x) ** 2)
+    if config.jet.tauf.N0_SOFT:
+        return np.where(x < 0.5, 2.0 * CA, 0.0) if is_gluon else np.full(np.shape(x), 2.0 * CF)
     if is_gluon:
         return np.where(x < 0.5, 2.0 * CA * (1.0 - x * (1.0 - x)) ** 2 / np.maximum(1.0 - x, 0.5), 0.0)
     return CF * (1.0 + (1.0 - x) ** 2)

@@ -1,0 +1,9 @@
+suite:
+    TITLE: "N0 + N1, both soft, fixed emitter, quark"
+    CHECK: True  # Independent emissions: the analytic result is complete
+    PID: 1
+jet:
+    tauf:
+        RECOIL: False
+        VACUUM: True
+        N0_SOFT: True

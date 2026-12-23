@@ -6,11 +6,14 @@ Run from the project root (needs user_config.yml; the last class needs pythia8):
 """
 import math
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
 import numpy as np
+import yaml
 from scipy.integrate import quad
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -25,7 +28,7 @@ import vacuum_shower as vs  # noqa: E402
 
 TAU0 = 0.37
 TAUF_DEFAULTS = {k: getattr(config.jet.tauf, k) for k in
-                 ("VACUUM", "N0_KT_MIN", "N0_ANGULAR_ORDERING", "N0_GTOQQ")}
+                 ("VACUUM", "N0_KT_MIN", "N0_ANGULAR_ORDERING", "N0_GTOQQ", "N0_SOFT")}
 
 
 def no_spectrum(x, k_perp, phi, **kw):
@@ -48,7 +51,7 @@ class VacuumCase(unittest.TestCase):
         self._models = (config.jet.RAD_MODEL, config.jet.COL_MODEL)
         config.jet.RAD_MODEL, config.jet.COL_MODEL = "tauf_aniso_nn", "None"
         config.jet.tauf.N0_KT_MIN = max(0.5, config.constants.N0_KT_FLOOR)
-        config.jet.tauf.N0_ANGULAR_ORDERING, config.jet.tauf.N0_GTOQQ = False, True
+        config.jet.tauf.N0_ANGULAR_ORDERING, config.jet.tauf.N0_GTOQQ, config.jet.tauf.N0_SOFT = False, True, False
 
     def tearDown(self):
         for k, v in self._saved.items():
@@ -56,7 +59,7 @@ class VacuumCase(unittest.TestCase):
         config.jet.RAD_MODEL, config.jet.COL_MODEL = self._models
 
 
-class TestKernels(unittest.TestCase):
+class TestKernels(VacuumCase):
     def test_coupling(self):
         self.assertAlmostEqual(float(vs.alpha_s(coupling.M_Z ** 2)), coupling.RUNNING.alpha_mz, places=12)
         for m in (coupling.M_C, coupling.M_B):  # continuous at the thresholds
@@ -68,6 +71,32 @@ class TestKernels(unittest.TestCase):
         """x P(x) -> 2 C_R for soft gluons: the vacuum term of the GLV spectrum."""
         self.assertAlmostEqual(float(vs.x_kernel(1e-6, False)), 2 * vs.CF, places=4)
         self.assertAlmostEqual(float(vs.x_kernel(1e-6, True)), 2 * vs.CA, places=4)
+        self.assertLess(float(vs.x_kernel(1e-6, True, "qq")), 1e-6)  # no soft limit
+
+    def test_soft_option(self):
+        """N0_SOFT: x P(x) = 2 C_R at every x where N_1 has gluons, never above the bound of the sampling, and a config that has it has no g -> q qbar."""
+        x = np.linspace(0.01, 0.99, 99)
+        config.jet.tauf.N0_SOFT = True
+        np.testing.assert_allclose(vs.x_kernel(x, False), 2 * vs.CF)
+        np.testing.assert_allclose(vs.x_kernel(x, True), np.where(x < 0.5, 2 * vs.CA, 0.0))
+        for is_gluon in (True, False):
+            self.assertTrue(np.all(vs.x_kernel(x, is_gluon) <= vs.x_kernel_bound(is_gluon) + 1e-12))
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "tests", "brick_configs", "base.yml")) as f:
+            cfg = yaml.safe_load(f)
+        cfg["jet"]["tauf"].update(VACUUM=True, N0_SOFT=True, N0_GTOQQ=True)
+        for shower in (False, True):
+            cfg["jet"]["pythia"]["SHOWER"] = shower
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "config.yml")
+                with open(path, "w") as f:
+                    yaml.safe_dump(cfg, f)
+                r = subprocess.run([sys.executable, "-c", "import config; print(config.jet.tauf.N0_GTOQQ)"], cwd=root, capture_output=True, text=True,
+                                   env=dict(os.environ, APE_CONFIG=path))
+            if shower:
+                self.assertIn("N0_SOFT needs jet.pythia.SHOWER False", r.stderr)
+            else:
+                self.assertEqual(r.stdout.strip(), "False", r.stderr)
 
     def test_bounds(self):
         x = np.linspace(1e-4, 0.9999, 5000)
@@ -158,15 +187,15 @@ class TestFill(VacuumCase):
 
     def test_matches_quadrature(self):
         cases = [(21, 100.0, dict()), (1, 60.0, dict(kt_max=5.0)), (21, 30.0, dict(kt_max=2.0)), (-2, 40.0, dict())]
-        for ao in (False, True):
-            config.jet.tauf.N0_ANGULAR_ORDERING = ao
+        for ao, soft in ((False, False), (True, False), (False, True)):
+            config.jet.tauf.N0_ANGULAR_ORDERING, config.jet.tauf.N0_SOFT = ao, soft
             for pid, E, limits in cases:
                 p = parton(pid, E, (1.0, 0.0, 0.5), xi_max=1.0 - math.cos(0.4), **limits)
                 acc = pi.ShellAccumulator(p, vacuum=True, tau0=TAU0)
                 for i, (channel, flavour) in enumerate(acc.channels[::3]):
                     expected = self.quadrature(p, channel, flavour, limits.get("kt_max", math.inf), 0.4 if ao else math.inf)
                     self.assertAlmostEqual(acc.n0[3 * i].sum() / expected, 1.0, delta=0.01,
-                                           msg=f"pid {pid}, {channel} {flavour}, AO {ao}")
+                                           msg=f"pid {pid}, {channel} {flavour}, AO {ao}, soft {soft}")
 
     def test_independent_of_rapidity(self):
         """A boost of parton and hard scattering along the beam does not change N_0, up to the shell grid's omega nodes, with and without a seam."""

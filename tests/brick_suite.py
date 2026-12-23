@@ -226,7 +226,7 @@ def reference(out_path):
         if config.jet.tauf.VACUUM:
             if config.jet.pythia.SHOWER:
                 raise NotImplementedError("The reference for N_0 has no seam with Pythia yet.")
-            out["n0"] = brick_reference.n0(shells.k_edges, shells.w_edges, E, pid, config.jet.tauf.N0_KT_MIN)
+            out["n0"] = brick_reference.n0(shells.k_edges, shells.w_edges, E, pid, config.jet.tauf.N0_KT_MIN, soft=config.jet.tauf.N0_SOFT)
     if scattering != "None":
         out["p_perp"], out["mean_p2"], out["n_scatterings"] = brick_reference.elastic(P_EDGES, E, pid, steps)
     np.savez_compressed(out_path, **out)

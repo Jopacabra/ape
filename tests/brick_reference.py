@@ -54,15 +54,17 @@ def n1(k_edges, w_edges, E, pid, steps, n_sub=64):
     return total
 
 
-def n0(k_edges, w_edges, E, pid, kt_min, n=400):
-    """N_0 per bin for gluon emission off a parton of energy E, from its birth on (no seam) and without a limit from its origin."""
+def n0(k_edges, w_edges, E, pid, kt_min, n=400, soft=False):
+    """N_0 per bin for gluon emission off a parton of energy E, from its birth on (no seam) and without a limit from its origin. soft: x P(x) = 2 C_R."""
     from vacuum_shower import alpha_s
     f = (np.arange(n) + 0.5) / n
     lw, lk = np.log(w_edges), np.log(k_edges)
     out = np.zeros((len(k_edges) - 1, len(w_edges) - 1))
     for j in range(out.shape[1]):
         x = np.exp(lw[j] + (lw[j + 1] - lw[j]) * f) / E
-        if pid == 21:  # P(x) / 2 for identical gluons, x and 1 - x folded together: the softer one is the emission
+        if soft:
+            xP = np.where(x < (0.5 if pid == 21 else 1.0 - np.sqrt(2.0) * kt_min / E), 6.0 if pid == 21 else 8.0 / 3.0, 0.0)
+        elif pid == 21:  # P(x) / 2 for identical gluons, x and 1 - x folded together: the softer one is the emission
             xP = np.where(x < 0.5, 6.0 * x * ((1 - x) / x + x / (1 - x) + x * (1 - x)), 0.0)
         else:
             xP = np.where(x < 1.0 - np.sqrt(2.0) * kt_min / E, 4.0 / 3.0 * (1 + (1 - x) ** 2), 0.0)

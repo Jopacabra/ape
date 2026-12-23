@@ -205,12 +205,19 @@ class jet:
                              "A config from before 2026-12-23 without ALPHA_S meant 'one_loop'.")
         N0_ANGULAR_ORDERING = bool(_c.get('N0_ANGULAR_ORDERING', False))  # soft-gluon coherence for N_0
         N0_GTOQQ = bool(_c.get('N0_GTOQQ', True))  # g -> q qbar in N_0. False: these branchings are left out, also those the veto removes
+        # N_0 in the soft limit, P(x) = 2 C_R / x, like N_1. g -> q qbar vanishes in it. Not with Pythia's shower, which has the full splitting functions
+        N0_SOFT = bool(_c.get('N0_SOFT', False))
+        if N0_SOFT:
+            N0_GTOQQ = False
         if 'N0_KAPPA' in _c:
             warnings.warn("jet.tauf.N0_KAPPA was removed and is ignored: N_0 of a daughter has no virtuality ceiling any more.")
     # Without SHOWER, the veto has nothing to do but still hands over the scale of the hard process, below which the shells radiate
     if tauf.VACUUM and not (pythia.FSR_TAUF_VETO and RAD_MODEL == "tauf_aniso_nn"):
         raise ValueError("jet.tauf.VACUUM needs jet.pythia.FSR_TAUF_VETO (else radiation is double-counted), "
                          "and RAD_MODEL 'tauf_aniso_nn'.")
+    if tauf.N0_SOFT and tauf.VACUUM and pythia.SHOWER:
+        raise ValueError("jet.tauf.N0_SOFT needs jet.pythia.SHOWER False: Pythia's shower has the full splitting functions, so the radiation before "
+                         "tau0 would be another approximation than the one after it.")
     if 'SPAWN_THERMAL' in cfg['jet']:
         warnings.warn("jet.SPAWN_THERMAL was removed and is ignored: partons beyond RAD_GENS are kept and only stop radiating.")
     class hadronization:
