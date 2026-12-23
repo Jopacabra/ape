@@ -20,7 +20,7 @@ left out (`--retry-failed` tries it again).
 ## What it does
 
 1. Makes hard events in pp and in the medium of the saved, averaged hydro event, at ALPHA_MAX = 0.16, 0.22, 0.28 and 0.34. The full model is used, with
-   the settings in `ape_config.yml`. All cases share the same hard events and production points.
+   the settings in `ape_config.yml`: since 2026-12-23 shells only (`SHOWER: False`, no ISR and MPI) with alpha_s(M_Z) = 0.118 at two loops. All cases share the same hard events and production points.
 2. Fits ALPHA_MAX after 600 events. If it is significantly outside of the simulated values, they move by 0.06. Events at couplings that
    are still needed are kept.
 3. Adds events until the simulation contributes less than `TARGET_ERROR` to the error of ALPHA_MAX, or `MAX_EVENTS` is reached.
