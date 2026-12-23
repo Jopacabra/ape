@@ -186,12 +186,14 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
 - **pp against data** (2026-12-23, `pp_comparison.md`): with today's coupling the shells fragment too softly, with and without Pythia's shower. alpha_s(M_Z) = 0.118 at
   two loops removes most of it, but needs an infrared cutoff of 0.65 GeV, which gives about half of the effect in D(z). Without ISR and MPI, jets
   below about 80 GeV are missing. A pilot in the 30-50% hydro event
-  with shells only and 0.118 (2026-12-23, 100 events, `evolve_jet.py`) ran without errors; it tested the workflow, not the physics. *Open:* the new fit of `ALPHA_MAX`
-  (`coupling_fit/output_shells_118/`, not in git): values from one loop do not carry over.
+  with shells only and 0.118 (2026-12-23, 100 events, `evolve_jet.py`) ran without errors; it tested the workflow, not the physics. Values of `ALPHA_MAX` from one loop do not carry over.
+- **Default `ALPHA_MAX` = 0.36, preliminary** (2026-12-23, shells only, two loops, stopped at 12770 events): CMS hadrons 19 - 165 GeV 0.358 +- 0.084, 48 - 165 GeV 0.226 +- 0.100,
+  ATLAS jets R = 0.4 0.253 +- 0.026. At the hadrons' value the ATLAS jet R_AA is 0.88 of the data. A precise fit waits until these are settled: whether `N0_KAPPA` should
+  exist, N_1 where the virtuality ceiling has removed N_0, and `N0_KT_MIN`. Details: `running_coupling.md` section 7.
 - **After the new recoil** (2026-12-23, `recoil_schemes.md`): no R_AA with useful precision yet. All earlier medium results and fits of
   the coupling, with vacuum radiation, are from before it: jets then had too much energy, in the medium and in the pp reference. For later review: recoil exactly
   along the emitter (B') for N_0 and N_1, the density of dropped emissions, and the two infrared cutoffs.
-- **Fit of ALPHA_MAX** (running coupling, 2026-12-23, code of 96870f0, stopped at 4424 events): hadrons 0.266 +- 0.055, ATLAS jets R = 0.4 0.157 +- 0.015. The running does
+- **Earlier fit of ALPHA_MAX, one loop with Pythia's shower** (2026-12-23, code of 96870f0, stopped at 4424 events): hadrons 0.266 +- 0.055, ATLAS jets R = 0.4 0.157 +- 0.015. The running does
   not clearly reduce the disagreement of hadrons and jets: at the hadrons' coupling the ATLAS jet R_AA is 0.79 of the data, 0.76 with fixed g. Details: `running_coupling.md`
   section 7.
 - **Fits of the fixed coupling g, until 2026-12-23.** Last one for hadrons (2026-12-22, code of 2c3d14a: N_1 of gluons up to x = 1/2 and the new virtuality ceiling included): CMS charged

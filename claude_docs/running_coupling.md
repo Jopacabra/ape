@@ -120,9 +120,20 @@ First estimates of the shift of ALPHA_MAX from 0.278, at the same loss of a 50 G
 
 ## 7. Open
 
-- **Two loops in the medium:** the fit of `ALPHA_MAX` is not finished, and sections 5 and 6 were not repeated.
-- **One against two loops, shells only** (2026-12-23, same 1200 hard events, `coupling_fit/compare.py`; `output_shells_118/`, paused, and `output_shells_one_loop/`; not in git).
-  Preliminary. The one-loop run has its own cutoff `N0_KT_MIN` = 0.5 GeV, so this compares coupling and cutoff together.
+- **Default `ALPHA_MAX` = 0.36, from the fit for shells only with two loops** (2026-12-23, code of c33e076, `coupling_fit/output_shells_118/`, not in git). Preliminary:
+  stopped by the user at 12770 events, before the target errors, until the open questions of the shower (`N0_KAPPA`, N_1 beyond the virtuality ceiling, `N0_KT_MIN`) are settled.
+  - **CMS hadrons 19 - 165 GeV: 0.358 +- 0.084** (data 0.077, simulation 0.034), chi^2/ndf = 3.7/11. This is the value used. It lies just above the simulated couplings
+    (0.16 - 0.34), so it is an extrapolation, and moves between 0.34 and 0.43 with the assumed correlation of the systematic errors.
+  - Hadrons 48 - 165 GeV alone: 0.226 +- 0.100. The model's R_AA still rises more slowly with p_T than the data's.
+  - Jets: ATLAS R = 0.4 0.253 +- 0.026; CMS R = 0.4, 0.6, 1.0 0.241 +- 0.057, 0.199 +- 0.052, 0.163 +- 0.055; ALICE charged-particle jets R = 0.4, 0.6 0.329 +- 0.095,
+    0.432 +- 0.202 (outside).
+  - ATLAS minus hadrons: -0.105 +- 0.088, 1.2 sigma. The error of the hadrons dominates it, so this is no proof of agreement.
+  - Jet R_AA, model / data, at the hadrons' value (mean of the bins, simulation errors at this value): ATLAS 0.88 +- 0.01; CMS 0.91, 0.87, 0.85 (+- 0.015); ALICE 0.94, 1.13
+    (+- 0.01).
+  - The value belongs to this model only: not to Pythia's shower (`SHOWER: True`), nor to one loop. The brick suite keeps one loop and 0.27.
+  - Sections 5 and 6 were not repeated with two loops.
+- **One against two loops, shells only** (2026-12-23, the same 1200 hard events of both runs, `coupling_fit/compare.py`; `output_shells_one_loop/`, not in git).
+  The one-loop run has its own cutoff `N0_KT_MIN` = 0.5 GeV, so this compares coupling and cutoff together.
   - ALPHA_MAX, two loops / one loop: hadrons 0.348 +- 0.061 (above the simulated couplings) / 0.272 +- 0.039; ATLAS jets R = 0.4 0.233 +- 0.029 / 0.185 +- 0.021.
   - ATLAS minus hadrons: -0.116 +- 0.068 / -0.086 +- 0.044, 1.7 and 2.0 sigma. ATLAS R_AA at the hadrons' value, model / data: 0.84 +- 0.03 / 0.81 +- 0.02 (simulation errors).
   - Both describe the hadrons. The coupling moves ALPHA_MAX, but does not clearly change the disagreement of hadrons and jets.
