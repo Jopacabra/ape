@@ -28,6 +28,22 @@ Model / data; the last columns are double ratios of jet spectra (CMS 250 - 500 G
 4. High-pT hadrons are now 1.2 - 1.6 of the data relative to jets, because the jets lose energy and leading hadrons much less.
 5. *Not separated:* a higher cutoff also hardens the fragmentation by itself. There is no run with the ceiling at 1.0 or 1.5 GeV.
 
+**One generation against the cascade.** With `RAD_GENS: 1` (arms `glv_118_gen1`, `glv_118_gen1_kt1.5`) only the partons of the hard process radiate. N_0 is the same, there are no
+daughters that radiate:
+
+| arm | K | hadrons / jets | D(z < 0.03) | D(0.05 - 0.16) | D(z > 0.2) | jets R = 1.0 / 0.2 | charged jets R = 0.6 / 0.2 |
+|---|---|---|---|---|---|---|---|
+| one generation, 0.65 GeV | 0.88 | 0.83 +- 0.04 | 1.05 +- 0.02 | 1.07 +- 0.01 | 0.97 +- 0.03 | 0.78 +- 0.03 | 0.87 +- 0.04 |
+| one generation, 1.5 GeV | 0.91 | 1.34 +- 0.06 | 0.92 +- 0.01 | 1.00 +- 0.01 | 1.19 +- 0.03 | 0.80 +- 0.03 | 0.86 +- 0.03 |
+
+- The excess at large angles and the dependence of the jet rate on the cutoff come from the iteration: with one generation, K and the ratios of jet radii do not change between 0.65 and
+  1.5 GeV within errors. Fragmentation still depends on the cutoff.
+- One generation at 0.65 GeV is close to the data and to Pythia without ISR and MPI. **That is no reason to prefer it:** the emitted gluons do not radiate, so it is not a complete shower, and at
+  1.5 GeV the agreement of the fragmentation is gone.
+
+**How to read all this** (user, 2026-12-24): the aim of the baseline is not to fit pp data, but to show what a minimal, understandable GLV cascade predicts. That two collinear gluons
+should radiate at wide angles like one is coherence between emitters, which GLV does not contain. It can be layered on top later, once the baseline stands.
+
 What follows for the medium: R_AA is relative to this pp reference, so it depends on the cutoff too. By how much is not known.
 
 ## Setup (with the ceiling, 2026-12-23)

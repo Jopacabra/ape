@@ -20,6 +20,8 @@ in opacity, ordered in formation time, with vacuum (N_0) and medium-induced (N_1
 - **Frame independence.** Rates and the seam do not depend on rapidity in a boost-invariant medium.
 - **Validity.** Is each ingredient used only where its approximations hold (strong ordering of virtualities, small
   angles), and is what happens outside explicit?
+- **Nearly-pure GLV first** (user, 2026-12-24). The baseline shows what a minimal GLV cascade predicts. Distance from pp data is not a fault of it, and neither is missing
+  coherence between emitters, which GLV does not contain. Other treatments can be layered on top later.
 - **Derived, not tuned.** Every limit or scale has a physical reason. Model choices are labelled as such and varied to
   estimate uncertainty. None is fixed by fitting Pythia.
 
@@ -192,7 +194,7 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
 - **Without the virtuality ceiling** (2026-12-24): in pp the rate of parton-level jets (R = 0.4, 40 - 160 GeV) falls from 0.83 - 0.94 to 0.53 - 0.60 of Pythia's, and the energy of a 100 GeV gluon outside 0.4 rad
   grows from 0.20 to 0.23 at `N0_KT_MIN` = 1.5 GeV and from 0.21 to 0.32 at 0.65 GeV. Against pp data (shells only, 0.118, `pp_comparison.md`)
   the rate of R = 0.4 jets changes by a factor 1.5 between cutoffs of 0.65 and 1.5 GeV, jets of R = 1.0 relative to R = 0.2 are 1.75 to 1.09 of the data (0.80 before), and no cutoff describes
-  D(z). R_AA and `ALPHA_MAX` have to be redone, with `N0_KT_MIN` varied.
+  D(z). This comes from the iteration: with `RAD_GENS: 1` the jet rate and the ratios of radii do not depend on the cutoff. R_AA and `ALPHA_MAX` have to be redone, with `N0_KT_MIN` varied.
 - **After the new recoil** (2026-12-23, `recoil_schemes.md`): no R_AA with useful precision yet. All earlier medium results and fits of
   the coupling, with vacuum radiation, are from before it: jets then had too much energy, in the medium and in the pp reference. For later review: recoil exactly
   along the emitter (B') for N_0 and N_1, the density of dropped emissions, and the two infrared cutoffs.
