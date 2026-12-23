@@ -120,7 +120,12 @@ First estimates of the shift of ALPHA_MAX from 0.278, at the same loss of a 50 G
 
 ## 7. Open
 
-- **Two loops in the medium:** `ALPHA_MAX` has to be fitted again, and sections 5 and 6 were not repeated.
+- **Two loops in the medium:** the fit of `ALPHA_MAX` is not finished, and sections 5 and 6 were not repeated.
+- **One against two loops, shells only** (2026-12-23, same 1200 hard events, `coupling_fit/compare.py`; `output_shells_118/`, paused, and `output_shells_one_loop/`; not in git).
+  Preliminary. The one-loop run has its own cutoff `N0_KT_MIN` = 0.5 GeV, so this compares coupling and cutoff together.
+  - ALPHA_MAX, two loops / one loop: hadrons 0.348 +- 0.061 (above the simulated couplings) / 0.272 +- 0.039; ATLAS jets R = 0.4 0.233 +- 0.029 / 0.185 +- 0.021.
+  - ATLAS minus hadrons: -0.116 +- 0.068 / -0.086 +- 0.044, 1.7 and 2.0 sigma. ATLAS R_AA at the hadrons' value, model / data: 0.84 +- 0.03 / 0.81 +- 0.02 (simulation errors).
+  - Both describe the hadrons. The coupling moves ALPHA_MAX, but does not clearly change the disagreement of hadrons and jets.
 - **The running coupling does not clearly reduce the disagreement of hadrons and jets.** Fit of 2026-12-23 (`coupling_fit/output_alpha_max_96870f0/`, not in git), stopped by
   the user at 4424 events, far from the target errors: the question was answered, a precise value is not needed yet.
   - ALPHA_MAX: CMS hadrons 19 - 165 GeV 0.266 +- 0.055 (simulation 0.044), 48 - 165 GeV 0.154 +- 0.089; ATLAS jets R = 0.4 0.157 +- 0.015; CMS jets R = 0.4, 0.6, 1.0 0.152,

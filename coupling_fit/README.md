@@ -10,6 +10,7 @@ python coupling_fit/run.py --status     # progress, without generating anything
 python coupling_fit/run.py --fit-only   # repeat the fit with the events there are
 # Another model, to compare: its own directory, and optionally fewer events. Give the same options to continue.
 python coupling_fit/run.py --out coupling_fit/output_X --ape-config coupling_fit/ape_config_X.yml --max-events 1200
+python coupling_fit/compare.py coupling_fit/output coupling_fit/output_X --events 1200 --plot FILE.png
 ```
 
 With jets and without the soft-parton limit, the fits of the fixed coupling g (until 2026-12-23) took about 7 hours per 10000 events with 14 workers

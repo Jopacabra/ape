@@ -359,7 +359,7 @@ def plot_jets(path, hadrons, jets, jet_plots, comparison):
         ax.bar(center, 2 * data["R"] * data["sys"], bottom=data["R"] * (1 - data["sys"]), width=0.6 * (data["hi"] - data["lo"]),
                fill=False, edgecolor=INK, lw=0.8)
         norm = np.sqrt(data["taa"] ** 2 + data["lumi"] ** 2).mean()
-        ax.set_title(f"{'Full' if result['kind'] == 'full' else 'Charged-particle'} jets, R = {result['R']:g}: "
+        ax.set_title(f"{'Full' if result['kind'] == 'full' else 'Charged-particle'} jets, R = {result['R']:g}\n"
                      rf"$\alpha_{{max}} = {alpha:.3f} \pm {result['main']['error']:.3f}$, $\chi^2$/ndf = {result['main']['chi2']:.1f}/{result['main']['ndf']}",
                      fontsize=8.5)
         ax.text(0.98, 0.04, (rf"$T_{{AA}}$, luminosity: $\pm${100 * norm:.1f}%" if norm else "no separate norm. error"),
@@ -368,7 +368,7 @@ def plot_jets(path, hadrons, jets, jet_plots, comparison):
         ax.xaxis.set_major_formatter(ScalarFormatter())
         ax.xaxis.set_minor_formatter(NullFormatter())
         ax.axhline(1, color=MUTED, lw=0.8)
-        ax.legend(frameon=False, fontsize=6.5, loc="upper left")
+        ax.legend(frameon=False, fontsize=6.5, loc="lower left", bbox_to_anchor=(0, 0.08))
 
     ax = axes.flat[len(names)]
     labels = ["charged hadrons (CMS)"] + names
@@ -379,7 +379,7 @@ def plot_jets(path, hadrons, jets, jet_plots, comparison):
         ax.errorbar(value["alpha_max"], yk, xerr=value["error"], fmt="o", color=ORANGE if label.startswith("charged") else BLUE, ms=5, lw=1.5)
         extra = "" if label.startswith("charged") else (f"   $\\Delta\\alpha_{{max}}$ = {comparison[label]['difference']:+.3f} $\\pm$ "
                                                         f"{comparison[label]['error']:.3f}")
-        ax.text(1.02, yk, extra, transform=ax.get_yaxis_transform(), va="center", fontsize=7.5, color=MUTED)
+        ax.text(1.02, yk, extra, transform=ax.get_yaxis_transform(), va="center", fontsize=7.5, color=MUTED, in_layout=False)  # Else it widens the first column
     ax.set_yticks(y, labels, fontsize=8)
     ax.set(xlabel=r"$\alpha_{max}$ (error: data and simulation)")
     for a in axes.flat[len(names) + 1:]:
