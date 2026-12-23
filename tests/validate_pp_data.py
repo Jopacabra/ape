@@ -40,6 +40,8 @@ ARMS = {
     # Controls, to find the origin of a difference
     "pythia_ape_had": dict(title="Pythia, hadronized by ape", vacuum=False),
     "pythia_bare": dict(title="Pythia, no ISR, MPI", plain=True, isr=False, mpi=False),
+    "shells_cut": dict(title="Pythia + shells, cutoff 0.65 GeV", high_cutoff=True),  # The two-loop arms have another cutoff too: what does that do alone?
+    "glv_cut": dict(title="shells only, cutoff 0.65 GeV", shower=False, high_cutoff=True),
 }
 TWO_LOOP_PTMIN = 0.65  # [GeV]
 PLAIN_FACTOR = 4  # Pythia hadronizes only once per event, but is fast: this many times more events
@@ -132,7 +134,7 @@ def arm_config(arm):
     cfg["jet"]["pythia"].update(PTHATMIN=20, PTHATMAX=600, RAP_MAX=3.0, BOOST_MAX=3.0, SHOWER=a.get("shower", True), ISR=a.get("isr", True),
                                 MPI=a.get("mpi", True), FSR_TAUF_VETO=a.get("vacuum", True))
     cfg["jet"]["tauf"]["VACUUM"] = a.get("vacuum", True)
-    if a.get("two_loop"):
+    if a.get("two_loop") or a.get("high_cutoff"):
         cfg["jet"]["tauf"]["N0_KT_MIN"] = TWO_LOOP_PTMIN
     return cfg
 
@@ -160,16 +162,17 @@ def worker(arm, first, n, path):
     logging.getLogger().handlers = [errors]
     logging.getLogger().setLevel(logging.ERROR)
 
-    if a.get("two_loop"):
+    if a.get("two_loop") or a.get("high_cutoff"):
         make = pythia.make_hard_pythia
 
-        def with_two_loops(*args, **kwargs):
+        def changed(*args, **kwargs):
             py = make(*args, **kwargs)
-            py.readString("TimeShower:alphaSvalue = 0.118")
-            py.readString("TimeShower:alphaSorder = 2")
+            if a.get("two_loop"):
+                py.readString("TimeShower:alphaSvalue = 0.118")
+                py.readString("TimeShower:alphaSorder = 2")
             py.readString(f"TimeShower:pTmin = {TWO_LOOP_PTMIN}")
             return py
-        pythia.make_hard_pythia = with_two_loops
+        pythia.make_hard_pythia = changed
     stable = ("ParticleDecays:limitTau0 = on", "ParticleDecays:tau0Max = 10")  # K0_S, Lambda, ... are stable, as in the data
     if a.get("plain"):
         cfg = config.jet.pythia
@@ -353,6 +356,19 @@ def report(args):
         print(f"{'data, rel. err.':16s}" + " ".join(f"{v:11.2f}" for v in np.hypot(x["stat"], x["sys"]) / x["y"]))
         for arm, (r, _) in results.items():
             print(f"{arm:16s}" + " ".join(f"{m:6.2f}({s:.2f})" for m, s in zip(r[name][0], np.nanstd(r[name][1:], axis=0))))
+    print("\nSummary: mean of the bins, all with the same weight (the simulation's own errors would favour bins that fluctuate down)")
+    print(" " * 16 + "hadrons / jets, 24 - 165 GeV   D(z < 0.03)   D(z > 0.2), 126 - 316 GeV jets")
+    for arm, (r, _) in results.items():
+        cells = []
+        for names, lo, hi in ((["cms_hadron"], 24.0, 165.0), ([k for k in data if "Dz" in k], 0.0, 0.032), ([k for k in data if "Dz" in k], 0.199, 0.64)):
+            parts = []
+            for k in names:
+                e = data[k]["edges"]
+                use = (e[:-1] >= lo) & (e[1:] <= hi)
+                parts.append(r[k][:, use])
+            m = np.hstack(parts).mean(axis=1)
+            cells.append(f"{m[0]:.2f} +- {m[1:].std():.2f}")
+        print(f"{arm:16s}" + "          ".join(cells))
     if args.plot:
         plot(args.plot, data, results)
 
