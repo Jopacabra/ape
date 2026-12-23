@@ -177,8 +177,10 @@ results by only a few percent, which is direct evidence that the seam is consist
   derivation.
 - **pp comparison** (section 4) was made before the change of N_0's edges, which reduces N_0 of forward partons.
 - **Energy in vacuum branchings:** N_0 conserves three-momentum, and its on-shell partons have more energy than their parent. A cascade of
-  N_0 alone (tau_0 = 0.37 fm) gains 5.1 / 2.0 / 0.7% at 10 / 50 / 200 GeV. In vacuum the parent's virtuality would have to come from a
-  recoiling partner, as in Pythia's dipoles. A single emitter has none. The pp reference has the same gain.
+  N_0 alone (tau_0 = 0.37 fm) gains 5.1 / 2.0 / 0.7% at 10 / 50 / 200 GeV. The pp reference has the same gain.
+  *Decided 2026-12-23, not implemented:* N_0 conserves the energy in the rest frame of the hard process, which takes up the momentum, with the same
+  function as N_1 (`medium_recoil`), in the medium and in pp, with and without Pythia's shower. The aim is that N_0 and N_1 are on an equal footing. Accepted: the
+  jets of a dijet no longer balance exactly. Physics, alternatives and what else still depends on the label N_0 / N_1: `recoil_schemes.md`.
 - **Fit of ALPHA_MAX** (running coupling, 2026-12-23, code of 96870f0, stopped at 4424 events): hadrons 0.266 +- 0.055, ATLAS jets R = 0.4 0.157 +- 0.015. The running does
   not clearly reduce the disagreement of hadrons and jets: at the hadrons' coupling the ATLAS jet R_AA is 0.79 of the data, 0.76 with fixed g. Details: `running_coupling.md`
   section 7.
