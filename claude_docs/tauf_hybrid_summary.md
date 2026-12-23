@@ -127,6 +127,8 @@ test of section 5.
 - **Shells only, with N_0 in the soft form of N_1** is the baseline (`N0_SOFT`, user, 2026-12-24): no g -> q qbar. With Pythia's shower: full leading-order kernels, continuous with it at the seam.
 - For gluons, N_0 and N_1 both end at x = 1/2 (N_1 since 2026-12-22): the gluons are identical, and the shower follows the harder one as the emitter, with its
   clock (`tauf_vacuum_shower.md` section 3).
+- **One lower limit of k_perp** (user, 2026-12-24): max(mu, `N0_KT_MIN`) in the medium for N_0 and N_1, `N0_KT_MIN` outside. N_0 below mu is screened, not lost: its clock starts again when mu(T) has fallen
+  below its k_perp, or at the exit. N_1 above the limit still contains gluons scattered up from below it: a known approximation (`tauf_vacuum_shower.md` section 4).
 - N_0 + N_1 are released together when the first window closes, so that medium suppression removes real vacuum emissions
   instead of being clipped. There is no separate release phase for N_0 any more: it only served to place gluons earlier.
 - A g -> q qbar ends the gluon when it happens. Whatever the gluon emitted later is dropped, and the quarks take over.
@@ -197,7 +199,7 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
   D(z). This comes from the iteration: with `RAD_GENS: 1` the jet rate and the ratios of radii do not depend on the cutoff. R_AA and `ALPHA_MAX` have to be redone, with `N0_KT_MIN` varied.
 - **After the new recoil** (2026-12-23, `recoil_schemes.md`): no R_AA with useful precision yet. All earlier medium results and fits of
   the coupling, with vacuum radiation, are from before it: jets then had too much energy, in the medium and in the pp reference. For later review: recoil exactly
-  along the emitter (B') for N_0 and N_1, the density of dropped emissions, and the two infrared cutoffs.
+  along the emitter (B') for N_0 and N_1, and the density of dropped emissions.
 - **Earlier fit of ALPHA_MAX, one loop with Pythia's shower** (2026-12-23, code of 96870f0, stopped at 4424 events): hadrons 0.266 +- 0.055, ATLAS jets R = 0.4 0.157 +- 0.015. The running does
   not clearly reduce the disagreement of hadrons and jets: at the hadrons' coupling the ATLAS jet R_AA is 0.79 of the data, 0.76 with fixed g. Details: `running_coupling.md`
   section 7.

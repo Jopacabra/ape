@@ -45,6 +45,9 @@ Fixed emitter, same settings, `results/brick_suite_soft/` (not in git). N_0 and 
 | N_0 + N_1, both soft | 0.977 +- 0.005 | 0.989 +- 0.008 | 10.09 +- 0.07 (10.12) |
 | the same, quark | 0.967 +- 0.008 | 0.974 +- 0.012 | 5.44 +- 0.05 (5.43) |
 
+With the shared lower limit of k_perp (2026-12-24, 1000 events, `results/brick_suite_shared_limit/`): 0.974 +- 0.007 and 0.949 +- 0.011 of the gluons. The expected numbers do not change at this
+temperature, so the difference is statistical.
+
 The totals pass. The same two shells at k_perp = omega miss as with the full kernel, by the same amount: the shell grid. No negative probability is left.
 
 ## Points for the physics

@@ -331,7 +331,7 @@ Before, N_1 used the tau_f of the centre of its shell. Without vacuum radiation,
 | Step | N_0 | N_1 | Comment |
 |---|---|---|---|
 | Axis | emitter's direction at the emission | the same with `FRAME` "current", the birth axis with "birth" | "current" is the consistent choice. The fallback in `config.py` is still "birth" |
-| Lower limit of k_perp, energy left | `N0_KT_MIN`, limits at p_T | Debye mass, limits at p.u, at least sqrt(2) mu | two infrared cutoffs in one shell. For later review |
+| Lower limit of k_perp, energy left | `N0_KT_MIN`, limits at p_T | max(Debye mass, `N0_KT_MIN`), limits at p.u, at least sqrt(2) times that | shared in the medium since 2026-12-24 (`tauf_vacuum_shower.md` section 4). The frames differ |
 | Distribution within a shell | alpha_s(k_perp^2) P(x) / k_perp^2 | flat in k_perp^2 and ln(omega) | resolution of the grid |
 | Splitting function | full | soft limit | the option "soft form everywhere" in `tauf_hybrid_summary.md` section 5 |
 | g -> q qbar | yes | no | GLV has no N_1 for it |
@@ -363,7 +363,7 @@ seam against its criterion, with masses and moving frames; N_0 independent of ra
 **For later review:**
 
 - B' (recoil exactly along the emitter) for N_0 and N_1 together (section 4).
-- The two approximations of dropping, and the two infrared cutoffs (section 7).
+- The two approximations of dropping (section 7). The two infrared cutoffs were settled on 2026-12-24.
 - The fallback "birth" of `FRAME` in `config.py`.
 
 **What it changes** (single cascades in vacuum, partons, anti-kT R = 0.4, production code before and after, 700 - 2100 cascades per entry):

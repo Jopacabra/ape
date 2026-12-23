@@ -32,7 +32,7 @@ jet:
 | Setting | Default | Meaning |
 |---|---|---|
 | `jet.pythia.FSR_TAUF_C1` | 1 | c_1 of the seam, used by the veto and the fill, and for where the shells' gluons appear |
-| `jet.tauf.N0_KT_MIN` | 0.5 GeV | infrared cutoff, equal to Pythia's `TimeShower:pTmin`. With `ALPHA_S` "two_loop" 0.65 GeV, also the lowest allowed |
+| `jet.tauf.N0_KT_MIN` | 0.5 GeV | infrared cutoff of N_0, and of N_1 next to it where mu is lower. Equal to Pythia's `TimeShower:pTmin`. With `ALPHA_S` "two_loop" 0.65 GeV, also the lowest allowed |
 | `jet.tauf.N0_ANGULAR_ORDERING` | off | soft-gluon coherence for N_0 |
 | `jet.tauf.N0_GTOQQ` | on | g -> q qbar in N_0 |
 | `jet.tauf.N0_SOFT` | on in `config.yml` and the coupling fit, off if the entry is missing | soft limit of the splitting functions, as in N_1, and no g -> q qbar. Needs `SHOWER: False` |
@@ -116,8 +116,7 @@ dN_0 / (dx dk_perp^2) = alpha_s(k_perp^2) / (2 pi) P(x) / k_perp^2
     the pp reference alike. Early ones stay in Pythia.
 - **Running coupling** like Pythia's: one loop, alpha_s(M_Z) = 0.1365, thresholds at m_c and m_b; with `global_constants.ALPHA_S` "two_loop", 0.118 at two loops in both. N_0 is then continuous
   with Pythia at the seam. N_1 keeps its fixed medium coupling; the mismatch is accepted.
-- **Kinematic window:** the same one as for N_1, with the infrared cutoff in place of the Debye mass:
-  k_perp^2 < min(x, 1 - x)^2 E^2 - k_min^2.
+- **Kinematic window:** the same one as for N_1, k_perp^2 < min(x, 1 - x)^2 E^2 - k_min^2, with k_min = `N0_KT_MIN`. In the medium the two share a lower limit, see below.
 - **Filled once, at birth, into the same shells as N_1.** The k_perp integral, including every limit, is exact. The omega
   integral uses 8 points per shell and is good to about 0.1%.
 
@@ -219,7 +218,46 @@ the parent's colour factor. With the switch on, k_perp <= x (1 - x) E theta_max:
   none (for a gluon, the wider of its two).
 - *Why optional:* this is interference between several gluons, which first-order GLV does not contain.
 
-### N_1 is never limited
+### One lower limit of k_perp, and screening (2026-12-24)
+
+N_1 moves gluons of N_0, so both have to end at the same k_perp. What it is depends on where the gluon is (user, 2026-12-24):
+
+- **In the medium: max(mu(T), `N0_KT_MIN`)**, for N_0 and N_1. **Outside: `N0_KT_MIN`.**
+- *Without vacuum radiation* (`VACUUM: False`) N_1 ends at mu alone, as before. There is no N_0 to agree with, and it is what GLV is compared with.
+- *Before,* N_1 went down to mu everywhere. mu exceeds 0.65 GeV only above T ~ 0.28 GeV (ALPHA_MAX = 0.36), so in most of the medium N_1 added and removed gluons where N_0 has none.
+  The opposite choice, N_0 down to mu in the cool medium, would let the medium create vacuum radiation that pp does not have.
+
+**What the limit is physically.** The plasma has no propagating gluons below its plasmon frequency, mu / sqrt(3), but that limits omega, not k_perp, and N_0 starts far above it
+(omega > sqrt(2) `N0_KT_MIN` = 0.92 GeV). What acts is the thermal mass of the gluon, which suppresses emission at k_perp < mu also for energetic gluons. The sharp limit stands for it.
+
+**Screened N_0 is not lost, it waits** (`screen`). With a mass m in the medium and none outside, the amplitude has a part from the creation and one from the exit,
+
+    1 / (k_perp^2 + m^2)  +  [1 / k_perp^2 - 1 / (k_perp^2 + m^2)] exp(i phi).
+
+Far below m the first vanishes and the second is the full vacuum amplitude, with a phase that starts at the exit. So the gluon is emitted, with its clock restarted. The opposite limit, no
+emission, holds if the medium fades slowly compared with tau_f; the screened gluons are the ones with long tau_f. The literature calls the two parts Ter-Mikayelian effect and transition
+radiation (from memory, not read yet).
+
+- *Rule:* the clock of a shell stops if mu is above its k_perp before its gluons have formed, c_1 tau_f after it started. It starts again, from zero, when mu(T) has fallen below that k_perp, or when
+  the parton leaves the medium. What has formed before is left alone. So screening **delays N_0 and does not change its number**.
+- *N_1 of the same shell* goes on being released while N_0 waits. When the clock starts again, the shell gets a new window, and both share it. The phase of N_1 still counts from
+  the birth: it belongs to l = k - q, not to k.
+- *Resolution:* the mask goes shell by shell, at the centre of the part above `N0_KT_MIN`. The limit of N_1 is exact. At T = 0.3 GeV, mu = 0.69 GeV lies in the lowest shell, below its centre, and nothing waits.
+- *Known approximation:* N_1 at k_perp above the limit still contains gluons from l below it. Taking them out needs the gluon mass in every propagator and phase of GLV. It is not put in some of them only.
+- `rad_n0_screened` records the expected number of vacuum branchings that had to wait.
+
+**Size.** Expected gluons of a 100 GeV gluon in a 4 fm brick, one generation, no recoil, `N0_KT_MIN` = 0.65 GeV, soft N_0 (6.45 gluons):
+
+| T [GeV] | mu [GeV] | N_1 down to mu | now | negative part clipped | N_0 that waits |
+|---|---|---|---|---|---|
+| 0.45 | 0.94 | 20.19 | 20.19 | 0.000 | 2.66 |
+| 0.3 | 0.69 | 15.04 | 15.04 | 0.000 | 0 |
+| 0.2 | 0.49 | 11.95 | 10.68 | 0.068 -> 0.000 | 0 |
+
+In the averaged 30-50% hydro event (240 gluons of 100 GeV from the centre, first parton only): N_1 falls from 3.62 to 2.90 gluons and from 15.8 to 14.6 GeV, and 2.66 of the 6.45 gluons of N_0 have to wait.
+The energy of the parton at the end does not change within errors (32.2 +- 1.1 and 32.0 +- 1.2 GeV). Clipped negative probability falls from 0.03 to 0.00. No R_AA yet.
+
+### N_1 has no upper limit from the parton's origin
 
 The scale of Pythia and angular ordering limit N_0 only. Negative N_1 that is clipped only because they reduced N_0 is counted separately (`rad_neg_source`). For daughters
 without angular ordering there is none.
@@ -337,8 +375,8 @@ changes the mass excess. Damping of beam recoil is not the cause either.
 
 ### Tests
 
-`tests/test_vacuum_shells.py` (34 tests): kernels and coupling; the seam against the hook's functions; filled N_0 against
-independent quadrature, with and without angular ordering; daughters as full emitters; limits after every release; suppression by negative N_1;
+`tests/test_vacuum_shells.py` (38 tests): kernels and coupling; the seam against the hook's functions; filled N_0 against
+independent quadrature, with and without angular ordering; daughters as full emitters; limits after every release; the shared lower limit and screening; suppression by negative N_1;
 stepping through a brick against a single flush; the shared recoil of N_0 and N_1; energy, flavour and colour conservation; limits handed over by Pythia; the generation limit `RAD_GENS`.
 
 ## 7. Open decisions
