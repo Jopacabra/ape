@@ -176,6 +176,9 @@ class Particle:
     py_0: float = field(init=False)
     pz_0: float = field(init=False)
     thermalized: bool = False
+    # Velocity of the rest frame of the hard scattering that the parton comes from, handed on to its emissions. (0, 0, 0): the lab.
+    # The hard scattering takes up the recoil of vacuum radiation, see claude_docs/recoil_schemes.md
+    source_frame: tuple = (0.0, 0.0, 0.0)
     generation: int = 0  # Radiation generation: 0 for the partons of the hard event, the emitter's + 1 for an emission (RAD_GENS)
 
     # Shower history information
@@ -847,6 +850,7 @@ class EventRecord(Generic[ParticleT]):
             daughter1=0,  # No radiation from this particle yet, so no daughters
             daughter2=0,
             generation=color_target.generation + 1,  # Emitted by color_target, the live parton
+            source_frame=color_target.source_frame,
         )
 
         # Add radiation to event record and update parent particle's daughters
@@ -876,7 +880,7 @@ class EventRecord(Generic[ParticleT]):
                 col=gluon.col if pid > 0 else 0,  # The quark takes the gluon's color, the antiquark its anticolor
                 acol=gluon.acol if pid < 0 else 0,
                 tag=n + i, status=23, mother1=live_tag, mother2=0, daughter1=0, daughter2=0,
-                generation=gluon.generation + (1 if i == 0 else 0),
+                generation=gluon.generation + (1 if i == 0 else 0), source_frame=gluon.source_frame,
             ))
 
     def spawn_emissions(self, live_tag, momenta, coords) -> list["Particle"]:

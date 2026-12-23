@@ -348,12 +348,53 @@ def make_hard_pythia(hooks, pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config
     return pythia_process
 
 
+def scattering_of(event, i):
+    """
+    The 2 -> 2 scattering, hard or MPI, that entry i belongs to: (index of its first outgoing parton, whether i descends from an
+    outgoing parton). Partons from ISR belong to the scattering that the emitting parton goes into, and are not its descendants.
+    (None, False) for beam remnants. Found from the mothers, because Pythia's partonSystems is not available in Python.
+    """
+    while True:
+        i, kind = ApeUserHooks._origin_of(event, i)
+        if kind != "fsr":
+            break
+        i = event[i].mother1()
+    status = event[i].statusAbs()
+    if status in (23, 33):
+        return event[event[i].mother1()].daughter1(), True
+    if status == 43:
+        j, passed = event[i].mother1(), set()
+        while j not in passed:  # follow the incoming parton into the scattering
+            if event[j].statusAbs() in (21, 31):
+                return event[j].daughter1(), False
+            passed.add(j)
+            j = next((d for d in reversed(event[j].daughterList()) if event[d].status() < 0 and event[d].statusAbs() != 43), j)
+    return None, False
+
+
+def source_frames(event):
+    """
+    Velocity of the rest frame of the scattering that every final entry comes from, {index: (v_x, v_y, v_z)}: that of the total
+    momentum of all that its two outgoing partons have become. Zero, the lab, for beam remnants.
+    """
+    scatterings = {i: scattering_of(event, i) for i in range(event.size()) if event[i].status() > 0}
+    totals = {}
+    for i, (key, outgoing) in scatterings.items():
+        if outgoing:
+            p = event[i]
+            totals[key] = totals.get(key, 0.0) + np.array([p.e(), p.px(), p.py(), p.pz()])
+    return {i: tuple(float(v) for v in totals[key][1:] / totals[key][0]) if key in totals else (0.0, 0.0, 0.0)
+            for i, (key, _) in scatterings.items()}
+
+
 def ape_partons(record, hooks, origin):
     """
     Convert a Pythia event record to a list of hard_particles.Particle, one per entry. With the formation-time veto on,
-    each parton starts at its birth point and carries the limits for its vacuum shells (see ApeUserHooks.shower_start).
+    each parton starts at its birth point and carries the limits for its vacuum shells (see ApeUserHooks.shower_start) and the
+    frame of its scattering.
     """
     veto = hooks.fsr_mode == "veto"
+    frames = source_frames(record) if veto else {}
     particles = []
     for i in range(record.size()):
         # Release time of Pythia's emissions: their formation point, at c1 * tau_f after the parent's birth.
@@ -362,6 +403,7 @@ def ape_partons(record, hooks, origin):
         p = hard_particles.Particle.from_pythia(record[i], t=birth[0], x=birth[1], y=birth[2], z=birth[3], tag=i)
         if veto and p.status > 0:
             p.kt_max, angle, p.ceiling_source = hooks.shower_start(record, i)
+            p.source_frame = frames[i]
             p.xi_max = np.nan if angle is None else 1.0 - np.cos(angle)
         particles.append(p)
     for i, p in enumerate(particles):  # No Pythia branching: angular ordering starts from the color partner

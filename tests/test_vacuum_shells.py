@@ -531,8 +531,8 @@ class TestHandover(unittest.TestCase):
             event.spawn_child_particles()  # the live copies keep the limits
             for child in (p for p in event if p.status > 0):
                 source = event[child.mother1]
-                self.assertEqual((child.kt_max, child.xi_max, child.ceiling_source),
-                                 (source.kt_max, source.xi_max, source.ceiling_source))
+                self.assertEqual((child.kt_max, child.xi_max, child.ceiling_source, child.source_frame),
+                                 (source.kt_max, source.xi_max, source.ceiling_source, source.source_frame))
         self.assertGreater(n_above, 0)
         self.assertGreater(n_fsr, 0)
 
@@ -547,6 +547,41 @@ class TestHandover(unittest.TestCase):
             for p in final:
                 self.assertAlmostEqual(p.kt_max, event.meta["pTHat"], places=6)
                 self.assertEqual((p.t_0, p.x_0, p.y_0, p.z_0, p.ceiling_source), (0.01, 1.0, 2.0, 0.0, "hard"))
+                self.assertEqual(p.source_frame, final[0].source_frame)
+                self.assertLess(np.hypot(*p.source_frame[:2]), 1e-9)  # moves along the beam only
+            at_rest = [pi.boost_momentum(p.p3, p.source_frame) for p in final]
+            np.testing.assert_allclose(at_rest[0], -at_rest[1], atol=1e-3)  # Pythia's quarks have masses, boost_momentum neglects them
+
+    def test_frame_of_every_scattering(self):
+        """With ISR and MPI, every parton knows the scattering that it comes from. Emissions keep the frame of their emitter."""
+        import pythia
+        kw = dict(pThatmin=50.0, pThatmax=200.0, type="dijet", do_shower=True, y_min=0.0, y_max=1.0, boost_min=0.0, boost_max=1.0)
+        n_frames = []
+        for seed in (1, 2, 3, 4):
+            event, _, record = pythia.scattering(seed=seed, fsr_tauf_veto=True, tau0=TAU0, isr=True, mpi=True, pythia_event=True, **kw)
+            totals = {}
+            for i in (i for i in range(record.size()) if record[i].status() > 0):
+                key, outgoing = pythia.scattering_of(record, i)
+                self.assertEqual(key is None, record[i].statusAbs() == 63)  # only beam remnants belong to none
+                self.assertLess(np.linalg.norm(event[i].source_frame), 1.0)
+                if key is None:
+                    self.assertEqual(event[i].source_frame, (0.0, 0.0, 0.0))
+                else:
+                    self.assertIn(record[key].statusAbs(), (23, 33))
+                    self.assertEqual(totals.setdefault(key, (event[i].source_frame, []))[0], event[i].source_frame)
+                    if outgoing:
+                        totals[key][1].append([record[i].e(), record[i].px(), record[i].py(), record[i].pz()])
+            for frame, momenta in totals.values():
+                P = np.sum(momenta, axis=0)
+                np.testing.assert_allclose(P[1:] / P[0], frame, atol=1e-9)
+            n_frames.append(len(totals))
+        self.assertGreater(max(n_frames), 2)
+        gluon = parton()
+        gluon.source_frame = (0.1, 0.0, 0.5)
+        event = hard_particles.EventRecord(particles=[gluon])
+        event.spawn_radiation(0, 0, np.array([5.0, 1.0, 0.0]), (0.6, 0.6, 0.0, 0.0))
+        event.spawn_splitting(0, 2, [np.array([20.0, 1.0, 0.0]), np.array([30.0, -1.0, 0.0])], (0.7, 0.7, 0.0, 0.0))
+        self.assertEqual({p.source_frame for p in event}, {(0.1, 0.0, 0.5)})
 
 
 if __name__ == "__main__":
