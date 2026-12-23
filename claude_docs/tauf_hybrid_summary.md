@@ -181,7 +181,10 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
 - **The (k.u)^2 part of term 4** is not Lorentz invariant and makes N_1 vary with rapidity by up to 15%. To be checked in the
   derivation.
 - **pp comparison** (section 4) was made before the change of N_0's edges, which reduces N_0 of forward partons.
-- **After the new recoil** (2026-12-23, `recoil_schemes.md`): not yet run in a hydro medium, at hadron level, or for R_AA. All earlier medium results and fits of
+- **pp against data** (2026-12-23, `pp_comparison.md`): with today's coupling the shells fragment too softly, with and without Pythia's shower. alpha_s(M_Z) = 0.118 at
+  two loops removes most of it, but needs an infrared cutoff of 0.65 GeV, which gives about half of the effect in D(z). *Open:* the choice of the coupling and its
+  cutoff, and whether to drop Pythia's shower. Without ISR and MPI, jets below about 80 GeV are missing.
+- **After the new recoil** (2026-12-23, `recoil_schemes.md`): not yet run in a hydro medium or for R_AA. All earlier medium results and fits of
   the coupling, with vacuum radiation, are from before it: jets then had too much energy, in the medium and in the pp reference. For later review: recoil exactly
   along the emitter (B') for N_0 and N_1, the density of dropped emissions, and the two infrared cutoffs.
 - **Fit of ALPHA_MAX** (running coupling, 2026-12-23, code of 96870f0, stopped at 4424 events): hadrons 0.266 +- 0.055, ATLAS jets R = 0.4 0.157 +- 0.015. The running does

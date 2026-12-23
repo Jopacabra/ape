@@ -52,6 +52,10 @@ python tests/brick_suite.py report --arms n1_fixed,n1 --plot FILE.png
 python tests/validate_fsr_veto_pp.py run --out DIR --arms none,shells_0.37 --events 6000 --mpi off --workers 7
 python tests/validate_fsr_veto_pp.py report --out DIR --mpi off
 
+# pp at 5.02 TeV against data, hadron level (jets, charged hadrons, D(z)); not pass/fail. 1-5 min per arm. Results: claude_docs/pp_comparison.md
+python tests/validate_pp_data.py run --out DIR --arms glv,glv_118
+python tests/validate_pp_data.py report --out DIR --plot FILE.png
+
 # Full run: medium + NUM_HARD hard events. Ask first. Output in results/<run name>/, see run_setup.py.
 python evolve_jet.py                      # usual config; run name = config file name (user_config)
 python evolve_jet.py --config runs/X.yml --run-name X --task 3   # --task defaults to $SLURM_ARRAY_TASK_ID, else 0
