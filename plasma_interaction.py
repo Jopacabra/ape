@@ -1025,7 +1025,7 @@ leading-order vacuum spectrum N_0, inside the parton's inherited limits. N_0 + N
 closes, so negative N_1 suppresses real vacuum radiation instead of being clipped.
 The two have the same lower limit of k_perp: N0_KT_MIN outside of the medium, and max(mu, N0_KT_MIN) inside, where the plasma screens what is
 softer. N_0 below mu is not lost, it waits: a shell that is screened before its gluons have formed starts its clock again when mu(T) has
-fallen below its k_perp, or when the parton leaves the medium (screen).
+fallen below its k_perp, or when the parton leaves the medium (screen). Until then these gluons do not exist: they do not interact with the medium.
 
 Negative probability in any in-medium window is clipped and stored as `rad_neg_clipped`. It should stay small
 compared with `rad_N_released`.

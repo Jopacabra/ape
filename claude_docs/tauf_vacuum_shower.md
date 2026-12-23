@@ -239,7 +239,9 @@ emission, holds if the medium fades slowly compared with tau_f; the screened glu
 radiation (from memory, not read yet).
 
 - *Rule:* the clock of a shell stops if mu is above its k_perp before its gluons have formed, c_1 tau_f after it started. It starts again, from zero, when mu(T) has fallen below that k_perp, or when
-  the parton leaves the medium. What has formed before is left alone. So screening **delays N_0 and does not change its number**.
+  the parton leaves the medium. What has formed before is left alone. So screening does not change the number of
+  gluons in N_0, but **they miss the medium until the mask lifts** (user, 2026-12-24): a gluon that has not formed is not scattered, loses no energy and has no medium-induced radiation of its own. If the
+  medium stays hot until the parton leaves it, as in a brick, they miss all of it, and only radiate in vacuum afterwards.
 - *N_1 of the same shell* goes on being released while N_0 waits. When the clock starts again, the shell gets a new window, and both share it. The phase of N_1 still counts from
   the birth: it belongs to l = k - q, not to k.
 - *Resolution:* the mask goes shell by shell, at the centre of the part above `N0_KT_MIN`. The limit of N_1 is exact. At T = 0.3 GeV, mu = 0.69 GeV lies in the lowest shell, below its centre, and nothing waits.
@@ -256,6 +258,20 @@ radiation (from memory, not read yet).
 
 In the averaged 30-50% hydro event (240 gluons of 100 GeV from the centre, first parton only): N_1 falls from 3.62 to 2.90 gluons and from 15.8 to 14.6 GeV, and 2.66 of the 6.45 gluons of N_0 have to wait.
 The energy of the parton at the end does not change within errors (32.2 +- 1.1 and 32.0 +- 1.2 GeV). Clipped negative probability falls from 0.03 to 0.00. No R_AA yet.
+
+*What waiting means for the gluons,* same event, full cascades with elastic scattering, about 110 per case. First generation, k_perp at birth. int T^3 dt along the rest of the path counts the scattering centres:
+
+| k_perp [GeV] | born at (median) [fm] | T at birth [GeV] | path in the medium [fm] | int T^3 dt [fm GeV^3] |
+|---|---|---|---|---|
+| 0.60 - 0.82, without screening | 1.35 | 0.286 | 3.99 +- 0.18 | 0.036 +- 0.002 |
+| with | 2.09 | 0.241 | 3.65 +- 0.12 | 0.025 +- 0.001 |
+| 0.82 - 1.2, without | 1.12 | 0.297 | 4.35 +- 0.12 | 0.044 +- 0.002 |
+| with | 1.60 | 0.269 | 3.97 +- 0.12 | 0.034 +- 0.002 |
+| 1.2 - 2.0, without | 0.90 | 0.257 | 4.50 +- 0.12 | 0.051 +- 0.002 |
+| with | 0.93 | 0.242 | 4.37 +- 0.15 | 0.048 +- 0.002 |
+
+- Because this medium cools, most masks lift inside it: about 5% of these gluons are born outside, with and without screening. They miss the hot, early part, and 25 - 30% of the scattering centres.
+- The energy of the jet within 0.4 of the axis does not change within errors: 56.0 +- 2.0 GeV without, 56.4 +- 2.1 with. An effect below about 5% of the energy is not excluded, and R_AA may see it.
 
 ### N_1 has no upper limit from the parton's origin
 
