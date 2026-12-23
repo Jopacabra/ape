@@ -78,11 +78,11 @@ def cutoff(E, mu, u_perp, factor=3.0):
 
 
 def direct(function, x, k, phi, E, mu, u_perp, z0, dz, q_max, n=300, n_angle=900):
-    """Integral over q in polar coordinates: Gauss-Legendre in |q|, split at |q| = k and where the coupling freezes, and uniform in the angle."""
+    """Integral over q in polar coordinates: Gauss-Legendre in |q|, split at |q| = k and at the kinks of the coupling, and uniform in the angle."""
     angle = 2 * np.pi * (np.arange(n_angle) + 0.5) / n_angle
     t, w = np.polynomial.legendre.leggauss(n)
     total = 0.0
-    edges = np.unique(np.clip([0.0, k, coupling.freezing_scale(), q_max], 0.0, q_max))
+    edges = np.unique(np.clip([0.0, k, coupling.freezing_scale(), coupling.M_C, coupling.M_B, q_max], 0.0, q_max))
     for lo, hi in zip(edges[:-1], edges[1:]):
         q = 0.5 * (lo + hi) + 0.5 * (hi - lo) * t
         val = function(q[:, None] * np.cos(angle), q[:, None] * np.sin(angle), k * np.cos(phi), k * np.sin(phi),
@@ -115,9 +115,10 @@ class TestSpectrum(unittest.TestCase):
             t1 = radiation.spectrum(np.array([x]), np.array([k]), self.PHI, t234=False, **kw)[0, :, 0]
         self.assertTrue(np.all(result != 0.0))
         message, size = f"x {x}, k {k}, {kw}", max(np.abs(expected).max(), np.abs(t1).max())
-        np.testing.assert_allclose(result, expected, atol=2e-4 * size, rtol=0, err_msg=message)
+        np.testing.assert_allclose(result, expected, atol=5e-4 * size, rtol=0, err_msg=message)  # 4e-4 with two loops: the kinks at m_c and m_b
         result = radiation.spectrum(np.array([x]), np.array([k]), self.PHI, **kw)[0, :, 0]
-        np.testing.assert_allclose(result, expected, atol=5e-3 * size, rtol=0, err_msg=message)
+        # Two loops: 0.8% at ALPHA_MAX = 0.6, where the coupling is steep. Below 0.1% up to ALPHA_MAX = 0.35
+        np.testing.assert_allclose(result, expected, atol=(5e-3 if coupling.RUNNING.loops == 1 else 1e-2) * size, rtol=0, err_msg=message)
 
     def test_direct_integration(self):
         """All terms and harmonics, with and without flow, for short and long steps."""

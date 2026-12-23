@@ -9,6 +9,7 @@ import fastjet
 import pyhepmc
 
 import config
+import coupling
 import hard_particles
 from formation import formation_point, proper_time
 
@@ -292,6 +293,10 @@ def make_hard_pythia(hooks, pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config
             pythia_process.readString("PartonLevel:ISR = off")
         if not mpi:
             pythia_process.readString("PartonLevel:MPI = off")
+        if config.constants.ALPHA_S != "one_loop":  # The final-state shower has the coupling and the cutoff of the shells (coupling.py). ISR and MPI keep theirs
+            pythia_process.readString(f"TimeShower:alphaSvalue = {coupling.RUNNING.alpha_mz}")
+            pythia_process.readString(f"TimeShower:alphaSorder = {coupling.RUNNING.loops}")
+            pythia_process.readString(f"TimeShower:pTmin = {config.jet.tauf.N0_KT_MIN}")
     else:
         pythia_process.readString("PartonLevel:all = off")
 

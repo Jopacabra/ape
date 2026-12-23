@@ -116,6 +116,14 @@ class soft_transport:
         MIN_PARTICLES = int(cfg['soft_transport']['frzout']['MIN_PARTICLES'])
 
 
+# Running coupling (coupling.py), and the lowest infrared cutoff of N_0 [GeV] it allows. The poles are at 0.33 and 0.38 GeV. At two loops, Pythia's shower
+# finds 0.60 GeV too low and accepts 0.65; below, ape's hook would reject every event.
+_ALPHA_S = str(cfg['global_constants'].get('ALPHA_S', 'one_loop'))
+_N0_KT_FLOORS = {'one_loop': 0.4, 'two_loop': 0.65}
+if _ALPHA_S not in _N0_KT_FLOORS:
+    raise ValueError(f"Unknown global_constants.ALPHA_S '{_ALPHA_S}'. Use 'one_loop' or 'two_loop'.")
+
+
 # Jet configuration
 class jet:
     TAU_PROD = float(cfg['jet']['TAU_PROD'])
@@ -190,7 +198,10 @@ class jet:
         # Vacuum radiation (N_0) in the shells, refilling what jet.pythia.FSR_TAUF_VETO removes. See
         # claude_docs/tauf_vacuum_shower.md.
         VACUUM = bool(_c.get('VACUUM', False))
-        N0_KT_MIN = float(_c.get('N0_KT_MIN', 0.5))  # [GeV] infrared cutoff, matched to Pythia's TimeShower:pTmin
+        # [GeV] infrared cutoff, matched to Pythia's TimeShower:pTmin
+        N0_KT_MIN = float(_c.get('N0_KT_MIN', 0.65 if _ALPHA_S == 'two_loop' else 0.5))
+        if N0_KT_MIN < _N0_KT_FLOORS[_ALPHA_S]:
+            raise ValueError(f"jet.tauf.N0_KT_MIN must be at least {_N0_KT_FLOORS[_ALPHA_S]} GeV with global_constants.ALPHA_S '{_ALPHA_S}', not {N0_KT_MIN}.")
         N0_ANGULAR_ORDERING = bool(_c.get('N0_ANGULAR_ORDERING', False))  # soft-gluon coherence for N_0
         N0_GTOQQ = bool(_c.get('N0_GTOQQ', True))  # g -> q qbar in N_0. False: these branchings are left out, also those the veto removes
         N0_KAPPA = float(_c.get('N0_KAPPA', 1.0))  # virtuality ceiling factor: {1/2, 1, 2} is an NLL uncertainty band
@@ -215,6 +226,8 @@ class constants:
         raise ValueError("global_constants.G, the fixed in-medium coupling, was replaced by global_constants.ALPHA_MAX, the value at which the "
                          "running coupling of the medium's scatterings freezes. It has no equivalent: G^2 / (4 pi) is NOT the new value. "
                          "See config.yml and claude_docs/running_coupling.md.")
+    ALPHA_S = _ALPHA_S
+    N0_KT_FLOOR = _N0_KT_FLOORS[_ALPHA_S]
     ALPHA_MAX = float(cfg['global_constants']['ALPHA_MAX'])
     if not ALPHA_MAX > 0.0:
         raise ValueError(f"global_constants.ALPHA_MAX must be positive, not {ALPHA_MAX}.")

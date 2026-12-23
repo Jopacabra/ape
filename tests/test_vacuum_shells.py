@@ -47,7 +47,7 @@ class VacuumCase(unittest.TestCase):
         self._saved = {k: getattr(config.jet.tauf, k) for k in TAUF_DEFAULTS}
         self._models = (config.jet.RAD_MODEL, config.jet.COL_MODEL)
         config.jet.RAD_MODEL, config.jet.COL_MODEL = "tauf_aniso_nn", "None"
-        config.jet.tauf.N0_KT_MIN = 0.5
+        config.jet.tauf.N0_KT_MIN = max(0.5, config.constants.N0_KT_FLOOR)
         config.jet.tauf.N0_ANGULAR_ORDERING, config.jet.tauf.N0_KAPPA, config.jet.tauf.N0_GTOQQ = False, 1.0, True
 
     def tearDown(self):
@@ -58,11 +58,11 @@ class VacuumCase(unittest.TestCase):
 
 class TestKernels(unittest.TestCase):
     def test_coupling(self):
-        self.assertAlmostEqual(float(vs.alpha_s(coupling.M_Z ** 2)), coupling.ALPHAS_MZ, places=12)
+        self.assertAlmostEqual(float(vs.alpha_s(coupling.M_Z ** 2)), coupling.RUNNING.alpha_mz, places=12)
         for m in (coupling.M_C, coupling.M_B):  # continuous at the thresholds
             self.assertAlmostEqual(float(vs.alpha_s(m * m * (1 - 1e-9))), float(vs.alpha_s(m * m * (1 + 1e-9))), places=6)
-        num = quad(lambda l: float(vs.alpha_s(math.exp(l))), math.log(0.3), math.log(400.0), limit=200)[0]
-        self.assertAlmostEqual(float(vs.alpha_s_integral(400.0) - vs.alpha_s_integral(0.3)), num, places=4)
+        num = quad(lambda l: float(vs.alpha_s(math.exp(l))), math.log(0.45), math.log(400.0), limit=200)[0]
+        self.assertAlmostEqual(float(vs.alpha_s_integral(400.0) - vs.alpha_s_integral(0.45)), num, places=4)
 
     def test_soft_limit_is_glv(self):
         """x P(x) -> 2 C_R for soft gluons: the vacuum term of the GLV spectrum."""
@@ -136,7 +136,7 @@ class TestSeam(unittest.TestCase):
 class TestFill(VacuumCase):
     def quadrature(self, p, channel, flavour, q2_max, kt_max, theta_max):
         """Independent evaluation of the filled N_0: nested quadrature of the LO spectrum below every limit."""
-        E, kmin = float(np.linalg.norm(p.p3)), 0.5
+        E, kmin = float(np.linalg.norm(p.p3)), config.jet.tauf.N0_KT_MIN
         s = math.hypot(p.px, p.py) / E  # kinematic edges at E -> p_T
         is_gluon = p.isg
         m_c = vs.MASSES[abs(p.id)] if channel == "g" else vs.MASSES[flavour]

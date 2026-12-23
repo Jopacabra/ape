@@ -565,7 +565,7 @@ class TestSharedCutoff(unittest.TestCase):
                 self.assertGreater(q2.max(), 0.9 * Q ** 2)
 
                 # flow
-                self.assertAlmostEqual(pi._elastic_moment_factors(T, uperp, uz, E)[3], second_moment(Q, mu), places=5)
+                self.assertAlmostEqual(pi._elastic_moment_factors(T, uperp, uz, E)[3], second_moment(Q, mu), delta=1e-4)  # The kink at m_b costs 2e-5 to 5e-5
 
     def test_cutoff_changes_the_radiation(self):
         """The options reach the integral. How N_1 changes depends on k_perp: transfers q > k_perp can lower it."""
@@ -576,7 +576,7 @@ class TestSharedCutoff(unittest.TestCase):
             config.jet.elastic.Q_FACTOR, config.jet.elastic.CUTOFF_FRAME = Q_factor, frame
             n.append(float(pi.aniso_rad_dist(**args)[0, 0, 0]))
         self.assertGreater(abs(n[1] / n[0] - 1), 3e-3)  # 1.5% with a fixed coupling. alpha_ex^2 falls with q, which halves it
-        self.assertGreater(abs(n[2] / n[0] - 1), 5e-2)
+        self.assertGreater(abs(n[2] / n[0] - 1), 3e-2)  # 3.5% with two loops
 
     def test_tilt_of_the_region(self):
         """

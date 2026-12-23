@@ -71,7 +71,7 @@ def n0(k_edges, w_edges, E, pid, kt_min, n=400):
         for i in range(out.shape[0]):
             k2 = np.exp(2.0 * (lk[i] + (lk[i + 1] - lk[i]) * f))
             inside = (k2[:, None] > kt_min ** 2) & (k2[:, None] < k2_max)
-            density = alpha_s(k2)[:, None] / (2.0 * np.pi) * xP * inside  # per dln(k^2) dln(omega)
+            density = alpha_s(np.maximum(k2, kt_min ** 2))[:, None] / (2.0 * np.pi) * xP * inside  # per dln(k^2) dln(omega)
             out[i, j] = density.mean() * 2.0 * (lk[i + 1] - lk[i]) * (lw[j + 1] - lw[j])
     return out
 

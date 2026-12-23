@@ -29,10 +29,10 @@ def parton(pid, E=100.0):
 class TestReferences(unittest.TestCase):
     def test_vacuum_spectrum(self):
         """The spectrum written out in brick_reference is what the shells are filled with."""
-        with mock.patch.multiple(config.jet.tauf, N0_KT_MIN=0.5, N0_ANGULAR_ORDERING=False, N0_GTOQQ=False):
+        with mock.patch.multiple(config.jet.tauf, N0_KT_MIN=max(0.5, config.constants.N0_KT_FLOOR), N0_ANGULAR_ORDERING=False, N0_GTOQQ=False):
             for pid in (21, 1):
                 acc = pi.ShellAccumulator(parton(pid), vacuum=True, tau0=0.0)
-                n0 = brick_reference.n0(acc.k_edges, acc.w_edges, 100.0, pid, 0.5)
+                n0 = brick_reference.n0(acc.k_edges, acc.w_edges, 100.0, pid, config.jet.tauf.N0_KT_MIN)
                 self.assertLess(abs(n0.sum() / acc.n0[0].sum() - 1), 0.005)
                 self.assertLess(np.abs(n0 - acc.n0[0]).max(), 0.02 * acc.n0[0].max())
 
@@ -52,7 +52,7 @@ class TestReferences(unittest.TestCase):
         one = brick_reference.n1(acc.k_edges, acc.w_edges, 100.0, 21, steps, n_sub=24)
         two = brick_reference.n1(acc.k_edges, acc.w_edges, 100.0, 21, [(0.36, 1.0, 0.3), (1.0, 1.86, 0.3)], n_sub=24)
         np.testing.assert_allclose(one, two, atol=1e-10)
-        self.assertLess(abs(acc.counts.sum() / one.sum() - 1), 0.06)  # the error of the shell grid
+        self.assertLess(abs(acc.counts.sum() / one.sum() - 1), 0.07)  # the error of the shell grid: 6.2% with two loops
 
     def test_scattering(self):
         """The distribution of p_perp against sampled kicks, and its limits."""

@@ -10,6 +10,7 @@ Channels:
 """
 import numpy as np
 
+import config
 from coupling import alpha_s
 
 CA, CF, TR = 3.0, 4.0 / 3.0, 0.5
@@ -18,7 +19,7 @@ FLAVOURS = (1, 2, 3, 4, 5)  # TimeShower:nGluonToQuark = 5
 MASSES = {1: 0.33, 2: 0.33, 3: 0.5, 4: 1.5, 5: 4.8, 21: 0.0}  # Pythia's m0
 
 
-KT_FLOOR = 0.4  # [GeV] Lowest allowed infrared cutoff. The one-loop pole is at k_perp = 0.33 GeV.
+KT_FLOOR = config.constants.N0_KT_FLOOR  # [GeV] Lowest allowed infrared cutoff
 _LNK2 = np.linspace(2.0 * np.log(KT_FLOOR), np.log(1e8), 6001)
 _AS = alpha_s(np.exp(_LNK2))
 _ASINT = np.concatenate([[0.0], np.cumsum(0.5 * (_AS[1:] + _AS[:-1]) * np.diff(_LNK2))])
