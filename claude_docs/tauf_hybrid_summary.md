@@ -185,8 +185,10 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
 - **pp comparison** (section 4) was made before the change of N_0's edges, which reduces N_0 of forward partons.
 - **pp against data** (2026-12-23, `pp_comparison.md`): with today's coupling the shells fragment too softly, with and without Pythia's shower. alpha_s(M_Z) = 0.118 at
   two loops removes most of it, but needs an infrared cutoff of 0.65 GeV, which gives about half of the effect in D(z). Without ISR and MPI, jets
-  below about 80 GeV are missing. *Open:* a pilot with shells only and 0.118 in the medium, then a new fit of `ALPHA_MAX`: values from one loop do not carry over.
-- **After the new recoil** (2026-12-23, `recoil_schemes.md`): not yet run in a hydro medium or for R_AA. All earlier medium results and fits of
+  below about 80 GeV are missing. A pilot in the 30-50% hydro event
+  with shells only and 0.118 (2026-12-23, 100 events, `evolve_jet.py`) ran without errors; it tested the workflow, not the physics. *Open:* the new fit of `ALPHA_MAX`
+  (`coupling_fit/output_shells_118/`, not in git): values from one loop do not carry over.
+- **After the new recoil** (2026-12-23, `recoil_schemes.md`): no R_AA with useful precision yet. All earlier medium results and fits of
   the coupling, with vacuum radiation, are from before it: jets then had too much energy, in the medium and in the pp reference. For later review: recoil exactly
   along the emitter (B') for N_0 and N_1, the density of dropped emissions, and the two infrared cutoffs.
 - **Fit of ALPHA_MAX** (running coupling, 2026-12-23, code of 96870f0, stopped at 4424 events): hadrons 0.266 +- 0.055, ATLAS jets R = 0.4 0.157 +- 0.015. The running does
