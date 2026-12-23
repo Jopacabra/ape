@@ -100,7 +100,7 @@ Partons in a shower *are* off shell. This does not remove the choice, for five r
 5. **The final partons have to be on shell,** for the hadronization and as physical states of a jet. Energy and momentum are counted there. An intermediate
    virtuality does not change the sum.
 
-What we do keep of the off-shellness: tau_f, and the birth factor of the daughters (`tauf_vacuum_shower.md` section 4).
+What we do keep of the off-shellness: tau_f. The virtuality ceiling of the daughters was removed on 2026-12-24 (`tauf_vacuum_shower.md` section 4).
 
 ## 4. The schemes
 
@@ -333,7 +333,6 @@ Before, N_1 used the tau_f of the centre of its shell. Without vacuum radiation,
 | Axis | emitter's direction at the emission | the same with `FRAME` "current", the birth axis with "birth" | "current" is the consistent choice. The fallback in `config.py` is still "birth" |
 | Lower limit of k_perp, energy left | `N0_KT_MIN`, limits at p_T | Debye mass, limits at p.u, at least sqrt(2) mu | two infrared cutoffs in one shell. For later review |
 | Distribution within a shell | alpha_s(k_perp^2) P(x) / k_perp^2 | flat in k_perp^2 and ln(omega) | resolution of the grid |
-| Birth factor | yes | no | open (`tauf_vacuum_shower.md` section 4) |
 | Splitting function | full | soft limit | the option "soft form everywhere" in `tauf_hybrid_summary.md` section 5 |
 | g -> q qbar | yes | no | GLV has no N_1 for it |
 

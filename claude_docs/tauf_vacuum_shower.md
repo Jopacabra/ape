@@ -113,12 +113,11 @@ dN_0 / (dx dk_perp^2) = alpha_s(k_perp^2) / (2 pi) P(x) / k_perp^2
 - **Filled once, at birth, into the same shells as N_1.** The k_perp integral, including every limit, is exact. The omega
   integral uses 8 points per shell and is good to about 0.1%.
 
-## 4. What a parton inherits from the parent branching
+## 4. Limits on N_0, and what a daughter inherits
 
-Every parton is made by a process that takes time itself. Its vacuum radiation that would form faster than that is reduced (`birth_factor`). For partons
-from the hard process this never matters: that process takes about 1 / (2 p_T), and the kinematic edge below already excludes anything as fast. Partons
-from Pythia get an upper limit on k_perp instead, and angular ordering is a further, optional one. The limits are combined with the kinematic
-edge and the seam in `vacuum_kt2_max`.
+**Every parton that the shells emit is a complete GLV emitter from its birth** (user, 2026-12-24): N_0 and N_1 as for a parton from the hard process with the same
+momentum. It inherits nothing from the branching that made it. What limits N_0 is the kinematic edge, the seam, for partons from Pythia the scale handed over, and optionally
+angular ordering. All are upper limits on k_perp, combined in `vacuum_kt2_max`.
 
 The kinematic edge itself, k_perp < min(x, 1 - x) E, keeps emissions in the forward hemisphere, which depends on the frame. It
 is taken where the parton has rapidity 0: k_perp < min(x, 1 - x) p_T and x > sqrt(2) k_min / p_T. With the lab energy, used until
@@ -126,56 +125,61 @@ is taken where the parton has rapidity 0: k_perp < min(x, 1 - x) p_T and x > sqr
 omega and k_perp are defined in its rest frame since 2026-12-23. Cutting at 90 degrees stays a choice. The fluid's rest frame is no option, as the pp reference has no fluid.
 The numbers in section 6 are from before this change.
 
-### Birth factor (always on, since 2026-12-24)
+### Known limitation: the daughter's own formation time
 
-N_0 of a new daughter is multiplied by (tau_2 / (tau_1 + tau_2))^2, with tau_1 the formation time of the branching that made it and tau_2 the one of its own
-emission. There is no parameter. With D = 1 / tau, the amplitude for the parent's branching at t_1 and the daughter's emission at t_2 is
+GLV assumes an emitter that is created at one sharp point. The hard process is one (about 1 / (2 p_T)). A daughter is created over the formation time tau_1 of its
+branching, so for its emissions with tau_2 << tau_1 the assumption is poor. We accept this as the limit of iterating a single-emitter calculation:
 
-    int_0^inf dt_1 int_{t_1}^inf dt_2 exp(i D_1 t_1 + i D_2 t_2)  ~  1 / (D_2 (D_1 + D_2)),
+- **Consistency decides.** Until 2026-12-24 a virtuality ceiling, tau_2 >= tau_1 / kappa (`N0_KAPPA`), and for a few hours a smooth factor (tau_2 / (tau_1 + tau_2))^2 (0d7c10a) reduced
+  the daughter's N_0, but not its N_1. N_1 moves gluons of N_0, so the two did not belong together. An extended creation point changes every term of N_1, the flow
+  corrections, and how scatterings of the parent within tau_1 enter. Without all of that, none of it is used.
+- **The placement does not depend on it.** Shells release every 2 pi tau_f since the birth, and gluons appear at c_1 tau_f. Both follow from the phase of a single emitter
+  that is created at a sharp point, up to the choice of c_1.
 
-while an emitter made at one sharp time radiates as 1 / (D_1 D_2). The ratio of the two, squared, is the factor.
+**What it costs:**
 
-- *In the code* it is 1 / (1 + Q_2^2 / q2_source)^2, with Q_2^2 = k_perp^2 / (x (1 - x)) and `q2_source` = z Q_split^2: z is the daughter's energy fraction, Q_split^2 the
-  invariant mass squared of the released pair (massless daughters). Virtualities are stored, not times, because they are frame-independent.
-- **The continuing parton keeps the value it was born with.** `q2_source` is set once. For a parton from the hard process it is infinite, and the factor 1.
-- Daughters from N_0 and N_1 get theirs in the same way.
-- *Recoil:* the factor uses the energy at birth, like the splitting function. If recoil has changed the energy since, neither is evaluated again.
+- *Wide-angle radiation depends on the infrared cutoff.* Two collinear gluons should radiate at wide angles like the one they came from. Here each fills its whole phase
+  space, so every branching just above the cutoff adds hard wide-angle radiation. `N0_KT_MIN` is therefore a real uncertainty of the model, to be varied and quoted. Vacuum
+  cascades of a 100 GeV gluon (700 per number, errors 0.009), fraction of the energy outside 0.4 rad:
 
-**What speaks for it, apart from the amplitude:**
-
-- *The formation time of the seam.* The daughter is placed at tau_1, from the mass of the pair. If it then emits with tau_2 << tau_1, the same formula with the
-  final momenta gives about 1 / (1 / tau_1 + 1 / tau_2) for the first branching: it formed much earlier than where the daughter was placed.
-- *Infrared cutoff.* Two collinear gluons should radiate at wide angles like the one they came from. If each fills its whole phase space, every branching just above
-  the cutoff adds hard wide-angle radiation. Vacuum cascades of a 100 GeV gluon (700 per number, errors 0.009), fraction of the energy outside 0.4 rad:
-
-  | `N0_KT_MIN` [GeV] | no reduction | ceiling, kappa = 1 | birth factor |
+  | `N0_KT_MIN` [GeV] | now | ceiling, kappa = 1 | smooth factor |
   |---|---|---|---|
   | 2.5 | 0.190 | 0.166 | 0.162 |
   | 1.5 | 0.230 | 0.196 | 0.171 |
   | 1.0 | 0.268 | 0.194 | 0.175 |
   | 0.65 | 0.322 | 0.210 | 0.201 |
 
-**To revisit** (user, 2026-12-24: adopted for now, the argument is not yet understood to satisfaction). The objections to settle:
+- *Jets lose much more energy out of the cone in pp.* Parton-level jets, R = 0.4, Pythia's shower up to tau_0 = 0.37 fm, `N0_KT_MIN` = 0.65 GeV, two loops, MPI off, 2000 events, relative to plain
+  Pythia, for p_T 40-60 / 60-100 / 100-160 GeV:
 
-- *All N_0 is by definition produced after the birth, and the shells look the same wherever the birth is placed.* So within independent emitters the full N_0 is consistent,
-  and the factor does not follow from single-emitter GLV. It is a statement about how two emitters are connected. The delay does not contain it: the number in the
-  shells does not depend on the birth point.
-- The factor comes from one diagram, for soft gluons, without interference with other emitters. The parent is assumed to radiate with the total charge
-  what the daughter does not, at angles wider than the splitting. That was argued (tau_2 < tau_1 needs such an angle for a soft gluon), not calculated.
+  | | Jet rate | Multiplicity | Mean mass |
+  |---|---|---|---|
+  | now | 0.60 / 0.53 / 0.60 (errors 0.03 - 0.05) | 1.06 / 1.21 / 1.39 (0.04 - 0.06) | 1.11 / 1.20 / 1.34 (0.05 - 0.07) |
+  | ceiling, kappa = 1 | 0.83 / 0.85 / 0.94 (0.02 - 0.04) | 1.07 / 1.14 / 1.19 (0.04) | 1.12 / 1.11 / 1.18 (0.04 - 0.06) |
+  | smooth factor | 0.85 / 0.84 / 0.94 (0.02 - 0.05) | 1.10 / 1.12 / 1.14 (0.03 - 0.04) | 1.18 / 1.13 / 1.16 (0.04 - 0.05) |
 
-**Before (2026-12-15 to 2026-12-24)** a sharp virtuality ceiling, Q_2^2 <= kappa z Q_split^2, stood for the same thing: tau_2 >= tau_1 / kappa, with kappa (`N0_KAPPA`) = 1 and an
-uncertainty band of {1/2, 1, 2}. Integrated over ln(tau_2), the factor removes as much as a ceiling with kappa = 1 / e.
+**What the consistent treatment would have to contain,** as far as it was worked out (soft gluon). With D = 1 / tau, the amplitude for the parent's branching at t_1 and the daughter's
+emission at t_2 is
 
-**Why a parton's own emissions do not reduce what it emits later.** For the continuing parton both orders of two emissions exist, and its clock takes care of them:
+    int_0^inf dt_1 int_{t_1}^inf dt_2 exp(i D_1 t_1 + i D_2 t_2)  ~  1 / (D_2 (D_1 + D_2)),
+
+and 1 / (D_1 D_2) for a sharp creation. The ratio is g = D_1 / (D_1 + D_2), and N_0 gets g^2. In GLV at first order in opacity, with the same time integral, u = 0, H = k / k^2, C = l / l^2,
+l = k - q, and a scattering at z >> tau_1:
+
+    N_1 ~ (C - H)^2  +  [g(l)^2 C^2 - g(k)^2 H^2]  -  2 g(l) C.(C - H) cos(l^2 z / (2 x E)),
+
+which is GLV, 2 C.(C - H) (1 - cos), for g = 1. Radiation caused by the scattering itself (first term) is not reduced: the scattering is a sharp source after the daughter exists.
+So a common factor on N_0 and N_1 would be wrong too. *Not derived:* T2 - T4, the flow term A1, and scatterings of the parent within tau_1.
+
+**Emissions of one parton are independent.** For the continuing parton both orders of two emissions exist, and its clock takes care of them:
 what forms faster has had its turn.
 
 - *Two soft gluons off one emitter,* with D_i = k_perp,i^2 / (2 omega_i) = 1 / tau_i: the amplitude with 1 before 2 is 1 / (D_2 (D_1 + D_2)), with 2 before 1
-  it is 1 / (D_1 (D_1 + D_2)). The first is suppressed for tau_2 << tau_1, which is the birth factor. But the sum is 1 / (D_1 D_2), two
+  it is 1 / (D_1 (D_1 + D_2)). The first is suppressed for tau_2 << tau_1. But the sum is 1 / (D_1 D_2), two
   independent emissions: the faster one simply comes first. So the order of the emissions follows, and no emission is missing.
 - *With a scattering,* a second source adds to the same current. In the soft limit every mode is still filled independently, on average with N_0 + N_1, and it does not
   matter from which of the two a gluon was drawn. The lifetime of an N_1 gluon counts from the scattering and the one of N_0 from the hard
   vertex, so their virtualities cannot be compared anyway.
-- *A daughter is different:* its clock starts at its own branching, and no other order of emissions makes up for what it may not do.
 - This holds for soft gluons, without colour correlations between them. Recoil is treated separately (section 5).
 
 Until 2026-12-22, every release also lowered the parton's own ceiling, Q2_max = min(old, kappa (1 - x) Q2_split). This applied the same rule twice, and the two versions
@@ -207,34 +211,10 @@ the parent's colour factor. With the switch on, k_perp <= x (1 - x) E theta_max:
   none (for a gluon, the wider of its two).
 - *Why optional:* this is interference between several gluons, which first-order GLV does not contain.
 
-### N_1 is not reduced yet (open, 2026-12-24)
+### N_1 is never limited
 
-N_1 of a daughter is still that of an emitter made at a sharp time. That is inconsistent with the reduced N_0, since N_1 also moves gluons of N_0 from l = k - q to k. What
-negative N_1 is clipped only because N_0 was reduced is counted in `rad_neg_source`.
-
-**The birth factor in GLV at first order in opacity.** Give the amplitude of the daughter's creation the time integral above, and keep GLV otherwise (soft gluon, u = 0, single and
-double Born terms with their colour factors). With H = k / k^2, C = l / l^2, g(k) = D_1 / (D_1 + 1 / tau_f(k)), so that the birth factor is g^2, and a scattering at a distance z >> tau_1:
-
-    N_1 ~ |(H - C) + g(l) C exp(-i l^2 z / (2 x E))|^2 - g(k)^2 H^2
-        = (C - H)^2  +  [g(l)^2 C^2 - g(k)^2 H^2]  -  2 g(l) C.(C - H) cos(l^2 z / (2 x E))
-
-- g = 1 gives back GLV, 2 C.(C - H) (1 - cos).
-- *Second term:* gluons of N_0 moved from l to k. It has the birth factor of N_0, each at its own k_perp, and adds no gluons in total.
-- *Third term:* interference of creation and scattering, one factor g.
-- *First term (Gunion-Bertsch):* radiation caused by the scattering itself. **No factor.** The scattering happens after the daughter exists, and is a sharp source of its own.
-
-So the factor must not multiply all of N_1. A daughter that has existed for much longer than tau_1 would otherwise never radiate the fast part of
-N_1, however far it travels: it would remember its birth forever.
-
-**Size:** 20 GeV gluon from a 100 GeV one with k_perp = 2 GeV (tau_1 = 1.6 fm), brick with T = 0.3 GeV, T1 at u = 0, ALPHA_MAX = 0.36, relative to N_1 as it is now, gluons (energy):
-
-| Path after birth | g(k)^2 times all of N_1 | formula above |
-|---|---|---|
-| 4 fm | 0.06 (0.04) | 1.33 (1.52) |
-| 8 fm | 0.09 (0.09) | 0.97 (1.03) |
-
-The formula gives more at short paths because the daughter's fast field is not missing at its birth, so that the LPM suppression of these gluons goes away. It assumes z >> tau_1, so
-the numbers at 4 fm are rough. It has no negative part here. *Not derived:* the factors of T2 - T4 and of the flow term A1 (`radiation.py`), and scatterings of the parent within tau_1.
+The scale of Pythia and angular ordering limit N_0 only. Negative N_1 that is clipped only because they reduced N_0 is counted separately (`rad_neg_source`). For daughters
+without angular ordering there is none.
 
 ## 5. Release
 
@@ -263,7 +243,7 @@ comparison of the phases was not repeated.
   start with the momentum the gluon had at the splitting. Otherwise the gluon and its quarks would both radiate.
 - **Recoil** (2026-12-23, `recoil_schemes.md`). Every emission conserves the energy in the rest frame of what takes up the momentum: the hard process and the scattering
   centres together, in proportion to N_0 : N_1 in the shell. In vacuum it is the hard process alone. It does not matter from which spectrum the emission was
-  drawn. `q2_source` of the new partons uses the mass of the pair that is left. Before, a vacuum emission left its parent p - k.
+  drawn. Before, a vacuum emission left its parent p - k.
 - **What recoil closes is removed,** for N_0 and, since 2026-12-23, N_1. The number of emissions is set by the region allowed at birth (N_1: in every step). If recoil
   has closed the part where an emission falls, the emission is dropped. *This differs from the first
   specification,* which sampled again inside the remaining window. That keeps the number fixed while the region shrinks,
@@ -311,7 +291,7 @@ This is not a pass/fail test. It helps to find holes, double counting and bugs, 
   errors 0.02 - 0.03; old recoil, same events: 1.25 / 1.25 / 1.30 and 1.25 / 1.22 / 1.19). The jet rate depends more on tau_0 than before, because the
   recoils on the two sides of the seam differ (`recoil_schemes.md` section 8).
 - MPI on (4000 events) gives the same picture: multiplicity 1.17 / 1.18 / 1.24, or 0.98 / 1.03 / 1.02 with angular ordering.
-- The kappa band is wide. These rows, and all numbers of this section, are from the virtuality ceiling, before the birth factor (section 4).
+- The kappa band is wide. These rows, and all numbers of this section, are from the virtuality ceiling. Section 4 has the first ones without it.
 - *These numbers are from when a parton's own emissions still lowered its ceiling.* Without that (2026-12-22; 4000 events, tau_0 = 0.37 fm, MPI off, same hard
   processes) the shells release 4% more gluons, the multiplicity goes from 1.18 / 1.18 / 1.24 to 1.20 / 1.22 / 1.29, and the mean mass from 1.22 / 1.15 / 1.17 to
   1.25 / 1.21 / 1.19 times Pythia's (errors 0.03, partly shared). kappa now acts on daughters only; its band was not repeated.
@@ -349,8 +329,8 @@ changes the mass excess. Damping of beam recoil is not the cause either.
 
 ### Tests
 
-`tests/test_vacuum_shells.py` (34 tests): kernels and coupling; the seam against the hook's functions; filled N_0 against
-independent quadrature, with and without angular ordering; the birth factor against the formation times of the seam; what is inherited after every release; suppression by negative N_1;
+`tests/test_vacuum_shells.py` (33 tests): kernels and coupling; the seam against the hook's functions; filled N_0 against
+independent quadrature, with and without angular ordering; daughters as full emitters; limits after every release; suppression by negative N_1;
 stepping through a brick against a single flush; the shared recoil of N_0 and N_1; energy, flavour and colour conservation; limits handed over by Pythia; the generation limit `RAD_GENS`.
 
 ## 7. Open decisions
@@ -360,7 +340,7 @@ stepping through a brick against a single flush; the shared recoil of N_0 and N_
    daughters instead of once by their parent. Against: it is interference between several gluons, which first-order GLV does
    not contain, the medium partly destroys it, and wide-angle radiation after g -> q qbar is lost (section 8).
 2. **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
-3. **Birth factor** (section 4): revisit the argument for it, and decide how it enters N_1.
+3. **`N0_KT_MIN`:** what it means, now that wide-angle radiation depends on it (section 4), and the range over which to vary it.
 
 **Decided: no dipole limit.** The soft radiation pattern of a colour dipole is a prediction of QCD, but cutting it sharply
 into two halves, and choosing the partner, are modelling choices. It also goes beyond a single GLV emitter. The remaining
@@ -368,7 +348,7 @@ excess over Pythia is accepted as a difference between the models.
 
 ## 8. Known limitations
 
-- The birth factor and the recoils treat quarks as massless. The seam uses Pythia's masses, to match the veto. Soft gluons off
+- The recoils treat quarks as massless. The seam uses Pythia's masses, to match the veto. Soft gluons off
   heavy quarks therefore always look early and stay with Pythia (for b quarks below about 20 GeV, all of them).
 - Vacuum branchings conserve the energy in the rest frame of the hard process, but not the momentum: that would need a global correction of both jets, which is not
   local, or a recoiling partner, as in a dipole shower. The two jets of a dijet therefore do not balance exactly (`recoil_schemes.md` section 5). Until 2026-12-23

@@ -102,10 +102,8 @@ may not make. The shells are ordered in formation time, so a later gluon can cor
 - *N_1.* But the daughter of an N_1 emission gets a limit on its own N_0.
 - *Successive emissions of one parton.*
 - *Emissions that Pythia keeps.* Its dipole shower treats coherence in its own way, with the switch on or off.
-- *The birth factor* (`tauf_vacuum_shower.md` section 4), which is separate and always on. At small angles, for a daughter with energy fraction z, it is 1/4 at
-  theta = theta_max sqrt((1 - z) / (x (1 - x))). Soft gluons can therefore be much wider than theta_max without angular ordering.
 
-**Diagnostics:** `rad_n0_removed_ao` (N_0 removed at the fill). `rad_neg_source` counts negative N_1 that is clipped only because N_0 was reduced, by this or by the parton's origin.
+**Diagnostics:** `rad_n0_removed_ao` (N_0 removed at the fill). `rad_neg_source` counts negative N_1 that is clipped only because N_0 was reduced, by this or by Pythia's scale.
 
 **Tests:** the fill against independent quadrature with the switch on, and the angles that are handed on (`tests/test_vacuum_shells.py`). In pp there
 are the arms `shells_*_ao` of `tests/validate_fsr_veto_pp.py`. We know of no test or run in a medium.

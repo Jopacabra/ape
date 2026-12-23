@@ -121,7 +121,7 @@ First estimates of the shift of ALPHA_MAX from 0.278, at the same loss of a 50 G
 ## 7. Open
 
 - **Default `ALPHA_MAX` = 0.36, from the fit for shells only with two loops** (2026-12-23, code of c33e076, `coupling_fit/output_shells_118/`, not in git). Preliminary:
-  stopped by the user at 12770 events, before the target errors, until the open questions of the shower (`N0_KAPPA`, N_1 beyond the virtuality ceiling, `N0_KT_MIN`) are settled.
+  stopped by the user at 12770 events, before the target errors, until the open questions of the shower (`N0_KAPPA`, N_1 beyond the virtuality ceiling, `N0_KT_MIN`) are settled. The first two were on 2026-12-24: there is no ceiling any more, so the value has to be fitted again.
   - **CMS hadrons 19 - 165 GeV: 0.358 +- 0.084** (data 0.077, simulation 0.034), chi^2/ndf = 3.7/11. This is the value used. It lies just above the simulated couplings
     (0.16 - 0.34), so it is an extrapolation, and moves between 0.34 and 0.43 with the assumed correlation of the systematic errors.
   - Hadrons 48 - 165 GeV alone: 0.226 +- 0.100. The model's R_AA still rises more slowly with p_T than the data's.

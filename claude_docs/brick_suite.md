@@ -9,7 +9,7 @@ State 2026-12-23, with the recoil that conserves energy for N_0 and N_1 (`recoil
 references. 100 GeV gluon, T = 0.3 GeV, L = 4 fm, ALPHA_MAX = 0.27 unless noted; results in `results/brick_suite_recoil/`. Later sections have the results with
 the old recoil and with the fixed coupling g = 2. Statistical errors are about 1% on numbers and 1 - 2% on energies.
 The emitted gluon is the softer one in N_0 and N_1 (x < 1/2 for a gluon emitter), and g -> q qbar is off (`N0_GTOQQ: False`) in all arms.
-The birth factor of 2026-12-24 (`tauf_vacuum_shower.md` section 4) acts on daughters only, so it does not change the first parton, which is what is compared here.
+The virtuality ceiling of daughters, removed on 2026-12-24 (`tauf_vacuum_shower.md` section 4), did not affect the first parton, which is what is compared here.
 
 ## Results
 
