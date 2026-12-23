@@ -202,9 +202,8 @@ class Particle:
     rad_n_kin_lost: int = 0       # sampled gluons rejected by kinematics
     rad_turn_angle: float = 0.0   # max angle (rad) between the parent's direction and its birth axis
 
-    # What the branching that made this parton means for its vacuum radiation (N_0). Fixed at birth.
+    # Limits on the vacuum radiation (N_0) of this parton from its origin. Fixed at birth.
     # Used only with jet.tauf.VACUUM; see claude_docs/tauf_vacuum_shower.md.
-    q2_source: float = math.inf  # [GeV^2] z Q^2 of a branching in the shells. Emissions with Q_2^2 are reduced by 1 / (1 + Q_2^2 / q2_source)^2
     kt_max: float = math.inf    # [GeV] k_perp limit of partons from Pythia: scale at which the parton's lineage started
     xi_max: float = 2.0         # 1 - cos(theta) limit for angular ordering. 2 = unrestricted
     ceiling_source: str = ""    # "pythia_scale" (Pythia branching), "shell" (shell release), "hard" (neither)
@@ -212,10 +211,10 @@ class Particle:
 
     # Vacuum radiation diagnostics, filled only with jet.tauf.VACUUM
     rad_n0_filled: float = 0.0           # expected number of vacuum branchings put into the shells
-    rad_n0_removed_source: float = 0.0   # ... removed at fill by q2_source and kt_max
+    rad_n0_removed_source: float = 0.0   # ... removed at fill by kt_max
     rad_n0_removed_ao: float = 0.0       # ... excluded at fill by angular ordering
     rad_n_after_split: int = 0           # emissions dropped because the gluon had already ended in g -> q qbar
-    rad_neg_source: float = 0.0          # |negative N_1| clipped only because q2_source, kt_max or AO reduced N_0
+    rad_neg_source: float = 0.0          # |negative N_1| clipped only because kt_max or AO reduced N_0
 
     # Elastic diagnostics, filled only by COL_MODEL "flow_sampled" and "flow_sampled_exact" (see plasma_interaction.sampled_collisional_delta)
     el_n_scatter: int = 0      # number of sampled elastic scatterings
@@ -900,7 +899,7 @@ class EventRecord(Generic[ParticleT]):
         new = self.particles[first_new:]
         for p, i in zip(new, info):
             if i is not None:
-                p.q2_source, p.xi_max, p.ceiling_source = i["q2_source"], i["xi_max"], "shell"
+                p.xi_max, p.ceiling_source = i["xi_max"], "shell"
         live.emission_info = []
         return new
 

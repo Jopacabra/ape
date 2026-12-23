@@ -134,8 +134,8 @@ class TestSeam(unittest.TestCase):
 
 
 class TestFill(VacuumCase):
-    def quadrature(self, p, channel, flavour, q2_source, kt_max, theta_max):
-        """Independent evaluation of the filled N_0: nested quadrature of the LO spectrum below every limit, reduced by the time of the branching before."""
+    def quadrature(self, p, channel, flavour, kt_max, theta_max):
+        """Independent evaluation of the filled N_0: nested quadrature of the LO spectrum below every limit."""
         E, kmin = float(np.linalg.norm(p.p3)), config.jet.tauf.N0_KT_MIN
         s = math.hypot(p.px, p.py) / E  # kinematic edges at E -> p_T
         is_gluon = p.isg
@@ -151,23 +151,20 @@ class TestFill(VacuumCase):
             if hi <= lo:
                 return 0.0
             l = np.linspace(math.log(lo), math.log(hi), 201)
-            tau_ratio = np.exp(l) / (x * (1 - x)) / q2_source  # tau_1 / tau_2
-            return float(vs.x_kernel(x, is_gluon, channel)) * np.trapezoid(vs.alpha_s(np.exp(l)) / (1 + tau_ratio) ** 2, l) / (2 * math.pi)
+            return float(vs.x_kernel(x, is_gluon, channel)) * np.trapezoid(vs.alpha_s(np.exp(l)), l) / (2 * math.pi)
         wmax = 0.5 * E if channel == "g" and is_gluon else E - math.sqrt(2) * kmin / s
         l = np.linspace(math.log(math.sqrt(2) * kmin / s), math.log(wmax), 4001)
         return np.trapezoid([inner(a) for a in l], l)
 
     def test_matches_quadrature(self):
-        cases = [(21, 100.0, dict()), (1, 60.0, dict(kt_max=5.0)), (21, 30.0, dict(q2_source=20.0)), (-2, 40.0, dict(q2_source=8.0)),
-                 (21, 20.0, dict(q2_source=0.5))]
+        cases = [(21, 100.0, dict()), (1, 60.0, dict(kt_max=5.0)), (21, 30.0, dict(kt_max=2.0)), (-2, 40.0, dict())]
         for ao in (False, True):
             config.jet.tauf.N0_ANGULAR_ORDERING = ao
             for pid, E, limits in cases:
                 p = parton(pid, E, (1.0, 0.0, 0.5), xi_max=1.0 - math.cos(0.4), **limits)
                 acc = pi.ShellAccumulator(p, vacuum=True, tau0=TAU0)
                 for i, (channel, flavour) in enumerate(acc.channels[::3]):
-                    expected = self.quadrature(p, channel, flavour, limits.get("q2_source", math.inf),
-                                               limits.get("kt_max", math.inf), 0.4 if ao else math.inf)
+                    expected = self.quadrature(p, channel, flavour, limits.get("kt_max", math.inf), 0.4 if ao else math.inf)
                     self.assertAlmostEqual(acc.n0[3 * i].sum() / expected, 1.0, delta=0.01,
                                            msg=f"pid {pid}, {channel} {flavour}, AO {ao}")
 
@@ -185,29 +182,10 @@ class TestFill(VacuumCase):
 
     def test_limits_are_recorded(self):
         free = pi.ShellAccumulator(parton(E=30.0), vacuum=True, tau0=TAU0)
-        acc = pi.ShellAccumulator(parton(E=30.0, q2_source=5.0), vacuum=True, tau0=TAU0)
+        acc = pi.ShellAccumulator(parton(E=30.0, kt_max=2.0), vacuum=True, tau0=TAU0)
         self.assertEqual(free.n0_removed_source, 0.0)
         self.assertAlmostEqual(acc.n0_filled + acc.n0_removed_source, free.n0_filled, places=10)
         self.assertGreater(acc.n0_removed_source, 0.0)
-
-    def test_birth_factor(self):
-        """It is (tau_2 / (tau_1 + tau_2))^2, with the formation times of the seam for the branching that made the parton and for its own."""
-        def tau(p, k):
-            b, c = formation.daughters(p, k, np.zeros(3))
-            return formation.formation_point((0.0, 0.0, 0.0, 0.0), b, c)[0], b[1:], c[1:]
-        for seed in range(100):
-            p = parton()
-            released = pi.ShellAccumulator(p, rng=np.random.default_rng(seed), vacuum=True, tau0=0.0).release_all(p)
-            if not released or released[0]["id"] != 21:
-                continue
-            e = released[0]
-            tau1, b, _ = tau(parton().p3, e["k"])
-            E = np.linalg.norm(b)
-            acc = pi.ShellAccumulator(parton(E=E, direction=b, q2_source=e["q2_source"]), vacuum=True, tau0=0.0)
-            for kperp in (0.02 * E, 0.002 * E):  # small angles, where x (1 - x) and the recoil agree
-                tau2 = tau(b, acc._momentum(0.3 * E, 0.4, kperp))[0]
-                self.assertAlmostEqual(float(acc.birth_factor(0.3 * E, E, kperp ** 2)) / (tau2 / (tau1 + tau2)) ** 2, 1.0, delta=0.02)
-        self.assertEqual(float(pi.ShellAccumulator(parton(), vacuum=True, tau0=0.0).birth_factor(10.0, 100.0, 4.0)), 1.0)
 
     def test_without_quark_pairs(self):
         """N0_GTOQQ False takes out g -> q qbar and nothing else: a gluon emits gluons at the same rate and never ends."""
@@ -247,8 +225,8 @@ class TestRelease(VacuumCase):
         rng = np.random.default_rng(5)
         n_split = n_gluon = 0
         for i in range(300):
-            source = (math.inf, 60.0)[i % 2]
-            p = parton(E=80.0, direction=(1.0, 0.3, -0.4), q2_source=source)
+            kt_max = (math.inf, 5.0)[i % 2]
+            p = parton(E=80.0, direction=(1.0, 0.3, -0.4), kt_max=kt_max)
             acc = pi.ShellAccumulator(p, rng=rng, vacuum=True, tau0=TAU0)
             before = p.p3.copy()
             released = acc.release_all(p)
@@ -257,9 +235,7 @@ class TestRelease(VacuumCase):
                 if e["id"] != 21 and not e["first"]:
                     break
                 k, rest = e["k"], pi.medium_recoil(before, e["k"], np.zeros(3))
-                q2 = E ** 2 - np.sum((k + rest) ** 2)
-                z = np.linalg.norm(k) / E
-                self.assertAlmostEqual(e["q2_source"] / (z * q2), 1.0, places=6)
+                self.assertLess(np.linalg.norm(np.cross(k, before)) / E, kt_max * (1 + 1e-9))
                 self.assertAlmostEqual(e["xi_max"], 1 - k @ rest / np.linalg.norm(k) / np.linalg.norm(rest), places=8)
                 if e["id"] == 21:
                     before = rest
@@ -269,12 +245,12 @@ class TestRelease(VacuumCase):
                     self.assertEqual(len(released), j + 2)
                     self.assertEqual(other["id"], -e["id"])
                     np.testing.assert_allclose(other["k"], rest, atol=1e-9)
-                    self.assertAlmostEqual(other["q2_source"] / ((1 - z) * q2), 1.0, places=6)
+                    self.assertEqual(other["xi_max"], e["xi_max"])
                     self.assertTrue(acc.split)
                     n_split += 1
             if not acc.split:
                 np.testing.assert_allclose(p.p3, before, atol=1e-9)
-            self.assertEqual((p.q2_source, p.xi_max), (source, 2.0))  # the continuing parton keeps what it was born with
+            self.assertEqual((p.kt_max, p.xi_max), (kt_max, 2.0))  # the continuing parton keeps its limits
         self.assertGreater(n_gluon, 100)
         self.assertGreater(n_split, 10)
 
@@ -300,10 +276,6 @@ class TestRelease(VacuumCase):
             for e in acc.release_all(p):
                 after = pi.medium_recoil(before, e["k"], frame)
                 self.assertAlmostEqual((energy(after) + energy(e["k"])) / energy(before), 1.0, places=10)
-                w = np.linalg.norm(e["k"])
-                q2 = 2 * (np.linalg.norm(after) * w - after @ e["k"])  # mass of the pair
-                z = np.linalg.norm(pi.boost_momentum(e["k"], source)) / np.linalg.norm(pi.boost_momentum(before, source))
-                self.assertAlmostEqual(e["q2_source"] / (z * q2), 1.0, places=6)
                 n[e["vacuum"]] += 1
                 before = after
             np.testing.assert_allclose(p.p3, before, atol=1e-9)
@@ -342,10 +314,10 @@ class TestRelease(VacuumCase):
         """Without recoil, the number released from all shells is a Poisson number with mean N_0: no emission limits the next one."""
         rng = np.random.default_rng(8)
         with mock.patch.multiple(config.jet.tauf, RECOIL=False, N0_GTOQQ=False):
-            for pid, q2_source in ((21, math.inf), (1, 60.0)):
+            for pid, kt_max in ((21, math.inf), (1, 5.0)):
                 n = []
                 for _ in range(1500):
-                    p = parton(pid, q2_source=q2_source)
+                    p = parton(pid, kt_max=kt_max)
                     acc = pi.ShellAccumulator(p, rng=rng, vacuum=True, tau0=0.0)
                     n.append(len(acc.release_all(p)))
                 self.assertLess(abs(np.mean(n) - acc.n0_filled), 4 * np.sqrt(acc.n0_filled / len(n)))
@@ -406,7 +378,7 @@ class TestRelease(VacuumCase):
         """Emissions are kept in order of time, and a g -> q qbar drops those that came after it."""
         def gluon(t, k=1.0):
             return {"k": np.array([k, 0.0, 0.0]), "x": np.array([t, t, 0.0, 0.0]), "id": 21, "first": True, "vacuum": False,
-                    "q2_source": t, "xi_max": 1.0}
+                    "xi_max": t}
         p, momenta, coords = parton(), [], []
         parton_evolution._record_vacuum_released(p, [gluon(1.0), gluon(3.0)], momenta, coords)
         parton_evolution._record_vacuum_released(p, [gluon(2.0)], momenta, coords)
@@ -415,13 +387,13 @@ class TestRelease(VacuumCase):
         parton_evolution._record_vacuum_released(p, pair, momenta, coords)
         self.assertEqual([x[0] for x in coords], [1.0, 2.0, 2.5, 2.5])
         self.assertEqual([i["id"] for i in p.emission_info], [21, 21, 1, -1])
-        self.assertEqual([i["q2_source"] for i in p.emission_info], [1.0, 2.0, 2.5, 2.5])
+        self.assertEqual([i["xi_max"] for i in p.emission_info], [1.0, 2.0, 2.5, 2.5])
         self.assertEqual(len(momenta), 4)
         self.assertEqual(p.rad_n_after_split, 1)
 
     def test_negatives_from_the_reduced_n0(self):
         """Negative N_1 that all of N_0 would have covered is counted apart from the rest."""
-        p, free = parton(q2_source=1.5), pi.ShellAccumulator(parton(), vacuum=True, tau0=TAU0).n0[0]
+        p, free = parton(kt_max=1.5), pi.ShellAccumulator(parton(), vacuum=True, tau0=TAU0).n0[0]
         acc = pi.ShellAccumulator(p, rng=np.random.default_rng(1), vacuum=True, tau0=TAU0)
         ik, iw = np.unravel_index(np.argmax(acc.n0_missing), free.shape)
         n0 = acc.n0[0, ik, iw]
@@ -430,19 +402,6 @@ class TestRelease(VacuumCase):
         self.assertGreater(free[ik, iw] - n0, 0.01)
         self.assertAlmostEqual(acc.neg_source, free[ik, iw] - n0, places=12)
         self.assertAlmostEqual(acc.neg_exit, 0.1, places=12)
-
-    def test_sampled_with_the_birth_factor(self):
-        """Emissions drawn from one shell follow the reduced spectrum: mean virtuality against quadrature."""
-        acc = pi.ShellAccumulator(parton(1, 60.0, q2_source=3.0), rng=np.random.default_rng(4), vacuum=True, tau0=0.0)
-        for ik, iw in ((7, 12), (9, 15), (10, 18)):
-            drawn = np.array([acc.sample_vacuum(ik, 0, iw, "g", 21) for _ in range(3000)])
-            w = np.geomspace(*acc.w_edges[iw:iw + 2], 200)[:, None]
-            k2 = np.geomspace(max(acc.k_edges[ik], acc.kt_min) ** 2, acc.k_edges[ik + 1] ** 2, 200)
-            density = vs.x_kernel(w / 60.0, False) * vs.alpha_s(k2) * (1 + k2 / (w / 60.0 * (1 - w / 60.0) * 3.0)) ** -2.0
-            density = density * (k2 < acc.vacuum_kt2_max(w, 60.0, "g", 21, True, False))
-            expected = (density * np.log(k2)).sum() / density.sum()
-            sampled = 2 * np.log(drawn[:, 2])
-            self.assertLess(abs(sampled.mean() - expected), 4 * sampled.std() / math.sqrt(len(drawn)) + 0.005)
 
 
 class TestEvolution(VacuumCase):
@@ -575,6 +534,18 @@ class TestGenerations(VacuumCase):
         parton_evolution.evolve_event_in_vacuum(event, TAU0, np.random.default_rng(seed))
         return event
 
+    def test_daughters_are_full_emitters(self):
+        """What the shells emit starts with the N_0 of a parton from the hard process with the same momentum: nothing is inherited."""
+        n = 0
+        for seed in range(5):
+            for p in self.cascade(1, seed):
+                if p.generation == 1:
+                    fresh = parton(p.id, np.linalg.norm(p.p3), p.p3)
+                    of_daughter, of_fresh = (pi.ShellAccumulator(q, vacuum=True, tau0=0.0).n0 for q in (p, fresh))
+                    np.testing.assert_allclose(of_daughter, of_fresh, rtol=1e-9)
+                    n += of_fresh.sum() > 0.1
+        self.assertGreater(n, 5)
+
     def test_vacuum_cascade(self):
         """One generation: the hard partons radiate, their emissions do not. No limit: a full cascade."""
         for seed in range(5):
@@ -632,7 +603,6 @@ class TestHandover(unittest.TestCase):
                 self.assertIn(p.ceiling_source, ("pythia_scale", "hard"))
                 self.assertGreaterEqual(p.kt_max, p.scalein * (1 - 1e-9))  # the lineage starts at or above the last scale
                 self.assertTrue(0.0 <= p.xi_max <= 2.0)
-                self.assertEqual(p.q2_source, math.inf)
                 n_above += p.kt_max > p.scalein * 1.001
                 n_fsr += p.ceiling_source == "pythia_scale"
             event.spawn_child_particles()  # the live copies keep the limits
