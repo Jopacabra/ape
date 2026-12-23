@@ -991,7 +991,7 @@ length pi are not: they alternate in sign.
 The release only decides THAT there is an emission. It is the earliest time at which the probability is well defined, not
 the time of the emission. Every gluon is placed
     FSR_TAUF_C1 * tau_f after its window opened,      at t_birth + 2 pi (n - 1) tau_f + c_1 tau_f for window n,
-on the parton's recorded path (ParentPath). c_1 is the same as in the seam with Pythia, so N_0 appears where the seam says
+on the parton's recorded path (ParentPath), with the tau_f of its own omega and k_perp, not that of the shell. c_1 is the same as in the seam with Pythia, so N_0 appears where the seam says
 that it forms. A gluon can appear before the scattering that contributed to it: GLV contains emission before and after the
 scattering, and their interference. This holds only within a window. Further away, the interference averages out.
 Between the emission and the release, the parton is scattered and radiates with the momentum it had without the emission,
@@ -1147,7 +1147,16 @@ class ShellAccumulator:
         self.E_birth = E
         self.e_z = p / E
         self.e_x, self.e_y = utilities.transverse_basis(self.e_z)
-        self.sin_theta = max(float(np.hypot(self.e_z[0], self.e_z[1])), 1e-6)  # p_T / E
+
+        # omega and k_perp of an emission are those in the rest frame of the hard scattering, which takes up its recoil, up to the
+        # factor in the energy: omega / E is the same fraction in both frames. See _momentum.
+        self.source_frame = np.array(particle.source_frame, dtype=float)
+        axis = boost_momentum(self.e_z, self.source_frame)
+        self.energy_ratio = float(np.linalg.norm(axis))  # energy of the parton in that frame / in the lab
+        turn = _rotation_between(self.e_z, axis / self.energy_ratio)
+        self.source_basis = (turn @ self.e_x, turn @ self.e_y, axis / self.energy_ratio)
+        # Edge of k_perp: p_T / E, or the energy in that frame if that is smaller (it can be, by a little, with a transverse velocity)
+        self.sin_theta = min(max(float(np.hypot(self.e_z[0], self.e_z[1])), 1e-6), self.energy_ratio)
 
         # g -> g g: the two gluons are identical, and the parton that goes on as the emitter is by definition the harder one. So the
         # emitted gluon has x < 1/2, in N_0 and N_1 alike. See claude_docs/tauf_vacuum_shower.md, section 3.
@@ -1229,7 +1238,6 @@ class ShellAccumulator:
         self.tau0 = float(tau0) if tau0 is not None else 0.0
         self.birth = (particle.t_0, particle.x_0, particle.y_0, particle.z_0)
         self.pid = int(particle.id)
-        self.source_frame = np.array(particle.source_frame, dtype=float)
         self.angular_ordering = bool(s.N0_ANGULAR_ORDERING)
 
         # Limits from the branching that made the parton. Its own emissions do not change them: its clock already orders them.
@@ -1278,7 +1286,8 @@ class ShellAccumulator:
         if angular_ordering:
             k2 = np.minimum(k2, (x * (1.0 - x) * E * self.theta_max) ** 2)
         m_b, m_c = self.channel_masses(channel, flavour)
-        return np.minimum(k2, formation.seam_kt2_max(omega, E, self.e_z[2], self.birth, self.tau0, self.c1, m_b, m_c))
+        return np.minimum(k2, formation.seam_kt2_max(x, E, self.e_z, self.birth, self.tau0, self.c1, m_b, m_c,
+                                                         self.source_frame))
 
     def channel_masses(self, channel, flavour):
         """Masses of the daughter with energy omega and of the other one, as in the seam."""
@@ -1328,8 +1337,8 @@ class ShellAccumulator:
         return bool(self.vacuum_kt2_min(omega, E, channel, flavour) < kperp ** 2
                     < self.vacuum_kt2_max(omega, E, channel, flavour, q2_max, self.angular_ordering))
 
-    def sample_vacuum(self, ik, iw, channel, flavour):
-        """Draw (omega, k_perp) from the vacuum spectrum that was filled into shell (ik, iw) at birth."""
+    def sample_vacuum(self, ik, iphi, iw, channel, flavour):
+        """Draw (omega, phi, k_perp) from the vacuum spectrum that was filled into shell (ik, iphi, iw) at birth."""
         E, q2_max = self.E_birth, self.q2_birth
         w_min, w_max = self.vacuum_omega_range(E, channel)
         w_lo, w_hi = max(self.w_edges[iw], w_min), min(self.w_edges[iw + 1], w_max)
@@ -1346,7 +1355,7 @@ class ShellAccumulator:
                   & (k2 > self.vacuum_kt2_min(omega, E, channel, flavour)))
             if ok.any():
                 i = int(np.argmax(ok))
-                return float(omega[i]), float(np.sqrt(k2[i]))
+                return float(omega[i]), float(self.rng.uniform(self.phi_edges[iphi], self.phi_edges[iphi + 1])), float(np.sqrt(k2[i]))
         return None
 
     def cell_rule(self, E, E_rest, mu):
@@ -1464,23 +1473,34 @@ class ShellAccumulator:
         """Flush every shell at medium exit."""
         return self._release(np.ones((self.n_kperp, self.n_omega), dtype=bool), particle, at_exit=True)
 
-    def _emission_time(self, ik, iw, point=None, channel="g", flavour=21):
+    def _momentum(self, omega, phi, kperp, direction=None):
         """
-        Time [fm] at which an emission from the current window of shell (ik, iw) appears: c_1 tau_f after the window opened.
+        Lab momentum of an emission around the parton's direction at birth, or around the given one, turned by the minimal rotation.
+        k_perp is relative to that axis in the rest frame of the hard scattering, and the energy there is the fraction omega / E of
+        the parton's. So N_0 is the same whatever the velocity of the hard scattering, and every emission can be afforded in its frame.
+        If it is at rest, omega and k_perp are those in the lab.
+        """
+        e_x, e_y, e_z = self.source_basis
+        ratio = self.energy_ratio
+        if direction is not None:
+            axis = boost_momentum(direction, self.source_frame)
+            ratio = float(np.linalg.norm(axis))
+        w = max(omega * ratio, kperp)
+        k = kperp * np.cos(phi) * e_x + kperp * np.sin(phi) * e_y + np.sqrt(w ** 2 - kperp ** 2) * e_z
+        if direction is not None:
+            k = _rotation_between(e_z, axis / ratio) @ k
+        return boost_momentum(k, -self.source_frame)
 
-        point = (omega, k_perp) of a vacuum emission: c_1 tau_f is then the formation time of the seam with Pythia, from the
-        same function, so that everything from N_0 appears after tau_0. Medium-induced emissions use the tau_f of the shell,
-        like the window itself. They never appear before the shells start: that region belongs to Pythia.
+    def _emission_time(self, ik, iw, k, m_b=0.0, m_c=0.0):
         """
-        if point is None:
-            wait = self.c1 * self.tauf[ik, iw] * max(1.0 - self.w[iw] / self.E_birth, 1e-3)
-        else:
-            (omega, kperp), E = point, self.E_birth
-            kz = np.sqrt(omega ** 2 - kperp ** 2)
-            m_b, m_c = self.channel_masses(channel, flavour)
-            b = (np.sqrt(omega ** 2 + m_b ** 2), kperp, 0.0, kz)
-            c = (np.sqrt((E - kz) ** 2 + kperp ** 2 + m_c ** 2), -kperp, 0.0, E - kz)
-            wait = formation.formation_point((0.0, 0.0, 0.0, 0.0), b, c, self.c1)[0]
+        Time [fm] at which an emission with momentum k (from _momentum) from the current window of shell (ik, iw) appears: c_1 tau_f
+        after the window opened. c_1 tau_f is the formation time of the seam with Pythia, from the same functions, so that everything
+        from N_0 appears after tau_0. The rule is the same for N_0 and N_1. Nothing appears before the shells start: that region
+        belongs to Pythia. m_b, m_c: channel_masses, for the seam.
+        """
+        E = max(self.E_birth, np.linalg.norm(k))  # elastic scattering in a flowing medium can give a parton more energy than at birth
+        b, c = formation.daughters(E * self.e_z, k, self.source_frame, m_b, m_c)
+        wait = formation.formation_point((0.0, 0.0, 0.0, 0.0), b, c, self.c1)[0]
         return max(float(self.t_birth + self.opened[ik, iw] + wait), float(self.path.x[0][0]))
 
     def _filled_at(self, mask2d):
@@ -1590,20 +1610,24 @@ class ShellAccumulator:
 
         mu = self.last_mu if np.isfinite(self.last_mu) else mu_DeBye(T=config.jet.T_HRG)
 
-        emissions = []
+        draws = []
         for a, b, c in zip(ik, iphi, iw):
             drawn = self._sample_medium(a, b, c, E_filled[a, c], mu)
-            if drawn is None or not self._medium_allowed(drawn[0], drawn[2], float(np.linalg.norm(particle.p3)), mu):
+            if drawn is None:
                 self.n_kin_lost += 1
                 continue
-            omega, phi, kperp = drawn
+            k = self._momentum(*drawn)
+            draws.append((self._emission_time(a, c, k), drawn, k))  # k: around the axis at birth
+        draws.sort(key=lambda d: d[0])
 
-            kz = np.sqrt(omega ** 2 - kperp ** 2)
-            k = kperp * np.cos(phi) * self.e_x + kperp * np.sin(phi) * self.e_y + kz * self.e_z
-            t_em = self._emission_time(a, c)
+        emissions = []
+        for t_em, (omega, phi, kperp), k in draws:
+            if not self._medium_allowed(omega, kperp, float(np.linalg.norm(particle.p3)), mu):
+                self.n_kin_lost += 1
+                continue
             x_em, p_em = self.path.at(t_em)
             if self.frame == "current":
-                k = _rotation_between(self.e_z, p_em / np.linalg.norm(p_em)) @ k
+                k = self._momentum(omega, phi, kperp, p_em / np.linalg.norm(p_em))
             u = self._flow_at(t_em)
             if not self._can_afford(self.path.momenta_since(t_em), k, u, mu):
                 self.n_kin_lost += 1
@@ -1642,8 +1666,9 @@ class ShellAccumulator:
             self.N_released += float(pos.sum())
             self.neg_clipped += float(neg.sum()) - neg_ceiling
 
-        # Draw the emissions: (emission time, ik, iphi, iw, channel index, (omega, k_perp) or None if medium-induced, N_1's share).
-        # sample_vacuum fails only in shells with a vanishing allowed sliver; that emission is lost.
+        # Draw the emissions: (emission time, channel index, (omega, phi, k_perp), k around the birth axis, whether from N_0, N_1's
+        # share). The sampling fails only in shells with a vanishing allowed sliver; that emission is lost.
+        mu = self.last_mu if np.isfinite(self.last_mu) else mu_DeBye(T=config.jet.T_HRG)
         draws = []
         n = int(self.rng.poisson(pos.sum()))
         if n:
@@ -1651,52 +1676,49 @@ class ShellAccumulator:
             for ik, iphi, iw in zip(*np.unravel_index(idx, pos.shape)):
                 a, b = n0[0, ik, iw] / self.n_phi, max(n1[ik, iphi, iw], 0.0)
                 from_vacuum = self.rng.random() * (a + b) < a
-                point = self.sample_vacuum(ik, iw, *self.channels[0]) if from_vacuum else None
-                if from_vacuum and point is None:
+                if from_vacuum:
+                    drawn = self.sample_vacuum(ik, iphi, iw, *self.channels[0])
+                else:
+                    drawn = self._sample_medium(ik, iphi, iw, E_filled[ik, iw], mu)
+                if drawn is None:
                     self.n_kin_lost += 1
                     continue
-                draws.append((self._emission_time(ik, iw, point), ik, iphi, iw, 0, point, b / (a + b)))
+                k = self._momentum(*drawn)
+                draws.append((self._emission_time(ik, iw, k, *self.channel_masses(*self.channels[0])), 0, drawn, k, from_vacuum, b / (a + b)))
         qq = n0[1:]
         n = int(self.rng.poisson(qq.sum())) if qq.size else 0
         if n:
             idx = self.rng.choice(qq.size, size=n, p=(qq / qq.sum()).ravel())
             for ic, ik, iw in zip(*np.unravel_index(idx, qq.shape)):
-                point = self.sample_vacuum(ik, iw, *self.channels[ic + 1])
-                if point is None:
+                drawn = self.sample_vacuum(ik, int(self.rng.integers(self.n_phi)), iw, *self.channels[ic + 1])
+                if drawn is None:
                     self.n_kin_lost += 1
                     continue
-                t_em = self._emission_time(ik, iw, point, *self.channels[ic + 1])
-                draws.append((t_em, ik, int(self.rng.integers(self.n_phi)), iw, ic + 1, point, 0.0))
+                k = self._momentum(*drawn)
+                draws.append((self._emission_time(ik, iw, k, *self.channel_masses(*self.channels[ic + 1])), ic + 1, drawn, k, True, 0.0))
         draws.sort(key=lambda d: d[0])
 
-        mu = self.last_mu if np.isfinite(self.last_mu) else mu_DeBye(T=config.jet.T_HRG)
         emissions = []
-        for t_em, ik, iphi, iw, ic, point, share in draws:
+        for t_em, ic, (omega, phi, kperp), k, from_vacuum, share in draws:
             x_em, p = self.path.at(t_em)
             E = float(np.linalg.norm(p))
             channel, flavour = self.channels[ic]
-            from_vacuum = point is not None
             # The parton has to be able to afford the emission when it happens, and still now, after what was released
             # before. A parton that ends at t_em has no "now".
             energies = [E] if channel == "qq" else [E, float(np.linalg.norm(particle.p3))]
             # The number of emissions was set by the region allowed when the shell was filled. Where recoil has closed part of it
             # since, that part of the number has to go too.
             if from_vacuum:
-                if not all(self.vacuum_allowed(*point, e, channel, flavour, self.q2_birth) for e in energies):
-                    self.n_kin_lost += 1
-                    continue
-                drawn = (point[0], self.rng.uniform(self.phi_edges[iphi], self.phi_edges[iphi + 1]), point[1])
+                allowed = all(self.vacuum_allowed(omega, kperp, e, channel, flavour, self.q2_birth) for e in energies)
             else:
-                drawn = self._sample_medium(ik, iphi, iw, E_filled[ik, iw], mu)
-                if drawn is None or not all(self._medium_allowed(drawn[0], drawn[2], e, mu) for e in energies):
-                    self.n_kin_lost += 1
-                    continue
-            omega, phi, kperp = drawn
-            k = kperp * np.cos(phi) * self.e_x + kperp * np.sin(phi) * self.e_y + np.sqrt(omega ** 2 - kperp ** 2) * self.e_z
+                allowed = all(self._medium_allowed(omega, kperp, e, mu) for e in energies)
+            if not allowed:
+                self.n_kin_lost += 1
+                continue
             # N_0 is always emitted around the parent's direction at the emission: its k_perp sets the virtuality of the
             # branching, which an axis from before the last recoil would spoil.
             if from_vacuum or self.frame == "current":
-                k = _rotation_between(self.e_z, p / E) @ k
+                k = self._momentum(omega, phi, kperp, p / E)
 
             frame = recoil_frame(self.source_frame, self._flow_at(t_em), share)
             held = p[None] if channel == "qq" else self.path.momenta_since(t_em)
@@ -1707,9 +1729,9 @@ class ShellAccumulator:
 
             # Limits from the invariant mass of the released pair (massless, on-shell daughters)
             rest = recoil(p)
-            E_rest = float(np.linalg.norm(rest))
-            q2_split = max(2.0 * (omega * E_rest - float(np.dot(k, rest))), 0.0)
-            xi_split = 1.0 - float(np.dot(k, rest)) / max(omega * E_rest, 1e-12)
+            w, E_rest = float(np.linalg.norm(k)), float(np.linalg.norm(rest))
+            q2_split = max(2.0 * (w * E_rest - float(np.dot(k, rest))), 0.0)
+            xi_split = 1.0 - float(np.dot(k, rest)) / max(w * E_rest, 1e-12)
             z = omega / E
             new = {"k": k, "x": x_em, "id": flavour, "first": True, "vacuum": bool(from_vacuum),
                    "q2_max": self.kappa * z * q2_split, "xi_max": xi_split}

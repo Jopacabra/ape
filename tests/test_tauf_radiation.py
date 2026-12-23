@@ -294,9 +294,9 @@ class TestShellAccumulator(unittest.TestCase):
         self.assertGreater(n, 50)
 
     def test_emission_point(self):
-        """Gluons appear c_1 tau_f after their window opened, on the parent's path, whenever they are released."""
+        """Gluons appear c_1 tau_f after their window opened, on the parent's path, whenever they are released: tau_f is their own."""
         particle = make_gluon(E=100.0)
-        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        acc = pi.ShellAccumulator(particle, rng=self.rng, frame="birth")
         acc.last_mu = 0.5
         ik, iw = self._valid_cell(acc, 100.0, 0.5)
         tauf, n_seen = acc.tauf[ik, iw], 0
@@ -308,8 +308,9 @@ class TestShellAccumulator(unittest.TestCase):
             acc.counts[ik, :, iw] += 1.0 / acc.n_phi
             for e in acc.release_due(particle):
                 window = np.floor((particle.t - acc.t_birth) / acc.window[ik, iw]) - 1  # the one that just closed
-                expected = window * 2 * np.pi * tauf + acc.c1 * tauf * (1 - acc.w[iw] / acc.E_birth)
-                self.assertAlmostEqual(e["x"][0] - acc.t_birth, expected, places=9)
+                own = pi.formation.formation_point((0.0, 0.0, 0.0, 0.0), *pi.formation.daughters(100.0 * acc.e_z, e["k"], np.zeros(3)))[0]
+                self.assertAlmostEqual(e["x"][0] - acc.t_birth, window * 2 * np.pi * tauf + acc.c1 * own, places=9)
+                self.assertTrue(0.5 < own / tauf < 2.0)  # those of the shell, up to its width
                 before = [x for x in acc.path.x if x[0] <= e["x"][0] + 1e-12][-1]  # the emission is a point of the path
                 np.testing.assert_allclose(e["x"], before, atol=1e-9)
                 n_seen += 1
@@ -325,7 +326,8 @@ class TestShellAccumulator(unittest.TestCase):
         ratio = acc.next_release / acc.window
         np.testing.assert_allclose(ratio, np.round(ratio), atol=1e-9)
         self.assertTrue((acc.opened > 0).any() and (acc.opened == 0).any())
-        times = [acc._emission_time(i, j) for i in range(acc.n_kperp) for j in range(acc.n_omega)]
+        times = [acc._emission_time(i, j, acc._momentum(acc.w[j], 0.3, acc.k[i])) for i in range(acc.n_kperp)
+                 for j in range(acc.n_omega) if acc.k[i] < acc.w[j]]
         self.assertGreaterEqual(min(times), particle.t)
 
 
@@ -422,7 +424,7 @@ class TestEvolveWithShells(unittest.TestCase):
                         n[recoil] += len(momenta)
                         if not recoil:
                             np.testing.assert_array_equal(particle.p3, [60.0, 0.0, 0.0])
-                        elif momenta:
+                        elif any(i["id"] == 21 for i in particle.emission_info) or (momenta and not vacuum):
                             self.assertLess(np.linalg.norm(particle.p3), 60.0)
             self.assertGreater(min(n.values()), 0)
 

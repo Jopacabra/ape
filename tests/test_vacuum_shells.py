@@ -76,34 +76,61 @@ class TestKernels(unittest.TestCase):
 
 
 class TestSeam(unittest.TestCase):
-    def test_limit_lies_on_the_criterion(self):
-        """Just below (above) seam_kt2_max the branching forms after (before) tau0 according to the hook's functions."""
-        rng = np.random.default_rng(3)
-        n = 0
-        for _ in range(500):
-            p, c = math.exp(rng.uniform(1.0, 6.0)), rng.uniform(-0.99, 0.99)
-            omega, t = p * rng.uniform(0.02, 0.95), rng.uniform(0.0, 0.3)
-            m_b, m_c = rng.choice([0.0, 0.33, 1.5, 4.8], 2)
-            birth = (t, 1.0, -2.0, t * rng.uniform(-1.0, 1.0))
-            c1 = rng.choice([0.5, 1.0, 3.0])
-            k2 = float(formation.seam_kt2_max(omega, p, c, birth, TAU0, c1, m_b, m_c))
-            if k2 == 0.0 or math.isinf(k2):
-                continue
+    def tau_of(self, p, x, k2, birth, c1, m_b, m_c, frame):
+        """Proper times at which the branching forms by the functions of the hook, for 8 azimuths. x and k_perp in the given frame."""
+        p0 = pi.boost_momentum(p, frame)
+        E0 = np.linalg.norm(p0)
+        e = p0 / E0
+        e_x, e_y = pi.utilities.transverse_basis(e)
+        out = []
+        for phi in np.arange(8) * math.pi / 4:
+            k = math.sqrt(k2) * (e_x * math.cos(phi) + e_y * math.sin(phi)) + math.sqrt((x * E0) ** 2 - k2) * e
+            b, c = formation.daughters(p0, k, np.zeros(3), m_b, m_c)  # at rest, then both to the lab
+            pair = [formation._boost(q, -np.asarray(frame)) for q in (b, c)]
+            out.append(formation.proper_time(formation.formation_point(birth, *pair, c1)))
+        return np.array(out)
 
-            def tau(kt2):
-                s, kz, kt = math.sqrt(1 - c * c), math.sqrt(omega ** 2 - kt2), math.sqrt(kt2)
-                k = np.array([kz * s + kt * c, 0.0, kz * c - kt * s])
-                r = np.array([p * s, 0.0, p * c]) - k
-                return formation.proper_time(formation.formation_point(
-                    birth, (math.sqrt(omega ** 2 + m_b ** 2), *k), (math.sqrt(r @ r + m_c ** 2), *r), c1))
-            self.assertGreater(tau(k2 * (1 - 1e-5)), TAU0)
-            if k2 * (1 + 1e-5) < omega ** 2:
-                self.assertLess(tau(k2 * (1 + 1e-5)), TAU0)
-            n += 1
-        self.assertGreater(n, 200)
+    def test_limit_lies_on_the_criterion(self):
+        """
+        Just below (above) seam_kt2_max the branching forms after (before) tau0 according to the hook's functions. The recoil tilts the
+        pair a little, which the limit neglects: a few percent at worst for soft partons, averaged over the azimuth.
+        """
+        rng = np.random.default_rng(3)
+        errors = []
+        for i in range(1500):
+            pT, y, Y = math.exp(rng.uniform(math.log(3.0), 6.0)), rng.uniform(-1.0, 1.0), (0.0, 0.0, 3.0)[i % 3]
+            p = pT * np.array([math.cos(2.0), math.sin(2.0), math.sinh(y + Y)])
+            E = np.linalg.norm(p)
+            frame = (np.zeros(3), rng.uniform(-0.2, 0.2, 3), np.array([0.1 / math.cosh(Y), 0.0, math.tanh(Y)]))[i % 3]
+            x, t = rng.uniform(0.02, 0.95), rng.uniform(0.0, 0.3)
+            m_b, m_c = rng.choice([0.0, 0.33, 1.5], 2)
+            birth = (t * math.cosh(Y), 1.0, -2.0, t * math.sinh(Y))
+            c1 = rng.choice([0.5, 1.0, 3.0])
+            k2 = float(formation.seam_kt2_max(x, E, p / E, birth, TAU0, c1, m_b, m_c, frame))
+            if not 0.0 < k2 < (0.95 * min(x, 1 - x) * pT) ** 2:  # where the shells have emissions
+                continue
+            args = (birth, c1, m_b, m_c, frame)
+            errors.append(self.tau_of(p, x, k2, *args).mean() / TAU0 - 1.0)
+            self.assertGreater(self.tau_of(p, x, 0.85 * k2, *args).mean(), TAU0)
+            self.assertLess(self.tau_of(p, x, min(1.15 * k2, (0.999 * x * np.linalg.norm(pi.boost_momentum(p, frame))) ** 2), *args).mean(), TAU0)
+        self.assertGreater(len(errors), 300)
+        self.assertLess(np.max(np.abs(errors)), 0.05)
+        self.assertLess(np.median(np.abs(errors)), 0.001)
+
+    def test_daughters(self):
+        """The kinematics of the seam are those of the shells' recoil, and conserve the energy in the frame that takes it up, with masses too."""
+        rng = np.random.default_rng(4)
+        for _ in range(50):
+            p, k, u = rng.normal(size=3) * 60.0 + 30.0, rng.normal(size=3) * 2.0, rng.uniform(-0.4, 0.4, 3)
+            b, c = formation.daughters(p, k, u)
+            np.testing.assert_allclose(c[1:], pi.medium_recoil(p, k, u), atol=1e-9)
+            for m_b, m_c in ((0.0, 0.0), (1.5, 0.33)):
+                b, c = formation.daughters(p, k, u, m_b, m_c)
+                np.testing.assert_allclose([b[0] ** 2 - b[1:] @ b[1:], c[0] ** 2 - c[1:] @ c[1:]], [m_b ** 2, m_c ** 2], atol=1e-7)
+                self.assertAlmostEqual(b[0] + c[0] - (b[1:] + c[1:]) @ u, np.linalg.norm(p) - p @ u, places=8)
 
     def test_no_seam_for_partons_born_in_the_medium(self):
-        self.assertTrue(np.all(np.isinf(formation.seam_kt2_max(np.array([1.0, 5.0]), 10.0, 0.0, (1.0, 0, 0, 0), TAU0))))
+        self.assertTrue(np.all(np.isinf(formation.seam_kt2_max(np.array([0.1, 0.5]), 10.0, (1.0, 0.0, 0.0), (1.0, 0, 0, 0), TAU0))))
 
 
 class TestFill(VacuumCase):
@@ -119,7 +146,7 @@ class TestFill(VacuumCase):
             w = math.exp(lw)
             x = w / E
             hi = min((s * min(w, E - w)) ** 2 - kmin ** 2, kt_max ** 2, x * (1 - x) * q2_max, (x * (1 - x) * E * theta_max) ** 2,
-                     float(formation.seam_kt2_max(w, E, p.pz / E, (p.t, p.x, p.y, p.z), TAU0, 1.0, m_b, m_c)))
+                     float(formation.seam_kt2_max(x, E, p.p3 / E, (p.t, p.x, p.y, p.z), TAU0, 1.0, m_b, m_c)))
             lo = kmin ** 2 if channel == "g" else max(kmin ** 2, 4 * vs.MASSES[flavour] ** 2 * x * (1 - x))
             if hi <= lo:
                 return 0.0
@@ -143,13 +170,14 @@ class TestFill(VacuumCase):
                                            msg=f"pid {pid}, {channel} {flavour}, AO {ao}")
 
     def test_independent_of_rapidity(self):
-        """A boost along the beam does not change N_0. Without a seam this is exact up to the shell grid's omega nodes."""
+        """A boost of parton and hard scattering along the beam does not change N_0, up to the shell grid's omega nodes, with and without a seam."""
         for p_T in (10.0, 50.0):
-            for tau0, tolerance in ((0.0, 0.005), (TAU0, 0.04)):
+            for tau0, tolerance in ((0.0, 0.005), (TAU0, 0.005)):
                 n = []
                 for y in (0.0, 1.0, 2.4):
                     p = parton(E=p_T * math.cosh(y), direction=(1.0, 0.0, math.sinh(y)), t=0.01 * math.cosh(y))
                     p.z_0 = p.z = 0.01 * math.sinh(y)
+                    p.source_frame = (0.0, 0.0, math.tanh(y))
                     n.append(pi.ShellAccumulator(p, vacuum=True, tau0=tau0).n0_filled)
                 np.testing.assert_allclose(n, n[0], rtol=tolerance, err_msg=f"p_T {p_T}, tau0 {tau0}")
 
@@ -241,7 +269,7 @@ class TestRelease(VacuumCase):
         n = {True: 0, False: 0}
         for _ in range(60):
             p = parton(E=80.0, direction=(1.0, 0.3, -0.4), source_frame=tuple(source))
-            acc = pi.ShellAccumulator(p, rng=rng, vacuum=True, tau0=TAU0)
+            acc = pi.ShellAccumulator(p, rng=rng, vacuum=True, tau0=TAU0, frame="current")
             acc.last_mu = 0.5
             acc.flow.append((p.t, u))
             soft = acc.w < 20.0
@@ -256,11 +284,31 @@ class TestRelease(VacuumCase):
                 self.assertAlmostEqual((energy(after) + energy(e["k"])) / energy(before), 1.0, places=10)
                 w = np.linalg.norm(e["k"])
                 q2 = 2 * (np.linalg.norm(after) * w - after @ e["k"])  # mass of the pair
-                self.assertAlmostEqual(e["q2_max"] / (w / np.linalg.norm(before) * q2), 1.0, places=6)
+                z = np.linalg.norm(pi.boost_momentum(e["k"], source)) / np.linalg.norm(pi.boost_momentum(before, source))
+                self.assertAlmostEqual(e["q2_max"] / (z * q2), 1.0, places=6)
                 n[e["vacuum"]] += 1
                 before = after
             np.testing.assert_allclose(p.p3, before, atol=1e-9)
         self.assertGreater(min(n.values()), 20)
+
+    def test_emission_in_the_frame_of_the_hard_scattering(self):
+        """The same emission from a hard scattering at rest and from a moving one: only boosted. The energy fraction is the same in both."""
+        rng = np.random.default_rng(2)
+        for _ in range(20):
+            p0, U, new = 50.0 * np.array([1.0, *rng.normal(size=2) * 0.3]), rng.uniform(-0.5, 0.5, 3), rng.normal(size=3)
+            p = pi.boost_momentum(p0, -U)
+            at_rest = pi.ShellAccumulator(parton(E=np.linalg.norm(p0), direction=p0))
+            moving = pi.ShellAccumulator(parton(E=np.linalg.norm(p), direction=p, source_frame=tuple(U)))
+            new = p0 + 10.0 * new  # momentum of the parton after it has turned
+            for turned in (False, True):
+                now = new if turned else p0
+                axis, lab = now / np.linalg.norm(now), pi.boost_momentum(now, -U)
+                E, lab_axis = np.linalg.norm(lab), lab / np.linalg.norm(lab)
+                k0 = at_rest._momentum(0.2 * np.linalg.norm(now), 0.7, 2.0, axis if turned else None)
+                k = pi.boost_momentum(moving._momentum(0.2 * E, 0.7, 2.0, lab_axis if turned else None), U)
+                self.assertAlmostEqual(np.linalg.norm(k) / np.linalg.norm(k0), 1.0, places=9)
+                self.assertAlmostEqual(k @ axis, k0 @ axis, places=8)  # the azimuth is a convention
+                self.assertAlmostEqual(np.linalg.norm(np.cross(k, axis)), 2.0, places=8)
 
     def test_recoil_frame(self):
         """The frame of the hard scattering without N_1, that of the fluid without N_0, in between otherwise, in any frame."""
@@ -329,10 +377,10 @@ class TestRelease(VacuumCase):
                 e = released[0]  # later ones have a parent that has recoiled
                 m_b = vs.MASSES[abs(e["id"])]
                 m_c = vs.MASSES[abs(pid)] if e["id"] == 21 else m_b
-                b, c = ((math.sqrt(q @ q + m ** 2), *q) for q, m in ((e["k"], m_b), (p0 - e["k"], m_c)))
-                point = formation.formation_point(birth, b, c, config.jet.pythia.FSR_TAUF_C1)
+                point = formation.formation_point(birth, *formation.daughters(p0, e["k"], np.zeros(3), m_b, m_c),
+                                                  config.jet.pythia.FSR_TAUF_C1)
                 self.assertAlmostEqual(e["x"][0] / point[0], 1.0, places=6)
-                self.assertGreater(formation.proper_time(point), TAU0)
+                self.assertGreater(formation.proper_time(point), 0.98 * TAU0)  # up to the tilt by the recoil, see TestSeam
                 n += 1
         self.assertGreater(n, 100)
 
