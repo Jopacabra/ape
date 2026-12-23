@@ -221,7 +221,7 @@ def reference(out_path):
     steps = brick_reference.temperature_steps(probe.history, medium)
     out = {"k_edges": shells.k_edges, "w_edges": shells.w_edges, "steps": np.array(steps)}
     if radiation != "None":
-        out["n1"] = brick_reference.n1(shells.k_edges, shells.w_edges, E, pid, steps)
+        out["n1"] = brick_reference.n1(shells.k_edges, shells.w_edges, E, pid, steps, k_min=config.jet.tauf.N0_KT_MIN if config.jet.tauf.VACUUM else 0.0)
         out["n0"] = np.zeros_like(out["n1"])
         if config.jet.tauf.VACUUM:
             if config.jet.pythia.SHOWER:

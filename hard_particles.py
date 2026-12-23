@@ -213,6 +213,7 @@ class Particle:
     rad_n0_filled: float = 0.0           # expected number of vacuum branchings put into the shells
     rad_n0_removed_source: float = 0.0   # ... removed at fill by kt_max
     rad_n0_removed_ao: float = 0.0       # ... excluded at fill by angular ordering
+    rad_n0_screened: float = 0.0         # ... that had to wait because the medium screened its k_perp
     rad_n_after_split: int = 0           # emissions dropped because the gluon had already ended in g -> q qbar
     rad_neg_source: float = 0.0          # |negative N_1| clipped only because kt_max or AO reduced N_0
 

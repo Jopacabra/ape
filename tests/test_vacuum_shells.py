@@ -433,6 +433,132 @@ class TestRelease(VacuumCase):
         self.assertAlmostEqual(acc.neg_exit, 0.1, places=12)
 
 
+class CoolingBrick(BrickMedium):
+    """A brick whose temperature drops from T to T_late at time t_cool."""
+    def __init__(self, T_late, t_cool, **kw):
+        super().__init__(**kw)
+        self.T_late, self.t_cool = T_late, t_cool
+
+    def temp(self, point):
+        t = point[0] * math.cosh(point[3])
+        return np.array([(self.T if t < self.t_cool else self.T_late) if self._inside(point) else 0.0])
+
+
+class TestScreening(VacuumCase):
+    """The lowest k_perp in the medium is max(mu, N0_KT_MIN) for N_0 and N_1, and N_0 below it waits."""
+    HOT = 0.6
+
+    def setUp(self):
+        super().setUp()
+        for name, value in (("VACUUM", True), ("N0_KT_MIN", 0.7), ("RECOIL", False), ("N0_GTOQQ", False)):
+            patch = mock.patch.object(config.jet.tauf, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        for owner, name, value in ((config.jet.pythia, "SHOWER", False), (config.constants, "ALPHA_MAX", 0.36), (config.jet.thermalization, "ENABLED", False)):
+            patch = mock.patch.object(owner, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.assertGreater(pi.mu_DeBye(self.HOT), 1.1)
+        self.assertLess(pi.mu_DeBye(0.16), 0.5)
+
+    def test_lower_limit_of_n1(self):
+        """N_1 ends at N0_KT_MIN where mu is lower, but only next to N_0. Where mu is higher, nothing changes."""
+        for T in (0.16, 0.45):
+            n = {}
+            for vacuum in (True, False):
+                acc = pi.ShellAccumulator(parton(E=50.0), vacuum=vacuum, tau0=0.0)
+                acc.accumulate(parton(E=50.0, t=1.0), BrickMedium(T=T), 0.1)
+                n[vacuum] = acc.counts.sum(axis=(1, 2))
+            below = acc.k_edges[1:] < 0.7
+            above = acc.k_edges[:-1] > 0.7
+            if T == 0.16:
+                self.assertTrue(np.all(n[True][below] == 0.0))
+                self.assertGreater(np.abs(n[False][below]).sum(), 0.0)
+                mid = above & (n[False] != 0.0)
+                self.assertTrue(mid.any())
+            else:
+                np.testing.assert_array_equal(n[True], n[False])
+        # No gluon is drawn from below either
+        acc = pi.ShellAccumulator(parton(E=50.0), rng=np.random.default_rng(1), vacuum=True, tau0=0.0)
+        limit = acc.lower_limit(pi.mu_DeBye(0.16))
+        ik = np.searchsorted(acc.k_edges, 0.7) - 1
+        drawn = [acc._sample_medium(ik, 0, 12, 50.0, limit) for _ in range(200)]
+        self.assertTrue(all(d[2] >= 0.7 for d in drawn if d is not None))
+        self.assertTrue(any(d is not None for d in drawn))
+
+    def run_through(self, medium, n=300, seed=3):
+        """[(emission time, k_perp, tau_f)] of the vacuum radiation of n partons, how many each of them had, and the last parton."""
+        use_spectrum(self, no_spectrum)
+        rng, out, numbers = np.random.default_rng(seed), [], []
+        for _ in range(n):
+            p = parton(E=50.0)
+            if medium is None:
+                k, x = parton_evolution.evolve_in_vacuum(p, 0.37, rng)
+            else:
+                k, x, _ = parton_evolution.evolve_particle(p, medium, rng=rng)
+            numbers.append(len(k))
+            for q, a in zip(k, x):
+                kperp = float(np.hypot(q[1], q[2]))
+                b, c = formation.daughters(np.array([50.0, 0.0, 0.0]), q, np.zeros(3))
+                out.append((a[0], kperp, formation.formation_point((0.0, 0.0, 0.0, 0.0), b, c)[0]))
+        return np.array(out), np.array(numbers), p
+
+    def test_n0_waits(self):
+        """
+        Nothing is lost. What is screened before it has formed appears its formation time after the mask lifts: when the medium cools, or
+        when the parton leaves it. What had formed before the medium, or is above the Debye mass, does not change.
+        """
+        free, n_free, _ = self.run_through(None)
+        self.assertLess(np.abs(free[:, 0] - 0.01 - free[:, 2]).max(), 1e-6)
+        mu, acc = pi.mu_DeBye(self.HOT), pi.ShellAccumulator(parton(E=50.0), vacuum=True, tau0=0.0)
+        for medium, lift in ((CoolingBrick(T_late=0.16, t_cool=2.5, T=self.HOT, rmax=6.0, tau0=1.0), 2.5),
+                             (BrickMedium(T=self.HOT, rmax=3.0, tau0=1.0), 3.0)):
+            hot, n_hot, p = self.run_through(medium)
+            self.assertLess(abs(n_hot.mean() - n_free.mean()), 4 * math.sqrt((n_hot.var() + n_free.var()) / len(n_hot)))
+            self.assertGreater(p.rad_n0_screened, 0.3)
+            t, k, tau = hot.T
+            shell = np.clip(np.searchsorted(acc.k_edges, k) - 1, 0, acc.n_kperp - 1)
+            screened = acc.k_screened[shell] < mu
+            np.testing.assert_allclose(t[~screened] - 0.01, tau[~screened], atol=1e-6)
+            delay = t[screened] - 0.01 - tau[screened]
+            waited = delay > 1e-6
+            self.assertGreater(waited.sum(), 50)
+            self.assertLess(np.abs(delay[waited] + 0.01 - lift).max(), 0.21)  # up to the time step
+            # Formed before the medium started at 1 fm, or not: shells decide with their own tau_f, up to about a factor 2 from the gluon's
+            self.assertGreater((~waited).sum(), 10)
+            self.assertLess(tau[screened][~waited].max(), 2.0)
+            self.assertGreater(tau[screened][waited].min(), 0.5)
+
+    def test_no_screening_in_a_cool_medium(self):
+        cool, n, p = self.run_through(BrickMedium(T=0.16, rmax=3.0), n=60)
+        self.assertEqual(p.rad_n0_screened, 0.0)
+        self.assertLess(np.abs(cool[:, 0] - 0.01 - cool[:, 2]).max(), 1e-6)
+
+    def test_waits_with_its_shell(self):
+        """While N_0 waits, N_1 of the same shell is released without it. After the mask lifts, both share a new window."""
+        p = parton(E=50.0)
+        acc = pi.ShellAccumulator(p, rng=np.random.default_rng(1), vacuum=True, tau0=0.0)
+        acc.last_mu, n0 = 0.5, acc.n0.sum()
+        acc.screen(1.2, p.t)
+        held = float(acc.n0[:, acc.waiting].sum())
+        self.assertGreater(held, 0.0)
+        self.assertAlmostEqual(acc.n0_screened, held, places=12)
+        acc._release(np.ones_like(acc.waiting), p, at_exit=False)
+        self.assertAlmostEqual(acc.N_released, n0 - held, places=10)
+        self.assertAlmostEqual(acc.n0.sum(), held, places=12)
+        ik, iw = np.argwhere(acc.waiting)[-1]
+        acc.screen(0.5, p.t + 1.0)
+        self.assertFalse(acc.waiting.any())
+        self.assertAlmostEqual(acc.opened[ik, iw], 1.0, places=9)
+        self.assertAlmostEqual(acc.next_release[ik, iw], 1.0 + acc.window[ik, iw], places=9)
+        at = acc.n0[0, ik, iw]
+        acc.counts[ik, :, iw] = -0.5 * at / acc.n_phi  # negative N_1 takes out N_0 here as in any other window
+        released = acc.N_released
+        acc._release(np.arange(acc.n0[0].size).reshape(acc.n0[0].shape) == ik * acc.n_omega + iw, p, at_exit=False)
+        self.assertAlmostEqual(acc.N_released - released, 0.5 * at, places=12)
+        self.assertAlmostEqual(acc.neg_clipped, 0.0, places=12)
+
+
 class TestEvolution(VacuumCase):
     def test_stepping_matches_flush(self):
         """In a brick without N_1, releasing step by step gives the same radiation as one flush in vacuum."""

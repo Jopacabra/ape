@@ -1023,6 +1023,9 @@ use, for example to reweight the vacuum shower.
 Vacuum radiation (jet.tauf.VACUUM, claude_docs/tauf_vacuum_shower.md): each shell is also filled once, at birth, with the
 leading-order vacuum spectrum N_0, inside the parton's inherited limits. N_0 + N_1 are released together when the first window
 closes, so negative N_1 suppresses real vacuum radiation instead of being clipped.
+The two have the same lower limit of k_perp: N0_KT_MIN outside of the medium, and max(mu, N0_KT_MIN) inside, where the plasma screens what is
+softer. N_0 below mu is not lost, it waits: a shell that is screened before its gluons have formed starts its clock again when mu(T) has
+fallen below its k_perp, or when the parton leaves the medium (screen).
 
 Negative probability in any in-medium window is clipped and stored as `rad_neg_clipped`. It should stay small
 compared with `rad_N_released`.
@@ -1201,6 +1204,7 @@ class ShellAccumulator:
         self.path = ParentPath(particle)
         self.opened = np.floor((particle.t - self.t_birth) / self.window) * self.window  # when the current window opened
         self.next_release = self.opened + self.window
+        self.clock = np.zeros_like(self.window)  # when the clock of the shell started, since birth. Later than 0 after screening
         self.c1 = config.jet.pythia.FSR_TAUF_C1
 
         self.counts = np.zeros((self.n_kperp, self.n_phi, self.n_omega))
@@ -1233,6 +1237,11 @@ class ShellAccumulator:
         """
         s = config.jet.tauf
         self.kt_min = float(s.N0_KT_MIN)
+        # Screening goes shell by shell. It compares mu with the centre of the part of the shell that can hold N_0
+        self.k_screened = np.sqrt(np.maximum(self.k_edges[:-1], self.kt_min) * self.k_edges[1:])
+        self.waiting = np.zeros((self.n_kperp, self.n_omega), dtype=bool)  # N_0 that is screened now
+        self.was_screened = np.zeros_like(self.waiting)
+        self.n0_screened = 0.0      # expected number of vacuum branchings that had to wait
         if self.kt_min < vacuum_shower.KT_FLOOR:
             raise ValueError(f"N0_KT_MIN must be at least {vacuum_shower.KT_FLOOR} GeV.")
         self.tau0 = float(tau0) if tau0 is not None else 0.0
@@ -1359,6 +1368,29 @@ class ShellAccumulator:
                 return float(omega[i]), float(self.rng.uniform(self.phi_edges[iphi], self.phi_edges[iphi + 1])), float(np.sqrt(k2[i]))
         return None
 
+    #############
+    # Screening #
+    #############
+    def lower_limit(self, mu):
+        """Lowest k_perp in the medium, the same for N_0 and N_1. The Debye mass alone if there is no vacuum radiation."""
+        return max(mu, self.kt_min) if self.vacuum else mu
+
+    def screen(self, mu, t):
+        """
+        N_0 where the Debye mass is mu, at time t [fm]. The clock of a shell with k_perp < mu stops if its gluons have not formed yet,
+        c_1 tau_f after it started. It starts again, from zero, once mu is below k_perp. Then the shell also gets a new window, together
+        with the N_1 that it holds. The phase of N_1 is not changed: it belongs to l = k - q, not to k.
+        """
+        L = t - self.t_birth
+        screened = self.k_screened[:, None] < mu
+        stop = screened & ~self.waiting & (self.n0.sum(axis=0) > 0.0) & (L - self.opened < self.c1 * self.tauf)
+        self.n0_screened += float(self.n0[:, stop & ~self.was_screened].sum())
+        self.was_screened |= stop
+        lifted = self.waiting & ~screened
+        self.waiting = (self.waiting | stop) & screened
+        self.clock[lifted] = self.opened[lifted] = L
+        self.next_release[lifted] = L + self.window[lifted]
+
     def cell_rule(self, E, E_rest, mu):
         """
         Quadrature rule that maps the spectrum to expected counts per shell for one step.
@@ -1366,7 +1398,7 @@ class ShellAccumulator:
         Each shell is split into N_KSUB slices in k_perp^2 and N_WSUB slices in log(omega), the latter spanning
         only the allowed omega range of the shell (x_min < x < x_max, at the energy E_rest in the fluid's rest frame, and x < x_end).
         The density is evaluated at each slice midpoint and multiplied by the slice volume and by the exactly
-        allowed k_perp^2 fraction mu^2 < k^2 < min(kmax^2(x, E_rest), (x p_T)^2), averaged over 4 nodes in the omega
+        allowed k_perp^2 fraction mu^2 < k^2 < min(kmax^2(x, E_rest), (x p_T)^2), with mu the lowest k_perp (lower_limit), averaged over 4 nodes in the omega
         slice. This resolves the hard kinematic edges, where the spectrum is largest. k < x p_T keeps the gluon on shell in
         the frame where the parton has rapidity 0, and therefore also in the lab.
 
@@ -1419,6 +1451,8 @@ class ShellAccumulator:
             raise HadronGas()
         mu = mu_DeBye(T=temp)
         self.last_mu = mu
+        if self.vacuum:
+            self.screen(mu, particle.t)
 
         p = np.asarray(particle.p3, dtype=float)
         E = float(np.linalg.norm(p))
@@ -1438,7 +1472,7 @@ class ShellAccumulator:
         # Kinematic window at the parton's energy in the fluid's rest frame, as in radiation.py
         boost = rest_frame_boost(uperp, uz)
         self.max_boost = max(self.max_boost, boost)
-        cols, x_eval, weight = self.cell_rule(E, boost * E, mu)
+        cols, x_eval, weight = self.cell_rule(E, boost * E, self.lower_limit(mu))
         if cols.size == 0:
             return
 
@@ -1466,12 +1500,14 @@ class ShellAccumulator:
         if not due.any():
             return []
         released = self._release(due, particle, at_exit=False)
-        self.opened[due] = np.floor(L / self.window[due]) * self.window[due]
+        self.opened[due] = self.clock[due] + np.floor((L - self.clock[due]) / self.window[due]) * self.window[due]
         self.next_release[due] = self.opened[due] + self.window[due]
         return released
 
     def release_all(self, particle):
-        """Flush every shell at medium exit."""
+        """Flush every shell at medium exit. What was screened until now starts to form here."""
+        if self.vacuum:
+            self.screen(0.0, particle.t)
         return self._release(np.ones((self.n_kperp, self.n_omega), dtype=bool), particle, at_exit=True)
 
     def _momentum(self, omega, phi, kperp, direction=None):
@@ -1650,12 +1686,13 @@ class ShellAccumulator:
         splitting), "vacuum" (drawn from N_0), and "xi_max" of the new parton.
         """
         n1 = np.where(mask2d[:, None, :], self.counts, 0.0)
-        n0 = np.where(mask2d[None, :, :], self.n0, 0.0)
+        of_n0 = mask2d & ~self.waiting  # Screened N_0 stays, without a share in this window
+        n0 = np.where(of_n0[None, :, :], self.n0, 0.0)
         self.counts = np.where(mask2d[:, None, :], 0.0, self.counts)
         E_filled = self._filled_at(mask2d)
-        self.n0 = np.where(mask2d[None, :, :], 0.0, self.n0)
-        missing = np.where(mask2d, self.n0_missing, 0.0)
-        self.n0_missing = np.where(mask2d, 0.0, self.n0_missing)
+        self.n0 = np.where(of_n0[None, :, :], 0.0, self.n0)
+        missing = np.where(of_n0, self.n0_missing, 0.0)
+        self.n0_missing = np.where(of_n0, 0.0, self.n0_missing)
 
         # Gluon channel: the two spectra interfere, so only their sum has to be positive
         total = n1 + n0[0][:, None, :] / self.n_phi
@@ -1671,7 +1708,7 @@ class ShellAccumulator:
 
         # Draw the emissions: (emission time, channel index, (omega, phi, k_perp), k around the birth axis, whether from N_0, N_1's
         # share). The sampling fails only in shells with a vanishing allowed sliver; that emission is lost.
-        mu = self.last_mu if np.isfinite(self.last_mu) else mu_DeBye(T=config.jet.T_HRG)
+        mu = self.lower_limit(self.last_mu if np.isfinite(self.last_mu) else mu_DeBye(T=config.jet.T_HRG))
         draws = []
         n = int(self.rng.poisson(pos.sum()))
         if n:
@@ -1758,4 +1795,5 @@ class ShellAccumulator:
             particle.rad_n0_filled = float(self.n0_filled)
             particle.rad_n0_removed_source = float(self.n0_removed_source)
             particle.rad_n0_removed_ao = float(self.n0_removed_ao)
+            particle.rad_n0_screened = float(self.n0_screened)
             particle.rad_neg_source = float(self.neg_source)

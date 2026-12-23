@@ -206,7 +206,7 @@ class Brick:
 ############
 # Analysis #
 ############
-def explicit_cumulative(s, kernel, grid, E, T, CR, z_values, terms="all", n_sub=0, x_end=1.0):
+def explicit_cumulative(s, kernel, grid, E, T, CR, z_values, terms="all", n_sub=0, x_end=1.0, k_min=0.0):
     """
     N_c(0, z) per (k_perp, omega) shell for each z in z_values (fm), summed over phi, shape (n_z, n_k, n_w).
     Each z is a single explicit [0, z] interval -- not a sum of steps.
@@ -216,15 +216,16 @@ def explicit_cumulative(s, kernel, grid, E, T, CR, z_values, terms="all", n_sub=
                in k_perp^2, n_sub points across the k_perp range, laid out inside the exact allowed window
                mu^2 < k^2 < kmax^2(omega) intersected with each cell. The hard kinematic edges, where the
                spectrum is largest, are then integrated exactly in position and the result does not depend on
-               the shell grid. The omega range ends at x_end E exactly: 1/2 for a gluon, see ShellAccumulator.
+               the shell grid. With vacuum radiation, k_min = N0_KT_MIN replaces mu as the lowest k_perp if it is larger. The omega range ends at x_end E exactly: 1/2 for a gluon, see ShellAccumulator.
     """
     mu = s.pi.mu_DeBye(T=T)
+    k_min = max(mu, k_min)
     # Same prefactor as aniso_rad_dist, so it is checked independently in tests/test_tauf_radiation.py, not here
     norm = CR * (4.0 * np.pi) ** 3 * s.pi.scattering_density(T, hard_pid=21) / (2.0 * (2.0 * np.pi) ** 3)
     out = np.zeros((len(z_values), grid.n_kperp, grid.n_omega))
 
     if n_sub == 0:
-        cols, x_eval, weight = grid.cell_rule(E, E, mu)  # u = 0: E_prime = E
+        cols, x_eval, weight = grid.cell_rule(E, E, k_min)  # u = 0: E_prime = E
         for i, z in enumerate(z_values):
             if z > 0.0 and cols.size:
                 raw = kernel.raw(x_eval, grid.ks.ravel(), E, mu, 0.0, z / HBARC, terms=terms)
@@ -248,10 +249,10 @@ def explicit_cumulative(s, kernel, grid, E, T, CR, z_values, terms="all", n_sub=
             for j in range(nsw):
                 w = w_nodes[c, j]
                 x = w / E
-                _, _, _, kmax2, ok = s.kinematic_domain(x, E, mu, u_perp=0.0)
+                _, _, _, kmax2, ok = s.kinematic_domain(x, E, k_min, u_perp=0.0)
                 if not bool(ok):
                     continue
-                lo = np.maximum(k2e[:-1], mu ** 2)
+                lo = np.maximum(k2e[:-1], k_min ** 2)
                 hi = np.minimum(np.minimum(k2e[1:], float(kmax2)), w ** 2)
                 width = np.clip(hi - lo, 0.0, None)  # (n_k,)
                 if not width.any():
