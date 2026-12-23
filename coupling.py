@@ -9,7 +9,7 @@ exchange(q^2)    each of the two vertices of a gluon exchanged with a scattering
 debye(T)         in the Debye mass: exchange at the scale (2 pi T)^2 of the thermal partons.
 
 ALPHA_MAX is the free parameter of the medium (config.constants, fitted by coupling_fit/). The normalization is not free:
-global_constants.ALPHA_S is "one_loop", alpha_s(M_Z) = 0.1365 as in Pythia's final-state shower, or "two_loop", 0.118, the world average. Pythia's final-state
+global_constants.ALPHA_S is "two_loop", alpha_s(M_Z) = 0.118, the world average, or "one_loop", 0.1365, the default of Pythia's final-state shower. Pythia's final-state
 shower gets the same (pythia.make_hard_pythia). There is no option for a fixed coupling; the tests that need one replace these functions (tests/fixed_coupling.py).
 Why these scales: claude_docs/running_coupling.md.
 

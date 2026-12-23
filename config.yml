@@ -83,7 +83,7 @@ jet:  # Parameters for the jet production processes to be run
         EXIT_RELEASE: True  # At medium exit, release the positive part of unreleased shells
         RECOIL: True  # The emitter recoils from its emissions. False violates conservation of energy and momentum: only for comparisons with the fixed emitter of GLV. The quarks of g -> q qbar share the gluon's momentum either way.
         VACUUM: False  # Add vacuum radiation (N_0) to the shells. Needs pythia.FSR_TAUF_VETO. See claude_docs/tauf_vacuum_shower.md.
-        N0_KT_MIN: 0.5  # [GeV] Infrared k_perp cutoff of N_0, matched to Pythia's TimeShower:pTmin. At least 0.4, or 0.65 with global_constants.ALPHA_S "two_loop" (then also its default)
+        N0_KT_MIN: 0.65  # [GeV] Infrared k_perp cutoff of N_0, matched to Pythia's TimeShower:pTmin. At least 0.65, also the default. With global_constants.ALPHA_S "one_loop" at least 0.4, default 0.5
         N0_ANGULAR_ORDERING: False  # Limit the vacuum radiation of each new parton to the angle of the branching that made it
         N0_GTOQQ: True  # Include g -> q qbar in the vacuum radiation. If False, a gluon only emits gluons. With Pythia's shower, the g -> q qbar that form after tau0 are still vetoed and then missing, in medium and pp reference alike.
         N0_KAPPA: 1.0  # Factor on the inherited virtuality ceiling. Vary over {0.5, 1, 2} for an NLL uncertainty band; NOT a tuning parameter.
@@ -98,6 +98,6 @@ jet:  # Parameters for the jet production processes to be run
         COLOR_FLOW:  False  # Whether to retain Pythia shower & color connections of radiation for string hadronization
         REPEAT: 1  # Optional. String hadronizations of each hard event, written as separate HepMC events of the same file, each with 1 / (number of successes) of the event's weight.
 global_constants:  # Physical constants to be set by the user.
-    ALPHA_S: "one_loop"  # Running coupling of every vertex and of Pythia's final-state shower: "one_loop", alpha_s(M_Z) = 0.1365, or "two_loop", 0.118, which needs tauf.N0_KT_MIN >= 0.65. Optional.
+    ALPHA_S: "two_loop"  # Running coupling of every vertex and of Pythia's final-state shower: "two_loop", alpha_s(M_Z) = 0.118, which needs tauf.N0_KT_MIN >= 0.65, or "one_loop", 0.1365. Optional.
     ALPHA_MAX: 0.27  # The free parameter of the medium: value at which the running coupling of the scatterings (N_1 and elastic) freezes, alpha = min(alpha_s(q^2), ALPHA_MAX). Not fitted yet. See claude_docs/running_coupling.md.
     ROOT_S: 5020  # [GeV] sqrt(s) in GeV of collision system - also change Trento cross-section!

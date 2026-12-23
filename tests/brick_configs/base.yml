@@ -105,5 +105,6 @@ jet:
         COLOR_FLOW: False
         REPEAT: 1
 global_constants:
+    ALPHA_S: one_loop  # The results in claude_docs/brick_suite.md. The default is two_loop since 2026-12-23
     ALPHA_MAX: 0.27
     ROOT_S: 5020

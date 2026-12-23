@@ -78,7 +78,7 @@ test of section 5.
 - **`ALPHA_MAX` is the free parameter of the medium** instead of g. The normalization, alpha_s(M_Z), is Pythia's and N_0's. It acts as the effective strength of a soft
   scattering, not as a measured infrared limit of QCD.
 - **Next production: shells only (`SHOWER: False`) with alpha_s(M_Z) = 0.118 at two loops** (`ALPHA_S: "two_loop"`, `N0_KT_MIN: 0.65`), decided by the user on 2026-12-23 as the
-  principled choice, independent of the comparison with pp data. 0.1365 is an effective value of Pythia's shower. The default is still "one_loop", so a config has to ask for it.
+  principled choice, independent of the comparison with pp data. 0.1365 is an effective value of Pythia's shower. Two loops are the default, `SHOWER: False` has to be set. The brick suite stays at one loop.
 - N_1 at u = 0 replaces the removed `iso_analytic`; `flow_lla` is removed too.
 
 **Elastic scattering**

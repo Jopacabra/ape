@@ -4,8 +4,9 @@ Status (2026-12-23): implemented in all processes, `coupling.py`, on `claude/run
 `global_constants.ALPHA_MAX`, which replaced the fixed coupling `G`. There is no option for a fixed coupling. The tests that need one replace the functions
 of `coupling.py` (`tests/fixed_coupling.py`).
 
-**`global_constants.ALPHA_S` chooses the running** (2026-12-23, on `claude/recoil-schemes`): "one_loop", alpha_s(M_Z) = 0.1365, the default, or "two_loop", 0.118.
-The user chose "two_loop" with shells only (`SHOWER: False`) for the next production; see section 4. The fits and numbers below are at one loop unless stated.
+**`global_constants.ALPHA_S` chooses the running** (2026-12-23, on `claude/recoil-schemes`): "two_loop", alpha_s(M_Z) = 0.118, the default, or "one_loop", 0.1365.
+The user chose "two_loop", with shells only (`SHOWER: False`) for the next production; see section 4. A config from before, with `N0_KT_MIN: 0.5` and no `ALPHA_S`, is refused:
+add "one_loop" to repeat old results, as the brick suite does. The fits and numbers below are at one loop unless stated.
 
 ## 1. Motivation: the fits of a fixed coupling
 

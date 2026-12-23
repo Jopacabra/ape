@@ -142,10 +142,12 @@ class TestConfig(unittest.TestCase):
 
     def test_refused(self):
         self.assertEqual(load(lambda c: None, "import config").returncode, 0)
+        self.assertEqual(load(lambda c: c["global_constants"].pop("ALPHA_S"), "import config; assert config.constants.ALPHA_S == 'two_loop'").returncode, 0)
         for change, message in ((lambda c: c["global_constants"].update(G=2.1), "replaced by global_constants.ALPHA_MAX"),
                                 (lambda c: c["global_constants"].update(ALPHA_MAX=0.0), "must be positive"),
                                 (lambda c: c["global_constants"].update(ALPHA_S="fixed"), "Unknown global_constants.ALPHA_S"),
-                                (lambda c: c["global_constants"].update(ALPHA_S="two_loop"), "N0_KT_MIN must be at least 0.65"),  # The template has 0.5
+                                (lambda c: c["jet"]["tauf"].update(N0_KT_MIN=0.5), "N0_KT_MIN must be at least 0.65"),
+                                (lambda c: c["global_constants"].pop("ALPHA_S") and c["jet"]["tauf"].update(N0_KT_MIN=0.5), "must be at least 0.65"),
                                 (lambda c: c["jet"].update(RAD_MODEL="iso_analytic"), "Unknown jet.RAD_MODEL"),
                                 (lambda c: c["jet"].update(COL_MODEL="flow_lla"), "Unknown jet.COL_MODEL")):
             done = load(change, "import config")

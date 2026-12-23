@@ -108,8 +108,7 @@ def arm_config(arm):
     cfg["jet"]["pythia"].update(PTHATMIN=20, PTHATMAX=600, RAP_MAX=3.0, BOOST_MAX=3.0, SHOWER=a.get("shower", True), ISR=a.get("isr", True),
                                 MPI=a.get("mpi", True), FSR_TAUF_VETO=a.get("vacuum", True))
     cfg["jet"]["tauf"]["VACUUM"] = a.get("vacuum", True)
-    if a.get("two_loop") or a.get("high_cutoff"):
-        cfg["jet"]["tauf"]["N0_KT_MIN"] = TWO_LOOP_PTMIN
+    cfg["jet"]["tauf"]["N0_KT_MIN"] = TWO_LOOP_PTMIN if a.get("two_loop") or a.get("high_cutoff") else 0.5
     cfg["global_constants"]["ALPHA_S"] = "two_loop" if a.get("two_loop") else "one_loop"
     return cfg
 
