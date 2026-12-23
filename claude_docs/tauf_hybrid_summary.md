@@ -179,7 +179,9 @@ results by only a few percent, which is direct evidence that the seam is consist
 - **Energy in vacuum branchings:** N_0 conserves three-momentum, and its on-shell partons have more energy than their parent. A cascade of
   N_0 alone (tau_0 = 0.37 fm) gains 5.1 / 2.0 / 0.7% at 10 / 50 / 200 GeV. In vacuum the parent's virtuality would have to come from a
   recoiling partner, as in Pythia's dipoles. A single emitter has none. The pp reference has the same gain.
-- **Fit of ALPHA_MAX** (running coupling): started 2026-12-23 with the code of 96870f0, `coupling_fit/output_alpha_max_96870f0/` (not in git).
+- **Fit of ALPHA_MAX** (running coupling, 2026-12-23, code of 96870f0, stopped at 4424 events): hadrons 0.266 +- 0.055, ATLAS jets R = 0.4 0.157 +- 0.015. The running does
+  not clearly reduce the disagreement of hadrons and jets: at the hadrons' coupling the ATLAS jet R_AA is 0.79 of the data, 0.76 with fixed g. Details: `running_coupling.md`
+  section 7.
 - **Fits of the fixed coupling g, until 2026-12-23.** Last one for hadrons (2026-12-22, code of 2c3d14a: N_1 of gluons up to x = 1/2 and the new virtuality ceiling included): CMS charged
   hadrons, 30-50%, 19 - 165 GeV, 9324 events, `FRAME` "current": **g = 2.126 +- 0.100** (data 0.096, simulation 0.029), chi^2/ndf = 7.2/11,
   alpha_s = 0.36. 48 - 165 GeV alone: 1.938 +- 0.175. "birth": 2.124 +- 0.098. The fit of 2026-12-18 ("birth", older code) gave 2.176 +- 0.091;

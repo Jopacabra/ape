@@ -108,6 +108,14 @@ First estimates of the shift of ALPHA_MAX from 0.278, at the same loss of a 50 G
 
 ## 7. Open
 
-- One ALPHA_MAX for hadrons at 19 - 48 and 48 - 165 GeV and for the jets is the test of all this (fit started 2026-12-23, `coupling_fit/output_alpha_max_96870f0/`).
-- If it fails, that is a result: medium response, recoiling centres, and the interference that N_1 neglects (`coherence_and_angular_ordering.md`) are next.
+- **The running coupling does not clearly reduce the disagreement of hadrons and jets.** Fit of 2026-12-23 (`coupling_fit/output_alpha_max_96870f0/`, not in git), stopped by
+  the user at 4424 events, far from the target errors: the question was answered, a precise value is not needed yet.
+  - ALPHA_MAX: CMS hadrons 19 - 165 GeV 0.266 +- 0.055 (simulation 0.044), 48 - 165 GeV 0.154 +- 0.089; ATLAS jets R = 0.4 0.157 +- 0.015; CMS jets R = 0.4, 0.6, 1.0 0.152,
+    0.110, 0.101 (+- 0.03); ALICE charged-particle jets R = 0.4, 0.6 0.215 +- 0.049, 0.253 +- 0.081.
+  - Jet R_AA, model / data, at the coupling of the hadrons, fixed g (`output_jets_36dfc9f`) -> running, with the range from the error of the hadrons' coupling:
+    ATLAS 0.76 [0.70, 0.82] -> 0.79 [0.73, 0.87]; CMS R = 0.4 0.78 -> 0.85, 0.6 0.73 -> 0.78, 1.0 0.74 -> 0.77; ALICE R = 0.4 0.83 -> 0.87, 0.6 0.98 -> 1.02. All move the right
+    way, by less than the errors.
+  - ATLAS minus hadrons: 1.9 sigma, 2.5 before. Most of that change is the larger simulation error of this shorter fit, not better agreement.
+  - The hadron value still moved from 0.14 to 0.27 during the run. The surface describes the simulated ATLAS points poorly (chi2/ndf = 41.5/26).
+- Next candidates for the disagreement: medium response, recoiling centres, and the interference that N_1 neglects (`coherence_and_angular_ordering.md`).
 - A u = 0 option for hydro events (isotropic radiation) does not exist; the brick has `mode.BRICK.U`.
