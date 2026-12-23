@@ -93,7 +93,6 @@ jet:
         N0_KT_MIN: 0.5
         N0_ANGULAR_ORDERING: False
         N0_GTOQQ: False  # It ends the emitter, and the analytic spectra do not have it
-        N0_KAPPA: 1.0
     COL_MODEL: "None"
     elastic:
         Q_FACTOR: 3

@@ -47,8 +47,6 @@ ARMS = {
     # Vetoed shower + vacuum shells. "shells": overrides of jet.tauf settings.
     "shells_0.37": dict(fsr_mode="veto", tau0=0.37, shells={}),
     "shells_0.37_ao": dict(fsr_mode="veto", tau0=0.37, shells=dict(N0_ANGULAR_ORDERING=True)),
-    "shells_0.37_kappa0.5": dict(fsr_mode="veto", tau0=0.37, shells=dict(N0_KAPPA=0.5)),
-    "shells_0.37_kappa2": dict(fsr_mode="veto", tau0=0.37, shells=dict(N0_KAPPA=2.0)),
     "shells_0.1": dict(fsr_mode="veto", tau0=0.1, shells={}),
     "shells_0.3": dict(fsr_mode="veto", tau0=0.3, shells={}),
     "shells_0.6": dict(fsr_mode="veto", tau0=0.6, shells={}),

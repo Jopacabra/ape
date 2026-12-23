@@ -1235,46 +1235,54 @@ class ShellAccumulator:
         self.kt_min = float(s.N0_KT_MIN)
         if self.kt_min < vacuum_shower.KT_FLOOR:
             raise ValueError(f"N0_KT_MIN must be at least {vacuum_shower.KT_FLOOR} GeV.")
-        self.kappa = float(s.N0_KAPPA)
         self.tau0 = float(tau0) if tau0 is not None else 0.0
         self.birth = (particle.t_0, particle.x_0, particle.y_0, particle.z_0)
         self.pid = int(particle.id)
         self.angular_ordering = bool(s.N0_ANGULAR_ORDERING)
 
-        # Limits from the branching that made the parton. Its own emissions do not change them: its clock already orders them.
-        self.kt_max, self.q2_birth = float(particle.kt_max), float(particle.q2_max)
+        # Set by the branching that made the parton. Its own emissions do not change them: its clock already orders them.
+        self.kt_max, self.q2_source = float(particle.kt_max), float(particle.q2_source)
         self.theta_max = float(np.arccos(np.clip(1.0 - particle.xi_max, -1.0, 1.0)))
 
         # Channels: gluon emission, and g -> q qbar for each flavour
         pairs = self.is_gluon and s.N0_GTOQQ
         self.channels = [("g", 21)] + ([("qq", f) for f in vacuum_shower.FLAVOURS] if pairs else [])
-        E, q2, ao = self.E_birth, self.q2_birth, self.angular_ordering
-        self.n0 = self._fill(E, q2, ao)  # (channel, k_perp, omega)
+        E, ao = self.E_birth, self.angular_ordering
+        self.n0 = self._fill(E, True, ao)  # (channel, k_perp, omega)
 
-        # What the limits removed
-        no_ao = self._fill(E, q2, False) if ao else self.n0
-        free = self._fill(E, None, False) if np.isfinite(q2) or np.isfinite(self.kt_max) else no_ao
+        # What the parton's origin removed
+        no_ao = self._fill(E, True, False) if ao else self.n0
+        free = self._fill(E, False, False) if np.isfinite(self.q2_source) or np.isfinite(self.kt_max) else no_ao
         self.n0_filled = float(self.n0.sum())
         self.n0_removed_ao = float(no_ao.sum()) - self.n0_filled
-        self.n0_removed_ceiling = float(free.sum() - no_ao.sum())
-        self.emptied = (free.sum(axis=0) > 0.0) & (self.n0.sum(axis=0) == 0.0)
+        self.n0_removed_source = float(free.sum() - no_ao.sum())
+        self.n0_missing = free[0] - self.n0[0]  # gluons, (k_perp, omega)
 
-        self.neg_ceiling = 0.0      # |negative N_1| clipped in shells that the limits emptied of N_0
+        self.neg_source = 0.0       # |negative N_1| clipped only because N_0 was reduced
 
-    def _fill(self, E, q2_max, angular_ordering):
+    def _fill(self, E, source, angular_ordering):
         """vacuum_counts for every channel. d and u quarks have the same mass, so they share one evaluation."""
         done = {}
         for channel, flavour in self.channels:
             key = (channel, vacuum_shower.MASSES[flavour])
             if key not in done:
-                done[key] = self.vacuum_counts(E, channel, flavour, q2_max, angular_ordering)
+                done[key] = self.vacuum_counts(E, channel, flavour, source, angular_ordering)
         return np.array([done[c, vacuum_shower.MASSES[f]] for c, f in self.channels])
 
-    def vacuum_kt2_max(self, omega, E, channel, flavour, q2_max, angular_ordering):
+    def birth_factor(self, omega, E, k2):
+        """
+        Reduction of N_0 because the branching that made the parton took a time tau_1 itself: (tau_2 / (tau_1 + tau_2))^2 for an emission
+        with formation time tau_2. In virtualities 1 / (1 + Q_2^2 / q2_source)^2, with Q_2^2 = k_perp^2 / (x (1 - x)). 1 for partons that
+        do not come from a branching in the shells. See claude_docs/tauf_vacuum_shower.md, section 4.
+        """
+        x = omega / E
+        return (1.0 + k2 / (x * (1.0 - x) * self.q2_source)) ** -2
+
+    def vacuum_kt2_max(self, omega, E, channel, flavour, source, angular_ordering):
         """
         Upper limit on k_perp^2 for vacuum radiation at gluon (or quark) energy omega off a parton with energy E: the
-        smallest of the kinematic edge, the Pythia scale and virtuality ceiling, angular ordering, and the seam.
-        q2_max=None drops the Pythia scale and the ceiling. Negative or zero where nothing is allowed.
+        smallest of the kinematic edge, the scale handed over by Pythia, angular ordering, and the seam.
+        source=False drops Pythia's scale. Negative or zero where nothing is allowed.
 
         The kinematic edge k_perp < min(x, 1 - x) E keeps emissions in the parton's forward hemisphere, which depends on the
         frame. It is taken in the frame where the parton has rapidity 0: E -> p_T. N_0 is then the same at every rapidity.
@@ -1282,8 +1290,8 @@ class ShellAccumulator:
         x = omega / E
         _, _, _, k2, ok = kinematic_domain(x, E * self.sin_theta, self.kt_min, u_perp=0.0)
         k2 = np.where(ok, k2, 0.0)
-        if q2_max is not None:
-            k2 = np.minimum(np.minimum(k2, self.kt_max ** 2), x * (1.0 - x) * q2_max)
+        if source:
+            k2 = np.minimum(k2, self.kt_max ** 2)
         if angular_ordering:
             k2 = np.minimum(k2, (x * (1.0 - x) * E * self.theta_max) ** 2)
         m_b, m_c = self.channel_masses(channel, flavour)
@@ -1308,10 +1316,11 @@ class ShellAccumulator:
         w_min = np.sqrt(2.0) * self.kt_min / self.sin_theta
         return w_min, (self.x_end * E if channel == "g" and self.is_gluon else E - w_min)
 
-    def vacuum_counts(self, E, channel, flavour, q2_max, angular_ordering, n_nodes=8):
+    def vacuum_counts(self, E, channel, flavour, source, angular_ordering, n_nodes=8):
         """
         Expected number of vacuum branchings in every (k_perp, omega) shell. The k_perp integral, including its limits, is
-        exact (integrated running coupling); the omega integral uses n_nodes points over the allowed part of each shell.
+        exact (integrated running coupling), or with a birth_factor a Gauss-Legendre sum; the omega integral uses n_nodes points over the
+        allowed part of each shell. source=False leaves out what comes from the parton's origin: birth_factor and Pythia's scale.
         """
         out = np.zeros((self.n_kperp, self.n_omega))
         w_min, w_max = self.vacuum_omega_range(E, channel)
@@ -1322,37 +1331,44 @@ class ShellAccumulator:
         dl = np.log(hi[cols] / lo[cols]) / n_nodes
         omega = np.exp(np.log(lo[cols])[:, None] + dl[:, None] * (np.arange(n_nodes) + 0.5))  # (col, node)
         k2_hi = np.minimum(self.k_edges[1:, None, None] ** 2,
-                           self.vacuum_kt2_max(omega, E, channel, flavour, q2_max, angular_ordering))
+                           self.vacuum_kt2_max(omega, E, channel, flavour, source, angular_ordering))
         k2_lo = np.maximum(self.k_edges[:-1, None, None] ** 2, self.vacuum_kt2_min(omega, E, channel, flavour))
-        integral = np.where(k2_hi > k2_lo, vacuum_shower.alpha_s_integral(np.maximum(k2_hi, k2_lo))
-                            - vacuum_shower.alpha_s_integral(k2_lo), 0.0)
+        k2_hi = np.maximum(k2_hi, k2_lo)
+        if source and np.isfinite(self.q2_source):
+            t, w = np.polynomial.legendre.leggauss(6)
+            half = 0.5 * np.log(k2_hi / k2_lo)
+            k2 = k2_lo * np.exp(half * (t[:, None, None, None] + 1.0))  # (k2 node, k_perp, col, node)
+            integral = half * np.tensordot(w, vacuum_shower.alpha_s(k2) * self.birth_factor(omega, E, k2), axes=1)
+        else:
+            integral = vacuum_shower.alpha_s_integral(k2_hi) - vacuum_shower.alpha_s_integral(k2_lo)
         kernel = vacuum_shower.x_kernel(omega / E, self.is_gluon, channel)
         out[:, cols] = (kernel * integral).sum(axis=2) * dl / (2.0 * np.pi)
         return out
 
-    def vacuum_allowed(self, omega, kperp, E, channel, flavour, q2_max):
-        """Whether a vacuum branching (omega, k_perp) lies inside the region allowed for energy E and ceiling q2_max."""
+    def vacuum_allowed(self, omega, kperp, E, channel, flavour):
+        """Whether a vacuum branching (omega, k_perp) lies inside the region allowed for energy E."""
         w_min, w_max = self.vacuum_omega_range(E, channel)
         if not w_min < omega < w_max:
             return False
         return bool(self.vacuum_kt2_min(omega, E, channel, flavour) < kperp ** 2
-                    < self.vacuum_kt2_max(omega, E, channel, flavour, q2_max, self.angular_ordering))
+                    < self.vacuum_kt2_max(omega, E, channel, flavour, True, self.angular_ordering))
 
     def sample_vacuum(self, ik, iphi, iw, channel, flavour):
         """Draw (omega, phi, k_perp) from the vacuum spectrum that was filled into shell (ik, iphi, iw) at birth."""
-        E, q2_max = self.E_birth, self.q2_birth
+        E = self.E_birth
         w_min, w_max = self.vacuum_omega_range(E, channel)
         w_lo, w_hi = max(self.w_edges[iw], w_min), min(self.w_edges[iw + 1], w_max)
-        k_lo, k_hi = max(self.k_edges[ik], self.kt_min), min(self.k_edges[ik + 1], 0.5 * E, 0.5 * np.sqrt(q2_max))
+        k_lo, k_hi = max(self.k_edges[ik], self.kt_min), min(self.k_edges[ik + 1], 0.5 * E)
         if w_hi <= w_lo or k_hi <= k_lo:
             return None
         bound = vacuum_shower.x_kernel_bound(self.is_gluon, channel) * vacuum_shower.alpha_s(k_lo ** 2)
+        bound *= self.birth_factor(min(max(0.5 * E, w_lo), w_hi), E, k_lo ** 2)  # largest at the x closest to 1/2
         for n in (32, 512, 4096, 65536):  # Nearly all shells succeed in the first batch
             omega = np.exp(self.rng.uniform(np.log(w_lo), np.log(w_hi), n))
             k2 = np.exp(2.0 * self.rng.uniform(np.log(k_lo), np.log(k_hi), n))
-            density = vacuum_shower.x_kernel(omega / E, self.is_gluon, channel) * vacuum_shower.alpha_s(k2)
+            density = vacuum_shower.x_kernel(omega / E, self.is_gluon, channel) * vacuum_shower.alpha_s(k2) * self.birth_factor(omega, E, k2)
             ok = ((self.rng.random(n) * bound < density)
-                  & (k2 < self.vacuum_kt2_max(omega, E, channel, flavour, q2_max, self.angular_ordering))
+                  & (k2 < self.vacuum_kt2_max(omega, E, channel, flavour, True, self.angular_ordering))
                   & (k2 > self.vacuum_kt2_min(omega, E, channel, flavour)))
             if ok.any():
                 i = int(np.argmax(ok))
@@ -1647,25 +1663,27 @@ class ShellAccumulator:
         for the recoil (self.path). A g -> q qbar ends the parton in the past: the caller has to drop what it emitted later.
 
         Returns a list of dicts: "k" (3-momentum), "x" (position), "id", "first" (first of the two quarks of a
-        splitting), "vacuum" (drawn from N_0), and the new parton's limits "q2_max" and "xi_max".
+        splitting), "vacuum" (drawn from N_0), and "q2_source" and "xi_max" of the new parton.
         """
         n1 = np.where(mask2d[:, None, :], self.counts, 0.0)
         n0 = np.where(mask2d[None, :, :], self.n0, 0.0)
         self.counts = np.where(mask2d[:, None, :], 0.0, self.counts)
         E_filled = self._filled_at(mask2d)
         self.n0 = np.where(mask2d[None, :, :], 0.0, self.n0)
+        missing = np.where(mask2d, self.n0_missing, 0.0)
+        self.n0_missing = np.where(mask2d, 0.0, self.n0_missing)
 
         # Gluon channel: the two spectra interfere, so only their sum has to be positive
         total = n1 + n0[0][:, None, :] / self.n_phi
         pos, neg = np.clip(total, 0.0, None), -np.clip(total, None, 0.0)
-        neg_ceiling = float(neg.sum(axis=1)[self.emptied].sum())
-        self.neg_ceiling += neg_ceiling
+        neg_source = float(np.minimum(neg, missing[:, None, :] / self.n_phi).sum())
+        self.neg_source += neg_source
         if at_exit:
             self.N_exit += float(pos.sum())
-            self.neg_exit += float(neg.sum()) - neg_ceiling
+            self.neg_exit += float(neg.sum()) - neg_source
         else:
             self.N_released += float(pos.sum())
-            self.neg_clipped += float(neg.sum()) - neg_ceiling
+            self.neg_clipped += float(neg.sum()) - neg_source
 
         # Draw the emissions: (emission time, channel index, (omega, phi, k_perp), k around the birth axis, whether from N_0, N_1's
         # share). The sampling fails only in shells with a vanishing allowed sliver; that emission is lost.
@@ -1710,7 +1728,7 @@ class ShellAccumulator:
             # The number of emissions was set by the region allowed when the shell was filled. Where recoil has closed part of it
             # since, that part of the number has to go too.
             if from_vacuum:
-                allowed = all(self.vacuum_allowed(omega, kperp, e, channel, flavour, self.q2_birth) for e in energies)
+                allowed = all(self.vacuum_allowed(omega, kperp, e, channel, flavour) for e in energies)
             else:
                 allowed = all(self._medium_allowed(omega, kperp, e, mu) for e in energies)
             if not allowed:
@@ -1728,17 +1746,17 @@ class ShellAccumulator:
                 continue
             recoil = lambda q: medium_recoil(q, k, frame)
 
-            # Limits from the invariant mass of the released pair (massless, on-shell daughters)
+            # For the new partons, from the invariant mass of the released pair (massless, on-shell daughters)
             rest = recoil(p)
             w, E_rest = float(np.linalg.norm(k)), float(np.linalg.norm(rest))
             q2_split = max(2.0 * (w * E_rest - float(np.dot(k, rest))), 0.0)
             xi_split = 1.0 - float(np.dot(k, rest)) / max(w * E_rest, 1e-12)
             z = omega / E
             new = {"k": k, "x": x_em, "id": flavour, "first": True, "vacuum": bool(from_vacuum),
-                   "q2_max": self.kappa * z * q2_split, "xi_max": xi_split}
+                   "q2_source": z * q2_split, "xi_max": xi_split}
             emissions.append(new)
             if channel == "qq":  # The gluon ends here, with whatever it had left in its shells
-                emissions.append(dict(new, k=rest, id=-flavour, first=False, q2_max=self.kappa * (1.0 - z) * q2_split))
+                emissions.append(dict(new, k=rest, id=-flavour, first=False, q2_source=(1.0 - z) * q2_split))
                 self.split = True
                 break
             self._recoil(particle, t_em, recoil)
@@ -1757,6 +1775,6 @@ class ShellAccumulator:
         particle.rad_turn_angle = float(self.turn_angle)
         if self.vacuum:
             particle.rad_n0_filled = float(self.n0_filled)
-            particle.rad_n0_removed_ceiling = float(self.n0_removed_ceiling)
+            particle.rad_n0_removed_source = float(self.n0_removed_source)
             particle.rad_n0_removed_ao = float(self.n0_removed_ao)
-            particle.rad_neg_ceiling = float(self.neg_ceiling)
+            particle.rad_neg_source = float(self.neg_source)

@@ -205,7 +205,8 @@ class jet:
                              "A config from before 2026-12-23 without ALPHA_S meant 'one_loop'.")
         N0_ANGULAR_ORDERING = bool(_c.get('N0_ANGULAR_ORDERING', False))  # soft-gluon coherence for N_0
         N0_GTOQQ = bool(_c.get('N0_GTOQQ', True))  # g -> q qbar in N_0. False: these branchings are left out, also those the veto removes
-        N0_KAPPA = float(_c.get('N0_KAPPA', 1.0))  # virtuality ceiling factor: {1/2, 1, 2} is an NLL uncertainty band
+        if 'N0_KAPPA' in _c:
+            warnings.warn("jet.tauf.N0_KAPPA was removed and is ignored: a factor without a parameter replaces the virtuality ceiling of N_0.")
     # Without SHOWER, the veto has nothing to do but still hands over the scale of the hard process, below which the shells radiate
     if tauf.VACUUM and not (pythia.FSR_TAUF_VETO and RAD_MODEL == "tauf_aniso_nn"):
         raise ValueError("jet.tauf.VACUUM needs jet.pythia.FSR_TAUF_VETO (else radiation is double-counted), "

@@ -77,7 +77,6 @@ jet:  # Parameters for the jet production processes to be run
         VACUUM: True  # Add vacuum radiation (N_0) to the shells. Needs pythia.FSR_TAUF_VETO. See claude_docs/tauf_vacuum_shower.md.
         N0_KT_MIN: 0.5  # [GeV] Infrared k_perp cutoff of N_0, matched to Pythia's TimeShower:pTmin
         N0_ANGULAR_ORDERING: False  # Limit the vacuum radiation of each new parton to the angle of the branching that made it
-        N0_KAPPA: 1.0  # Factor on the inherited virtuality ceiling. Vary over {0.5, 1, 2} for an NLL uncertainty band; NOT a tuning parameter.
     COL_MODEL: "flow_sampled"  # Elastic module. "flow" (mean drift), "flow_sampled" (sampled kicks), or "None".
     elastic:  # Settings for COL_MODEL "flow_sampled". Block optional -- these are defaults.
         Q_FACTOR: 3  # Cutoff Q^2 = Q_FACTOR * E * mu. e^2 matches the sampled mean drift to the leading-log drift_integrand.

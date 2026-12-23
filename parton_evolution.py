@@ -33,7 +33,7 @@ def _record_vacuum_released(particle, released, emission_momenta_total, emission
     quarks start with the momentum from before those emissions, and radiate themselves from there on.
     """
     for e in released:
-        info = {key: e[key] for key in ("id", "first", "vacuum", "q2_max", "xi_max")}
+        info = {key: e[key] for key in ("id", "first", "vacuum", "q2_source", "xi_max")}
         n = bisect.bisect_right(emission_coords_total, e["x"][0], key=lambda x: x[0])
         if e["id"] != 21 and e["first"]:
             particle.rad_n_after_split += len(emission_coords_total) - n
