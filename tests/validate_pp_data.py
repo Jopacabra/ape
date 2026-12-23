@@ -38,6 +38,9 @@ ARMS = {
     # The infrared cutoff of N_0 is an uncertainty of the model. Only for shells alone: Pythia's shower has its own cutoff
     "glv_118_kt1.0": dict(title="shells only, 0.118, cutoff 1.0 GeV", shower=False, two_loop=True, kt_min=1.0),
     "glv_118_kt1.5": dict(title="shells only, 0.118, cutoff 1.5 GeV", shower=False, two_loop=True, kt_min=1.5),
+    # Only the partons of the hard process radiate: single-emitter GLV, no cascade
+    "glv_118_gen1": dict(title="shells only, 0.118, one generation", shower=False, two_loop=True, rad_gens=1),
+    "glv_118_gen1_kt1.5": dict(title="shells only, 0.118, one generation, cutoff 1.5 GeV", shower=False, two_loop=True, rad_gens=1, kt_min=1.5),
     "shells_bare": dict(title="Pythia + shells, no ISR, MPI", isr=False, mpi=False),
     # Controls, to find the origin of a difference
     "pythia_ape_had": dict(title="Pythia, hadronized by ape", vacuum=False),
@@ -111,6 +114,7 @@ def arm_config(arm):
     cfg["jet"]["pythia"].update(PTHATMIN=20, PTHATMAX=600, RAP_MAX=3.0, BOOST_MAX=3.0, SHOWER=a.get("shower", True), ISR=a.get("isr", True),
                                 MPI=a.get("mpi", True), FSR_TAUF_VETO=a.get("vacuum", True))
     cfg["jet"]["tauf"]["VACUUM"] = a.get("vacuum", True)
+    cfg["jet"]["RAD_GENS"] = a.get("rad_gens")
     cfg["jet"]["tauf"]["N0_KT_MIN"] = a.get("kt_min", TWO_LOOP_PTMIN if a.get("two_loop") or a.get("high_cutoff") else 0.5)
     cfg["global_constants"]["ALPHA_S"] = "two_loop" if a.get("two_loop") else "one_loop"
     return cfg
