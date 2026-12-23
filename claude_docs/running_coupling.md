@@ -4,6 +4,9 @@ Status (2026-12-23): implemented in all processes, `coupling.py`, on `claude/run
 `global_constants.ALPHA_MAX`, which replaced the fixed coupling `G`. There is no option for a fixed coupling. The tests that need one replace the functions
 of `coupling.py` (`tests/fixed_coupling.py`).
 
+**`global_constants.ALPHA_S` chooses the running** (2026-12-23, on `claude/recoil-schemes`): "one_loop", alpha_s(M_Z) = 0.1365, the default, or "two_loop", 0.118.
+The user chose "two_loop" with shells only (`SHOWER: False`) for the next production; see section 4. The fits and numbers below are at one loop unless stated.
+
 ## 1. Motivation: the fits of a fixed coupling
 
 Fit of 2026-12-23 (code of 36dfc9f, `FRAME` "current", no soft-parton limit, 9324 events, the same events for hadrons and jets;
@@ -38,12 +41,13 @@ over that range it is closer to a necessity for accuracy than an optional refine
 
 ## 3. The scale of each vertex
 
-One alpha_s(Q^2) everywhere: one loop from Pythia's alpha_s(M_Z) = 0.1365, thresholds at m_c and m_b, as N_0 had already.
+One alpha_s(Q^2) everywhere, with thresholds at m_c and m_b: one loop from Pythia's alpha_s(M_Z) = 0.1365, as N_0 had already, or two loops from 0.118
+(`ALPHA_S`). The choice applies to every vertex below, and to Pythia's final-state shower if it is on. ISR and MPI keep Pythia's own.
 
 | Vertex | Coupling | Frozen |
 |---|---|---|
-| Emission, N_0 | alpha_s(k_perp^2) | no gluons below `N0_KT_MIN` = 0.5 GeV |
-| Emission, N_1 | alpha_s of the k_perp that the gluon has at its emission: k, or k - q if it is scattered afterwards | below `N0_KT_MIN`, alpha_s = 1.6 |
+| Emission, N_0 | alpha_s(k_perp^2) | no gluons below `N0_KT_MIN` = 0.5 GeV (two loops: 0.65) |
+| Emission, N_1 | alpha_s of the k_perp that the gluon has at its emission: k, or k - q if it is scattered afterwards | below `N0_KT_MIN`, alpha_s = 1.6 (two loops: 1.25) |
 | Exchanged gluon, both vertices, N_1 and elastic | alpha_ex^2(q^2), alpha_ex = min(alpha_s(q^2), ALPHA_MAX), q^2 = -t | at ALPHA_MAX |
 | Debye mass | min(alpha_s((2 pi T)^2), ALPHA_MAX) | at ALPHA_MAX |
 
@@ -73,9 +77,16 @@ k - q, then scattered), the leading term of the spectrum is
 
 - The normalization is not free: alpha_s(M_Z) fixes it, for N_0, in Pythia, and at large q^2 here. 0.1365 is the value of Pythia's tune to LEP, the world average is
   0.118; it is not a prediction from first principles, but it is not ours to fit either. A factor K on it would contradict it at large q^2.
+- **0.118 at two loops is the principled choice** (user, 2026-12-23), independent of how the two compare with data: it is the measured alpha_s, while 0.1365 is an effective
+  value that belongs to Pythia's shower and its tune. Without that shower there is no reason to keep it. The form is Pythia's expansion in 1 / ln(Q^2 / Lambda^2), so that
+  the two showers still match if both are used.
+- **Two loops need a higher infrared cutoff,** `N0_KT_MIN` >= 0.65 GeV, which `config.py` enforces. The pole is at 0.38 GeV instead of 0.33, and alpha_s = 4.9 at 0.5 GeV.
+  Pythia's shower refuses 0.60 GeV and accepts 0.65, and ape's hook would then reject every event. The cutoff is a second effect of this choice, not a detail:
+  in pp it makes about half of the change in D(z) (`pp_comparison.md`).
 - alpha_s at one loop diverges at 0.33 GeV and the exchanged gluon has q ~ mu ~ 0.5 - 1 GeV, so something has to replace it there: a factor K would need a freezing
   value besides. ALPHA_MAX is that value, and one parameter is enough. CUJET2.0 (arXiv:1402.2956) does the same and finds 0.23 - 0.30.
-- **What it means.** ALPHA_MAX = 0.27 is reached at q = 4.7 GeV (0.23: 7.9, 0.30: 3.6, 0.35: 2.5, 0.40: 1.9 GeV). Most scatterings of a parton with 20 - 50 GeV see
+- **What it means.** ALPHA_MAX = 0.27 is reached at q = 4.7 GeV (0.23: 7.9, 0.30: 3.6, 0.35: 2.5, 0.40: 1.9 GeV). At two loops it is reached at 2.6 GeV (0.23: 4.0, 0.30: 2.1, 0.35: 1.6, 0.40: 1.3 GeV):
+  a fitted value cannot be carried over from one loop. Most scatterings of a parton with 20 - 50 GeV see
   a constant coupling. ALPHA_MAX is therefore the effective strength of a soft scattering, and absorbs what the model lacks (recoiling centres, magnetic
   exchange, higher orders in opacity, interference between emitters). It is no measurement of the infrared limit of QCD.
 - It has no equivalent in g: `config.py` refuses a config with `G`.
@@ -108,6 +119,7 @@ First estimates of the shift of ALPHA_MAX from 0.278, at the same loss of a 50 G
 
 ## 7. Open
 
+- **Two loops in the medium:** `ALPHA_MAX` has to be fitted again, and sections 5 and 6 were not repeated.
 - **The running coupling does not clearly reduce the disagreement of hadrons and jets.** Fit of 2026-12-23 (`coupling_fit/output_alpha_max_96870f0/`, not in git), stopped by
   the user at 4424 events, far from the target errors: the question was answered, a precise value is not needed yet.
   - ALPHA_MAX: CMS hadrons 19 - 165 GeV 0.266 +- 0.055 (simulation 0.044), 48 - 165 GeV 0.154 +- 0.089; ATLAS jets R = 0.4 0.157 +- 0.015; CMS jets R = 0.4, 0.6, 1.0 0.152,

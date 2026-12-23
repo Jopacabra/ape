@@ -32,7 +32,7 @@ jet:
 | Setting | Default | Meaning |
 |---|---|---|
 | `jet.pythia.FSR_TAUF_C1` | 1 | c_1 of the seam, used by the veto and the fill, and for where the shells' gluons appear |
-| `jet.tauf.N0_KT_MIN` | 0.5 GeV | infrared cutoff, equal to Pythia's `TimeShower:pTmin` |
+| `jet.tauf.N0_KT_MIN` | 0.5 GeV | infrared cutoff, equal to Pythia's `TimeShower:pTmin`. With `ALPHA_S` "two_loop" 0.65 GeV, also the lowest allowed |
 | `jet.tauf.N0_ANGULAR_ORDERING` | off | soft-gluon coherence for N_0 |
 | `jet.tauf.N0_GTOQQ` | on | g -> q qbar in N_0 |
 | `jet.tauf.N0_KAPPA` | 1 | factor on the virtuality ceiling. For an uncertainty band {1/2, 1, 2}, **not** a tuning parameter |
@@ -107,7 +107,7 @@ dN_0 / (dx dk_perp^2) = alpha_s(k_perp^2) / (2 pi) P(x) / k_perp^2
   - `N0_GTOQQ: False` leaves it out (2026-12-22), for comparisons with GLV: it ends the emitter, and no analytic result for the brick has it.
     The veto does not change, so with Pythia's shower its late g -> q qbar are removed and not refilled: a hole, by choice, in the medium and
     the pp reference alike. Early ones stay in Pythia.
-- **Running coupling** like Pythia's: one loop, alpha_s(M_Z) = 0.1365, thresholds at m_c and m_b. N_0 is then continuous
+- **Running coupling** like Pythia's: one loop, alpha_s(M_Z) = 0.1365, thresholds at m_c and m_b; with `global_constants.ALPHA_S` "two_loop", 0.118 at two loops in both. N_0 is then continuous
   with Pythia at the seam. N_1 keeps its fixed medium coupling; the mismatch is accepted.
 - **Kinematic window:** the same one as for N_1, with the infrared cutoff in place of the Debye mass:
   k_perp^2 < min(x, 1 - x)^2 E^2 - k_min^2.

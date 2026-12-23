@@ -1,14 +1,15 @@
 # pp at 5.02 TeV against data
 
 Made 2026-12-23 on `claude/recoil-schemes`, with the energy-conserving recoil. Script: `tests/validate_pp_data.py`. Output: `results/pp_data_comparison/`.
-It is a diagnostic. Nothing was tuned, and no production code changed.
+It is a diagnostic, and nothing was tuned. The choice of shells only with 0.118 (user, 2026-12-23) was made on principle, not because of this comparison.
 
 ## Setup
 - 5,000 hard events per arm (20,000 for plain Pythia), pT-hat 20 - 600 GeV, 20 hadronizations per event (one for plain Pythia), hadron level.
 - Data: jets of ATLAS, CMS and ALICE (charged), charged hadrons of CMS, D(z) of ATLAS. The last two are from HEPData, in `tests/pp_data/`.
 - One normalization K = model / data per arm, from the ATLAS jets of 79 - 400 GeV. Jet and hadron spectra are divided by it. D(z) has no free factor.
 - "0.1365" is today's one-loop coupling. "0.118" is alpha_s(M_Z) = 0.118 at two loops, in the shells and in Pythia's final-state shower alike.
-  It exists only inside the script. The shells-only arms and "no ISR, MPI" have neither ISR nor MPI.
+  In these runs it existed only inside the script. Since then it is the option `global_constants.ALPHA_S: "two_loop"`, which gives identical events (28 per arm
+  compared). The shells-only arms and "no ISR, MPI" have neither ISR nor MPI.
 
 **The 0.118 arms also have a higher infrared cutoff:** 0.65 GeV instead of 0.5, in N_0 and in Pythia's shower. This was forced, not chosen. At two loops
 alpha_s is 4.9 at 0.5 GeV. Pythia reports a too low pTmin for 0.60 GeV and accepts 0.65. ape's hook rejects every event with that flag, so

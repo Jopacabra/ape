@@ -77,6 +77,8 @@ test of section 5.
   scattering alike: alpha_s^2(q^2), frozen at `ALPHA_MAX`. Debye mass: at 2 pi T, at most `ALPHA_MAX`.
 - **`ALPHA_MAX` is the free parameter of the medium** instead of g. The normalization, alpha_s(M_Z), is Pythia's and N_0's. It acts as the effective strength of a soft
   scattering, not as a measured infrared limit of QCD.
+- **Next production: shells only (`SHOWER: False`) with alpha_s(M_Z) = 0.118 at two loops** (`ALPHA_S: "two_loop"`, `N0_KT_MIN: 0.65`), decided by the user on 2026-12-23 as the
+  principled choice, independent of the comparison with pp data. 0.1365 is an effective value of Pythia's shower. The default is still "one_loop", so a config has to ask for it.
 - N_1 at u = 0 replaces the removed `iso_analytic`; `flow_lla` is removed too.
 
 **Elastic scattering**
@@ -182,8 +184,8 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
   derivation.
 - **pp comparison** (section 4) was made before the change of N_0's edges, which reduces N_0 of forward partons.
 - **pp against data** (2026-12-23, `pp_comparison.md`): with today's coupling the shells fragment too softly, with and without Pythia's shower. alpha_s(M_Z) = 0.118 at
-  two loops removes most of it, but needs an infrared cutoff of 0.65 GeV, which gives about half of the effect in D(z). *Open:* the choice of the coupling and its
-  cutoff, and whether to drop Pythia's shower. Without ISR and MPI, jets below about 80 GeV are missing.
+  two loops removes most of it, but needs an infrared cutoff of 0.65 GeV, which gives about half of the effect in D(z). Without ISR and MPI, jets
+  below about 80 GeV are missing. *Open:* a pilot with shells only and 0.118 in the medium, then a new fit of `ALPHA_MAX`: values from one loop do not carry over.
 - **After the new recoil** (2026-12-23, `recoil_schemes.md`): not yet run in a hydro medium or for R_AA. All earlier medium results and fits of
   the coupling, with vacuum radiation, are from before it: jets then had too much energy, in the medium and in the pp reference. For later review: recoil exactly
   along the emitter (B') for N_0 and N_1, the density of dropped emissions, and the two infrared cutoffs.
