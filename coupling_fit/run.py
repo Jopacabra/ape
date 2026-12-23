@@ -246,9 +246,11 @@ def next_couplings(nodes, fits, limits):
 def run(args):
     with open(os.path.join(HERE, "settings.yml")) as f:
         settings = yaml.safe_load(f)
-    os.environ["APE_CONFIG"] = os.path.join(HERE, "ape_config.yml")
+    os.environ["APE_CONFIG"] = os.path.abspath(args.ape_config)
     with open(os.environ["APE_CONFIG"]) as f:
         ape_config = yaml.safe_load(f)
+    if args.max_events:
+        settings["run"]["MAX_EVENTS"] = args.max_events
     gen, rules = settings["generation"], settings["run"]
     size = gen["EVENTS_PER_CHUNK"]
     data = fitting.load_data(os.path.join(HERE, settings["fit"]["DATA"]), *settings["fit"]["PT_RANGE"])
@@ -323,6 +325,8 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", default=os.path.join(HERE, "output"), help="output directory (default: coupling_fit/output)")
+    parser.add_argument("--ape-config", default=os.path.join(HERE, "ape_config.yml"), help="model configuration (default: coupling_fit/ape_config.yml)")
+    parser.add_argument("--max-events", type=int, help="stop at this number of events (default: MAX_EVENTS in settings.yml)")
     parser.add_argument("--workers", type=int, help="number of processes (default: WORKERS in settings.yml)")
     parser.add_argument("--status", action="store_true", help="show the progress and exit")
     parser.add_argument("--fit-only", action="store_true", help="fit with the events there are and exit")

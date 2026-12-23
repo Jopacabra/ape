@@ -326,7 +326,8 @@ class TestWorkflow(unittest.TestCase):
             with (tempfile.TemporaryDirectory() as d, mock.patch.object(workflow, "generate", toy_generate), mock.patch("plasma.plasma"),
                   mock.patch.object(workflow, "fingerprint", lambda *a: {"code": {}}), mock.patch.object(workflow.Output, "say"),
                   mock.patch.object(workflow.yaml, "safe_load", fewer_fits)):
-                args = argparse.Namespace(out=d, workers=1, status=False, fit_only=False, retry_failed=False, accept_code_change=False)
+                args = argparse.Namespace(out=d, workers=1, status=False, fit_only=False, retry_failed=False, accept_code_change=False,
+                                          ape_config=os.path.join(PROJECT, "coupling_fit", "ape_config.yml"), max_events=None)
                 with self.assertRaises(KeyboardInterrupt):
                     workflow.run(args)
                 gc.collect()  # Releases the lock, as the end of the process does

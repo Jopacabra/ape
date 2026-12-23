@@ -1,0 +1,93 @@
+# ape_config.yml with the one-loop coupling, alpha_s(M_Z) = 0.1365, and its infrared cutoff of 0.5 GeV, for a comparison (2026-12-23).
+# Fixed configuration of the model for the coupling fit, made from the user_config.yml of 2026-12-17. Options are explained in
+# ../config.yml. Any change needs a new output directory (--out). The workflow checks this.
+mode:  # Operation mode flags
+      SEED: 1  # Initialization of Pythia. Has to be fixed: the hard events depend on it. Events are seeded by settings.yml.
+      VARY_POINT: True  # Determines if we vary the prod point or set it to (0,0)
+      NUM_HARD: 0  # Not used here, see settings.yml
+      KEEP_EVENT: False  # Keep plasma data for future analysis
+      WRITE_DATAFRAME: False  # Whether to write a dataframe with initial and final parton properties
+      WRITE_HEPMC: False  # Not used here
+      EVENT: ~/PycharmProjects/ape/stored_events/Duke_avg/pbpb_30_50_cent_10k/viscous_14_moments_evo.dat  # Event type string or path to hydro file
+      MAX_WORKERS: 0  # Not used here, see settings.yml
+      LOG_LEVEL: "INFO"  # Logging level. "INFO" or "DEBUG"
+soft_transport:  # Parameters for the hybrid transport medium model - freestreaming, hydro, frzout, & UrQMD
+    all:  # Global settings that control all or multiple transport models and / or their interfaces
+        GRID_MAX: 10  # [fm] Maximum hydro / Trento grid size -- width & height of grid is 2*GRID_MAX
+        GRID_STEP: 0.1  # [fm] Hydro & Trento grid step in fm. Default 0.15*NUCLEON_WIDTH from DukeQCD BA
+        TIME_STEP: 0.05  # [fm] Hydro / Trento time step in fm. Default 0.25*GRID_STEP fm from DukeQCD BA
+        TAU_FS: 0.37  # [fm] freestreaming time, also thermalization time. Default 0.37 fm.
+    trento: # Parameters used if Trento is run for initial conditions
+        NORM: 20  # Overall normalization factor for reduced thickness function (and thereby multiplicity)
+        PROJ1: 'Pb'  # Collisions species 1
+        PROJ2: 'Pb'  # Collisions species 2
+        NUCLEON_WIDTH: 0.92  # [fm] Gaussian nucleon width in fm. Default 0.92 fm from DukeQCD BA
+        CROSS_SECTION: 7.0  # [fm^2] Inelastic nucleon-nucleon cross section sigma_{NN} in fm^2 - Changes w/ beam energy
+        BMIN: None  # [fm] Minimum impact parameter. For no limits, set None.
+        BMAX: None  # [fm] Maximum impact parameter. For no limits, set None.
+        P: 0  # Nuclear overlap power parameter (default 0) -- Defines reduced thickness func.
+        K: 0.19  # Gamma distribution shape parameter k for nucleon fluctuations
+        V: 0.43  # [fm] Gaussian constituent width
+        NC: 6  # Number of nucleon constituents
+        DMIN: 0.81  # [fm] Minimum nucleon distance
+    hydro:  # Settings for hydrodynamic evolution
+        T_SWITCH: 0.151  # [GeV] Minimum temperature in GeV of all cells at which to cut off hydro evolution.
+        ETAS_MIN: 0.11  # eta/s at T0
+        ETAS_SLOPE: 1.6  # [GeV^-1] slope of (eta/s)(T) above T0
+        ETAS_CURV: -0.29  # curvature of (eta/s)(T) above T0 (see osu-hydro readme)
+        ZETAS_MAX: 0.032  # maximum value of zeta/s (at T0)
+        ZETAS_WIDTH: 0.024  # [GeV] width of (zeta/s)(T)
+        ZETAS_T0: 0.175  # [GeV] peak location of Cauchy (zeta/s)(T)
+    frzout:  # Settings for the frzout sampling -- controls multiplicity fed to UrQMD
+        MIN_SAMPLES: 10  # Minimum number of frzout samples to perform
+        MAX_SAMPLES: 10000  # Maximum number of frzout samples to perform
+        MIN_PARTICLES: 1000  # Minimum number of particles obtained to terminate frzout sampling loop before MAX_SAMPLES
+jet:  # Parameters for the jet production processes to be run
+    pythia:
+        TYPE: "dijet"  # Type of hard processes to run -- "dijet" or "gamma-jet"
+        PTHATMIN: 18  # [GeV] Lower values do not contribute to hadrons above 19.2 GeV
+        PTHATMAX: 700  # [GeV]
+        RAP_MIN: 0.0  # Minimum absolute value of rapidity for hard scattering plane.
+        RAP_MAX: 0.1  # Maximum absolute value of rapidity for hard scattering plane.
+        BOOST_MIN: 0.0  # Minimum absolute value of rapidity for hard process boost.
+        BOOST_MAX: 0.1  # Maximum absolute value of rapidity for hard process boost.
+        BIAS_POWER: 4  # Power of the bias function for hard scattering pThat
+        SHOWER: False  # Only Pythia's hard process: the shells make the whole shower, without ISR and MPI. True until 2026-12-23.
+        FSR_TAUF_VETO: True  # Veto final-state emissions that form after the medium's tau0. Optional. Use together with tauf.VACUUM, which refills them.
+        FSR_TAUF_C1: 1.0  # Emissions form at (parent's birth) + C1 * tau_f, tau_f = 2 E / Q^2. Also where the shells' gluons appear, after their window opens. Optional.
+    TAU_PROD: 0.01  # When the hard process occurs -- hard partons freestream until "TAU_FS". >= 0.01 fm.
+    DT: 0.1  # [fm] Timestep in lab frame used for parton propagation -- plasma properties assumed constant over dtau
+    T_HRG: 0.151  # [GeV] Temperature in GeV at which to consider the medium hadronized - cuts off medium interactions
+    K_F_DRIFT: 1.0  # Scale factor for flow drift effect - 1 is perturbative prediction in GW
+    RAP_MAX_EVOLVE: 2.4  # Maximum absolute value of initial rapidity or spacetime rapidity for which particles are evolved in the medium.
+    thermalization:
+        ENABLED: True  # Thermalize soft partons, needed with COL_MODEL "flow_sampled"
+        PU_OVER_MU: 3.0  # A parton is soft if its energy in the fluid's rest frame is below PU_OVER_MU * mu_Debye
+    RAD_MODEL: "tauf_aniso_nn"  # Choice of radiation module. "aniso_NN", "tauf_aniso_nn", or "None".
+    tauf:  # Settings for RAD_MODEL "tauf_aniso_nn" (formation-time ordered release). Block optional -- these are defaults.
+        RELEASE_PHASE: 6.283185307179586  # Shells release every RELEASE_PHASE * tau_f of path. 2 pi keeps windows positive at leading log.
+        N_KPERP: 12  # Number of log-spaced k_perp shells, MU_FLOOR to E/2 at birth
+        N_PHI: 16  # Number of phi bins (birth frame)
+        N_OMEGA: 20  # Number of log-spaced gluon-energy shells, sqrt(2)*MU_FLOOR to E at birth
+        N_KSUB: 3  # k_perp sub-slices per shell where the spectrum is evaluated (resolves the k > mu, k < kmax edges)
+        N_WSUB: 2  # omega sub-slices per shell (emulator points per step = N_KPERP*N_KSUB x N_OMEGA*N_WSUB)
+        MU_FLOOR: 0.15  # [GeV] Lowest Debye mass used as a persistent floor for the kinematic window of radiation
+        FRAME: "current"  # Axis for emitted momenta: "birth" (GLV jet axis) or "current" (parent direction at emission). "birth" until 2026-12-22.
+        EXIT_RELEASE: True  # At medium exit, release the positive part of unreleased shells
+        VACUUM: True  # Add vacuum radiation (N_0) to the shells. Needs pythia.FSR_TAUF_VETO. See claude_docs/tauf_vacuum_shower.md.
+        N0_KT_MIN: 0.5  # [GeV] Infrared k_perp cutoff of N_0, matched to Pythia's TimeShower:pTmin
+        N0_ANGULAR_ORDERING: False  # Limit the vacuum radiation of each new parton to the angle of the branching that made it
+        N0_KAPPA: 1.0  # Factor on the inherited virtuality ceiling. Vary over {0.5, 1, 2} for an NLL uncertainty band; NOT a tuning parameter.
+    COL_MODEL: "flow_sampled"  # Elastic module. "flow" (mean drift), "flow_sampled" (sampled kicks), or "None".
+    elastic:  # Settings for COL_MODEL "flow_sampled". Block optional -- these are defaults.
+        Q_FACTOR: 3  # Cutoff Q^2 = Q_FACTOR * E * mu. e^2 matches the sampled mean drift to the leading-log drift_integrand.
+        CUTOFF_FRAME: "rest"  # "rest": cut the transfer in the scattering centres' rest frame, |Q'|^2 < Q^2 with E' = gamma (1 - u_z) E. "lab": q_perp < Q.
+    RAD_GENS: null  # Generations that radiate; null = no limit. 10 until 2026-12-23, when Pythia's shower still made the first ones.
+    hadronization:
+        FRAG: False  # Whether to run fragmentation hadronization
+        STRING: True  # Whether to run string hadronization
+        COLOR_FLOW:  False  # Whether to retain Pythia shower & color connections of radiation for string hadronization
+global_constants:  # Physical constants to be set by the user.
+    ALPHA_S: "one_loop"  # Running coupling of every vertex: "two_loop", alpha_s(M_Z) = 0.118, or "one_loop", 0.1365. See config.yml.
+    ALPHA_MAX: 0.27  # Not used here: the fit sets it
+    ROOT_S: 5020  # [GeV] sqrt(s) in GeV of collision system - also change Trento cross-section!
