@@ -81,8 +81,9 @@ everywhere, hard emissions are far too frequent.</li>
 <li>The coupling runs as in Pythia, so the spectrum is continuous where Pythia hands over.</li>
 <li><span class="math-tex">\(g\to q\bar q\)</span> is included, in vacuum only.</li>
 <li><span class="math-tex">\(N_0\)</span> is released with the first window, as the sum <span class="math-tex">\(N_0+N_1\)</span>. Negative <span class="math-tex">\(N_1\)</span> then removes real vacuum gluons.</li>
-<li>Each new parton inherits an upper limit on its virtuality from the branching that made it. Independent emission is valid only when
-successive virtualities are strongly ordered, and without the limit the same configuration could be produced twice.</li>
+<li>The branching that made a parton took a formation time <span class="math-tex">\(\tau_1\)</span> itself. The <span class="math-tex">\(N_0\)</span> of the new parton is multiplied by
+<span class="math-tex">\([\tau_2/(\tau_1+\tau_2)]^2\)</span>, with <span class="math-tex">\(\tau_2\)</span> the formation time of its own emission, which removes what would form faster. <span class="math-tex">\(\tau_1\)</span> is fixed at birth.
+For the emissions of one parton, its clock does the same job.</li>
 </ul>
 <h3>3.4 The boundary with Pythia</h3>
 <p>An emission belongs to Pythia if it forms before <span class="math-tex">\(\tau_0\)</span>, and to our shower otherwise. It forms at</p>
@@ -308,7 +309,7 @@ spectrum, 100 GeV), becomes:</p>
 the emitted one, so <span class="math-tex">\(N_0\)</span> stops at <span class="math-tex">\(x = 1/2\)</span>. <span class="math-tex">\(N_1\)</span> treats the emitted gluon as distinct from its parent and extends to <span class="math-tex">\(x\to1\)</span>. Its
 negative part there finds no vacuum radiation. This is a real inconsistency between the two spectra, and it is not resolved yet.</p>
 <p>These numbers are expectation values for a fixed emitter, with <span class="math-tex">\(N_0\)</span> in the cells from the start (<span class="math-tex">\(\tau_0=0\)</span>). With <span class="math-tex">\(\tau_0\)</span> = 0.37 fm, 0.5%
-is left for quarks at 2 fm and nothing changes otherwise. The inherited virtuality limits (section 3.3) remove <span class="math-tex">\(N_0\)</span> from further cells
+is left for quarks at 2 fm and nothing changes otherwise. The reduction of a new parton's <span class="math-tex">\(N_0\)</span> (section 3.3) affects further cells
 and can leave more negative <span class="math-tex">\(N_1\)</span> uncompensated.</p>
 <h3>4.6 Where we differ from textbook GLV</h3>
 <p><strong>Sub-eikonal terms (T2 - T4).</strong> In a medium at rest, the spectrum of arXiv:2406.14628 contains two terms beyond GLV, T3 and T4, which
@@ -474,8 +475,8 @@ as it should. <span class="math-tex">\(N_1\)</span> then varies with rapidity by
 </table></figure>
 <p><strong>Comparison with Pythia in pp.</strong> Parton-level jets (anti-<span class="math-tex">\(k_T\)</span>, <span class="math-tex">\(R = 0.4\)</span>, <span class="math-tex">\(p_T\)</span> = 40 - 160 GeV) have 1.2 - 1.3 times Pythia's
 multiplicity and about 1.15 - 1.2 times its mean mass. The likely reason is wide-angle radiation: a single GLV emitter fills its whole
-forward hemisphere, while Pythia divides each colour dipole between its two ends. Varying the virtuality limit by a factor of two
-moves the multiplicity between 0.8 and 1.5 times Pythia's, which is a fair measure of the model's uncertainty. These numbers predate a
+forward hemisphere, while Pythia divides each colour dipole between its two ends. With the sharp virtuality limit used
+until 2026-12-24, varying it by a factor of two moved the multiplicity between 0.8 and 1.5 times Pythia's. These numbers predate the smooth factor of section 3.3 and a
 small change in the limits of <span class="math-tex">\(N_0\)</span> that mainly affects forward partons.</p>
 <p><strong>Next steps</strong></p>
 <ol>

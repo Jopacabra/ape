@@ -128,12 +128,12 @@ test of section 5.
 - N_0 + N_1 are released together when the first window closes, so that medium suppression removes real vacuum emissions
   instead of being clipped. There is no separate release phase for N_0 any more: it only served to place gluons earlier.
 - A g -> q qbar ends the gluon when it happens. Whatever the gluon emitted later is dropped, and the quarks take over.
-- Every daughter inherits a virtuality ceiling, because independent emissions are valid only for strongly ordered
-  virtualities. kappa in {1/2, 1, 2} is its uncertainty band, not a tuning parameter.
-- The ceiling is fixed at birth (2026-12-22). A parton's own emissions, N_0 or N_1, do not lower it: its clock already orders them, and off one
-  emitter they are independent (`tauf_vacuum_shower.md` section 4).
+- **Birth factor** (2026-12-24): N_0 of a daughter is multiplied by (tau_2 / (tau_1 + tau_2))^2, because the branching that made it took tau_1 itself. No parameter. It replaces the
+  sharp virtuality ceiling and `N0_KAPPA`. *To revisit:* the user adopted it for now, the argument is not settled (`tauf_vacuum_shower.md` section 4).
+- It is fixed at birth. A parton's own emissions, N_0 or N_1, do not add to it: its clock already orders them, and off one
+  emitter they are independent.
 - Partons from Pythia get the scale where their shower *started*, not `event[i].scale()`, which would lose vetoed emissions.
-- N_1 is never limited: its virtuality comes from the medium after the daughter exists.
+- N_1 of a daughter has no birth factor yet. The part that moves gluons of N_0 should have it, the radiation caused by the scattering should not (section 5).
 - `RAD_GENS` counts the generations that radiate, N_0 and N_1 alike (2026-12-20); later ones only scatter. `null`, no limit, is the
   standard. `RAD_GENS = 1` (only the handed-over partons radiate) is meant to stay close to single-emitter GLV.
 - Emissions that recoil has made impossible are dropped, not sampled again, for N_0 and N_1 (since 2026-12-23). Their expected numbers cover the whole phase space
@@ -188,8 +188,9 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
   below about 80 GeV are missing. A pilot in the 30-50% hydro event
   with shells only and 0.118 (2026-12-23, 100 events, `evolve_jet.py`) ran without errors; it tested the workflow, not the physics. Values of `ALPHA_MAX` from one loop do not carry over.
 - **Default `ALPHA_MAX` = 0.36, preliminary** (2026-12-23, shells only, two loops, stopped at 12770 events): CMS hadrons 19 - 165 GeV 0.358 +- 0.084, 48 - 165 GeV 0.226 +- 0.100,
-  ATLAS jets R = 0.4 0.253 +- 0.026. At the hadrons' value the ATLAS jet R_AA is 0.88 of the data. A precise fit waits until these are settled: whether `N0_KAPPA` should
-  exist, N_1 where the virtuality ceiling has removed N_0, and `N0_KT_MIN`. Details: `running_coupling.md` section 7.
+  ATLAS jets R = 0.4 0.253 +- 0.026. At the hadrons' value the ATLAS jet R_AA is 0.88 of the data. A precise fit waits until these are settled: N_1 where the
+  birth factor has reduced N_0, and `N0_KT_MIN`. This value is from before the birth factor. Details: `running_coupling.md` section 7.
+- **Birth factor in N_1** (2026-12-24, `tauf_vacuum_shower.md` section 4): the form at u = 0 is derived, to be decided and implemented; T2 - T4 and the flow term are not derived.
 - **After the new recoil** (2026-12-23, `recoil_schemes.md`): no R_AA with useful precision yet. All earlier medium results and fits of
   the coupling, with vacuum radiation, are from before it: jets then had too much energy, in the medium and in the pp reference. For later review: recoil exactly
   along the emitter (B') for N_0 and N_1, the density of dropped emissions, and the two infrared cutoffs.

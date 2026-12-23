@@ -87,9 +87,9 @@ $$
 - The coupling runs as in Pythia, so the spectrum is continuous where Pythia hands over.
 - $g\to q\bar q$ is included, in vacuum only.
 - $N_0$ is released with the first window, as the sum $N_0+N_1$. Negative $N_1$ then removes real vacuum gluons.
-- Each new parton inherits an upper limit on its virtuality from the branching that made it. Independent emission is valid only when
-  successive virtualities are strongly ordered, and without the limit the same configuration could be produced twice. The limit is fixed at birth. For the emissions of one parton, its clock
-  does the same job.
+- The branching that made a parton took a formation time $\tau_1$ itself. The $N_0$ of the new parton is multiplied by
+  $[\tau_2/(\tau_1+\tau_2)]^2$, with $\tau_2$ the formation time of its own emission, which removes what would form faster. $\tau_1$ is fixed at birth.
+  For the emissions of one parton, its clock does the same job.
 
 ### 3.4 The boundary with Pythia
 
@@ -249,7 +249,7 @@ no vacuum radiation. The reasoning is in `tauf_vacuum_shower.md`, section 3. In 
 gluons in $N_1$ and 15% of their energy.
 
 These numbers are expectation values for a fixed emitter, with $N_0$ in the cells from the start ($\tau_0=0$). With $\tau_0$ = 0.37 fm, 0.5%
-is left for quarks at 2 fm and nothing changes otherwise. The inherited virtuality limits (section 3.3) remove $N_0$ from further cells
+is left for quarks at 2 fm and nothing changes otherwise. The reduction of a new parton's $N_0$ (section 3.3) affects further cells
 and can leave more negative $N_1$ uncompensated.
 
 ### 4.6 Where we differ from textbook GLV
@@ -343,8 +343,8 @@ of GLV's negative region.
 
 **Comparison with Pythia in pp.** Parton-level jets (anti-$k_T$, $R = 0.4$, $p_T$ = 40 - 160 GeV) have 1.2 - 1.3 times Pythia's
 multiplicity and about 1.15 - 1.2 times its mean mass. The likely reason is wide-angle radiation: a single GLV emitter fills its whole
-forward hemisphere, while Pythia divides each colour dipole between its two ends. Varying the virtuality limit by a factor of two
-moves the multiplicity between 0.8 and 1.5 times Pythia's, which is a fair measure of the model's uncertainty. These numbers predate a
+forward hemisphere, while Pythia divides each colour dipole between its two ends. With the sharp virtuality limit used
+until 2026-12-24, varying it by a factor of two moved the multiplicity between 0.8 and 1.5 times Pythia's. These numbers predate the smooth factor of section 3.3 and a
 small change in the limits of $N_0$ that mainly affects forward partons.
 
 **Next steps**
