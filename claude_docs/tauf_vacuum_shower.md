@@ -35,7 +35,7 @@ jet:
 | `jet.tauf.N0_KT_MIN` | 0.5 GeV | infrared cutoff, equal to Pythia's `TimeShower:pTmin`. With `ALPHA_S` "two_loop" 0.65 GeV, also the lowest allowed |
 | `jet.tauf.N0_ANGULAR_ORDERING` | off | soft-gluon coherence for N_0 |
 | `jet.tauf.N0_GTOQQ` | on | g -> q qbar in N_0 |
-| `jet.tauf.N0_SOFT` | off | soft limit of the splitting functions, as in N_1, and no g -> q qbar. Needs `SHOWER: False` |
+| `jet.tauf.N0_SOFT` | on in `config.yml` and the coupling fit, off if the entry is missing | soft limit of the splitting functions, as in N_1, and no g -> q qbar. Needs `SHOWER: False` |
 
 ### Hard process only (2026-12-21)
 
@@ -90,8 +90,8 @@ no jump at the seam. c_1 = pi, the centre of the release window, would be a fair
 
 dN_0 / (dx dk_perp^2) = alpha_s(k_perp^2) / (2 pi) P(x) / k_perp^2
 
-- **Full leading-order kernels** by default, which reduce to the GLV vacuum term 2 C_R / x for soft gluons.
-- **`N0_SOFT: True` uses that soft limit itself** (2026-12-24), so that N_0 and N_1 are the same approximation: N_1 moves gluons of N_0 with the weight 2 C_R / x, which with
+- **Full leading-order kernels** with Pythia's shower, which reduce to the GLV vacuum term 2 C_R / x for soft gluons.
+- **`N0_SOFT: True` uses that soft limit itself** (the baseline for shells only since 2026-12-24), so that N_0 and N_1 are the same approximation: N_1 moves gluons of N_0 with the weight 2 C_R / x, which with
   the full kernel is not what N_0 filled in. The prefactors are then identical, alpha_s C_R / (pi^2 x k_perp^2) per dx d^2k.
   - *Range in x:* that of N_1, up to 1/2 off a gluon and up to the kinematic edge off a quark. The quark is where the soft form is least valid: N_0 of a 100 GeV quark
     has 90 GeV instead of 59 GeV (`N0_KT_MIN` = 0.65 GeV, two loops), 41 GeV of it in gluons above E / 2. For a gluon it is 101 instead of 95 GeV.

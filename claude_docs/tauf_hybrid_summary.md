@@ -43,7 +43,7 @@ only because it improves the agreement, and do not take agreement as proof that 
 | Vacuum radiation in the same shells, g -> q qbar, inherited limits | `ShellAccumulator`, `vacuum_shower.py` | `tests/test_vacuum_shells.py` |
 | pp reference through the same shells without medium | `parton_evolution.evolve_event_in_vacuum` | - |
 
-The vacuum part is off by default and needs both `jet.pythia.FSR_TAUF_VETO` and `jet.tauf.VACUUM`. It has been tested in pp
+The vacuum part needs both `jet.pythia.FSR_TAUF_VETO` and `jet.tauf.VACUUM`, on in `config.yml` since 2026-12-24 and off in a config without them. It has been tested in pp
 at parton level. In a medium it has only run in two single trial events (2026-12-15), made before the frame fix, and in the small
 test of section 5.
 
@@ -124,7 +124,7 @@ test of section 5.
   (2026-12-21, `tauf_vacuum_shower.md` section 1).
 
 **Vacuum radiation**
-- Full leading-order kernels and running coupling, continuous with Pythia at the seam.
+- **Shells only, with N_0 in the soft form of N_1** is the baseline (`N0_SOFT`, user, 2026-12-24): no g -> q qbar. With Pythia's shower: full leading-order kernels, continuous with it at the seam.
 - For gluons, N_0 and N_1 both end at x = 1/2 (N_1 since 2026-12-22): the gluons are identical, and the shower follows the harder one as the emitter, with its
   clock (`tauf_vacuum_shower.md` section 3).
 - N_0 + N_1 are released together when the first window closes, so that medium suppression removes real vacuum emissions
@@ -190,7 +190,7 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
   with shells only and 0.118 (2026-12-23, 100 events, `evolve_jet.py`) ran without errors; it tested the workflow, not the physics. Values of `ALPHA_MAX` from one loop do not carry over.
 - **Default `ALPHA_MAX` = 0.36, preliminary** (2026-12-23, shells only, two loops, stopped at 12770 events): CMS hadrons 19 - 165 GeV 0.358 +- 0.084, 48 - 165 GeV 0.226 +- 0.100,
   ATLAS jets R = 0.4 0.253 +- 0.026. At the hadrons' value the ATLAS jet R_AA is 0.88 of the data. A precise fit waits until
-  `N0_KT_MIN` is settled. This value is from before the virtuality ceiling was removed. Details: `running_coupling.md` section 7.
+  `N0_KT_MIN` is settled. This value is from before the virtuality ceiling was removed and N_0 got the soft form. Details: `running_coupling.md` section 7.
 - **Without the virtuality ceiling** (2026-12-24): in pp the rate of parton-level jets (R = 0.4, 40 - 160 GeV) falls from 0.83 - 0.94 to 0.53 - 0.60 of Pythia's, and the energy of a 100 GeV gluon outside 0.4 rad
   grows from 0.20 to 0.23 at `N0_KT_MIN` = 1.5 GeV and from 0.21 to 0.32 at 0.65 GeV. Against pp data (shells only, 0.118, `pp_comparison.md`)
   the rate of R = 0.4 jets changes by a factor 1.5 between cutoffs of 0.65 and 1.5 GeV, jets of R = 1.0 relative to R = 0.2 are 1.75 to 1.09 of the data (0.80 before), and no cutoff describes
@@ -236,8 +236,9 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
     depends on x -> 1).
   - *Possible next step, not decided:* the full-x result at first order in opacity in a static medium as a comparison in the brick suite. Starting points,
     not read yet: arXiv:1804.07593 (gluon jets), 1103.1074 and 1109.5619, 1903.06170 (all channels). No full-x result with flow is known to us.
-- **The soft form everywhere is an option** (`N0_SOFT`, 2026-12-24; planned by the user since 2026-12-22): N_0 uses P(x) = 2 C_R / x like N_1, without g -> q qbar, with shells only, so all
-  radiation is the same approximation at all times (`tauf_vacuum_shower.md` section 3). Off by default. *To be decided:* whether it becomes the baseline. The other parts of the soft limit
+- **The soft form everywhere** (`N0_SOFT`, 2026-12-24; planned by the user since 2026-12-22): N_0 uses P(x) = 2 C_R / x like N_1, without g -> q qbar, with shells only, so all
+  radiation is the same approximation at all times (`tauf_vacuum_shower.md` section 3). **It is the baseline** (user, 2026-12-24): on in `config.yml` and in the configs of the coupling
+  fit. A config without the entry still gets the full kernel (`config.py`). The other parts of the soft limit
   above (the emitter's scattering after the split, 1 - x in the formation time) are the same for N_0 and N_1, up to the seam, which it does not have.
 - **Older radiation models:** `aniso_NN` still conserves three-momentum, not energy, and lets a gluon emit the harder gluon.
 - **Soft heavy quarks** are evolved with massless kinematics, also near and below their mass, where `EMIN` used to stop them.
