@@ -245,7 +245,11 @@ radiation (from memory, not read yet).
 - *N_1 of the same shell* goes on being released while N_0 waits. When the clock starts again, the shell gets a new window, and both share it. The phase of N_1 still counts from
   the birth: it belongs to l = k - q, not to k.
 - *Resolution:* the mask goes shell by shell, at the centre of the part above `N0_KT_MIN`. The limit of N_1 is exact. At T = 0.3 GeV, mu = 0.69 GeV lies in the lowest shell, below its centre, and nothing waits.
-- *Known approximation:* N_1 at k_perp above the limit still contains gluons from l below it. Taking them out needs the gluon mass in every propagator and phase of GLV. It is not put in some of them only.
+- **Known double count** (left as it is, user, 2026-12-24): N_1 at k_perp above the limit still contains gluons that were scattered up from l = k - q below it. They are not taken out of N_0,
+  which still holds them, waiting. So a screened gluon can be emitted twice: by N_1 after the scattering, and by N_0 when the mask lifts. The overlap is not new: before the shared limit, N_0
+  between `N0_KT_MIN` and mu had it too. Its size is not measured. Two ways out, neither tried:
+  - Only l above the limit in N_1. This cuts the C^2 and C.H terms of T1; what it means for the flow term and T2 - T4 is not worked out.
+  - The gluon mass in every propagator and phase of GLV. Not in some of them only.
 - `rad_n0_screened` records the expected number of vacuum branchings that had to wait.
 
 **Size.** Expected gluons of a 100 GeV gluon in a 4 fm brick, one generation, no recoil, `N0_KT_MIN` = 0.65 GeV, soft N_0 (6.45 gluons):

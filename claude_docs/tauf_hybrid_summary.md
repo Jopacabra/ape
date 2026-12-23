@@ -128,7 +128,7 @@ test of section 5.
 - For gluons, N_0 and N_1 both end at x = 1/2 (N_1 since 2026-12-22): the gluons are identical, and the shower follows the harder one as the emitter, with its
   clock (`tauf_vacuum_shower.md` section 3).
 - **One lower limit of k_perp** (user, 2026-12-24): max(mu, `N0_KT_MIN`) in the medium for N_0 and N_1, `N0_KT_MIN` outside. N_0 below mu is screened, not lost: its clock starts again when mu(T) has fallen
-  below its k_perp, or at the exit. Until then it has no interaction with the medium: in the hydro event these gluons miss 25 - 30% of the scattering centres. N_1 above the limit still contains gluons scattered up from below it: a known approximation (`tauf_vacuum_shower.md` section 4).
+  below its k_perp, or at the exit. Until then it has no interaction with the medium: in the hydro event these gluons miss 25 - 30% of the scattering centres. Details: `tauf_vacuum_shower.md` section 4.
 - N_0 + N_1 are released together when the first window closes, so that medium suppression removes real vacuum emissions
   instead of being clipped. There is no separate release phase for N_0 any more: it only served to place gluons earlier.
 - A g -> q qbar ends the gluon when it happens. Whatever the gluon emitted later is dropped, and the quarks take over.
@@ -177,6 +177,8 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
   in `config.py`, and take the azimuth of the flow in the basis that turns with the parent.
 - **Angular ordering of N_0** (off by default): to be decided on physics, see `tauf_vacuum_shower.md` section 7.
 - **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
+- **Double count of screened gluons** (noted 2026-12-24, left as it is): N_1 above the lower limit contains gluons scattered up from below it, which N_0 still holds and emits when the mask lifts. Size not
+  measured (`tauf_vacuum_shower.md` section 4).
 - **Overlap of N_1 with elastic scattering (pinned indefinitely, 2026-12-16):** the first elastic kick of a vacuum gluon is also part of
   N_1. A first-order double count of about 19% of N_1 in a 4 fm brick (8% when gluons appeared at pi tau_f). It changes the
   k_perp shape, not the number of gluons. No correction for now: consistency of the shower picture comes before any change
