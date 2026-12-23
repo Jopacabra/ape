@@ -27,9 +27,8 @@ TAU0 = 0.37  # [fm] Where the seam is, in arms with Pythia's shower: tau_0 of th
 HADRONIZATIONS = 20
 SEED = 20261223
 
-# shower: whether Pythia showers before the seam. two_loop: alpha_s(M_Z) = 0.118 at two loops for all final-state radiation, instead of 0.1365 at one loop.
-# It comes with a higher infrared cutoff, TWO_LOOP_PTMIN instead of 0.5 GeV, in Pythia's shower and in N_0: Pythia finds 0.6 GeV too close to its Lambda, and
-# raises a flag for which ape's hook rejects every event (scattering() then never returns). alpha_s would be 4.9 at 0.5 GeV.
+# shower: whether Pythia showers before the seam. two_loop: global_constants.ALPHA_S = "two_loop", alpha_s(M_Z) = 0.118, for all final-state radiation, instead of 0.1365 at one loop.
+# It comes with a higher infrared cutoff, TWO_LOOP_PTMIN instead of 0.5 GeV, in Pythia's shower and in N_0 (config.py).
 ARMS = {
     "pythia": dict(title="Pythia", plain=True),
     "shells": dict(title="Pythia + shells"),
@@ -102,31 +101,6 @@ def load_data():
 ##############
 # Generation #
 ##############
-def alpha_s_two_loops(alpha_mz=0.118, m_z=91.188, m_b=4.8, m_c=1.5, q_min=0.6):
-    """alpha_s(Q^2) at two loops with thresholds, in the form of Pythia's AlphaStrong with alphaSorder = 2. Constant below q_min."""
-    b0 = {n: 12.0 * np.pi / (33.0 - 2.0 * n) for n in (3, 4, 5)}
-    b1 = {5: 348.0 / 529.0, 4: 462.0 / 625.0, 3: 64.0 / 81.0}
-
-    def value(Q, n, L):
-        x = 2.0 * np.log(Q / L)
-        return b0[n] / x * (1.0 - b1[n] * np.log(x) / x)
-
-    def match(Q, n, a):
-        lo, hi = 1e-3, 0.99 * Q / np.exp(0.5)  # alpha_s rises with Lambda there
-        for _ in range(100):
-            mid = 0.5 * (lo + hi)
-            lo, hi = (mid, hi) if value(Q, n, mid) < a else (lo, mid)
-        return lo
-    L5 = match(m_z, 5, alpha_mz)
-    L4 = match(m_b, 4, value(m_b, 5, L5))
-    L3 = match(m_c, 3, value(m_c, 4, L4))
-
-    def alpha_s(Q2):
-        Q = np.sqrt(np.maximum(np.asarray(Q2, dtype=float), q_min ** 2))
-        return np.where(Q > m_b, value(np.maximum(Q, m_b), 5, L5), np.where(Q > m_c, value(np.maximum(Q, m_c), 4, L4), value(np.minimum(Q, m_c), 3, L3)))
-    return alpha_s
-
-
 def arm_config(arm):
     a = ARMS[arm]
     with open(os.path.join(ROOT, "coupling_fit", "ape_config.yml")) as f:
@@ -136,21 +110,17 @@ def arm_config(arm):
     cfg["jet"]["tauf"]["VACUUM"] = a.get("vacuum", True)
     if a.get("two_loop") or a.get("high_cutoff"):
         cfg["jet"]["tauf"]["N0_KT_MIN"] = TWO_LOOP_PTMIN
+    cfg["global_constants"]["ALPHA_S"] = "two_loop" if a.get("two_loop") else "one_loop"
     return cfg
 
 
 def worker(arm, first, n, path):
     import logging
     a = ARMS[arm]
-    import coupling
-    if a.get("two_loop"):
-        coupling.alpha_s = alpha_s_two_loops()  # before vacuum_shower takes it
     import config
     import event_pipeline
     import fastjet
     import pythia
-    import vacuum_shower
-    assert vacuum_shower.alpha_s is coupling.alpha_s
     data = load_data()
 
     class Counter(logging.Handler):
@@ -162,14 +132,11 @@ def worker(arm, first, n, path):
     logging.getLogger().handlers = [errors]
     logging.getLogger().setLevel(logging.ERROR)
 
-    if a.get("two_loop") or a.get("high_cutoff"):
+    if a.get("high_cutoff"):  # With two loops, make_hard_pythia does it
         make = pythia.make_hard_pythia
 
         def changed(*args, **kwargs):
             py = make(*args, **kwargs)
-            if a.get("two_loop"):
-                py.readString("TimeShower:alphaSvalue = 0.118")
-                py.readString("TimeShower:alphaSorder = 2")
             py.readString(f"TimeShower:pTmin = {TWO_LOOP_PTMIN}")
             return py
         pythia.make_hard_pythia = changed
