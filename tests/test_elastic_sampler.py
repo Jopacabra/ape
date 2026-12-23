@@ -568,7 +568,10 @@ class TestSharedCutoff(unittest.TestCase):
                 self.assertAlmostEqual(pi._elastic_moment_factors(T, uperp, uz, E)[3], second_moment(Q, mu), delta=1e-4)  # The kink at m_b costs 2e-5 to 5e-5
 
     def test_cutoff_changes_the_radiation(self):
-        """The options reach the integral. How N_1 changes depends on k_perp: transfers q > k_perp can lower it."""
+        """The options reach the integral. How N_1 changes depends on k_perp: transfers q > k_perp can lower it. Less for a larger ALPHA_MAX."""
+        patch = mock.patch.object(config.constants, "ALPHA_MAX", 0.27)
+        patch.start()
+        self.addCleanup(patch.stop)
         args = dict(E=50.0, temp=0.3, t=3.0, uperp=0.0, uz=-0.6, x_values=np.array([0.1]), k_perp_values=np.array([1.0]),
                     phi_values=np.array([0.0]), dt=0.1)
         n = []
