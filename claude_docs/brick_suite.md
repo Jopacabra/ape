@@ -5,8 +5,9 @@ parton with the analytic spectra (`tests/brick_reference.py`): N_1 (GLV, first o
 independent Gyulassy-Wang scatterings. Only complete calculations serve as a reference. From the second effect on, a departure is
 expected; the question is whether its origin is understood.
 
-State 2026-12-23, with the running coupling (`running_coupling.md`) in the shower and in the references. 100 GeV gluon, T = 0.3 GeV, L = 4 fm,
-ALPHA_MAX = 0.27 unless noted; results in `results/brick_suite_running/`. The last section has the results for the fixed coupling g = 2. Statistical errors are about 1% on numbers and 1 - 2% on energies.
+State 2026-12-23, with the recoil that conserves energy for N_0 and N_1 (`recoil_schemes.md`) and the running coupling (`running_coupling.md`) in the shower and in the
+references. 100 GeV gluon, T = 0.3 GeV, L = 4 fm, ALPHA_MAX = 0.27 unless noted; results in `results/brick_suite_recoil/`. Later sections have the results with
+the old recoil and with the fixed coupling g = 2. Statistical errors are about 1% on numbers and 1 - 2% on energies.
 The emitted gluon is the softer one in N_0 and N_1 (x < 1/2 for a gluon emitter), and g -> q qbar is off (`N0_GTOQQ: False`) in all arms.
 A parton's own emissions do not lower its virtuality ceiling (`tauf_vacuum_shower.md` section 4).
 
@@ -16,20 +17,22 @@ A parton's own emissions do not lower its virtuality ceiling (`tauf_vacuum_showe
 |---|---|---|---|
 | N_1, fixed emitter | 0.96 | 1.07 | negative N_1 is clipped (+2% number, +10% energy); shell grid (-6%, -3%) |
 | the same with 12 x 8 points per shell | 0.98 | 1.08 | clipping; the grid is resolved |
-| N_1 with recoil | 0.95 | 1.01 | energy conservation, clipping and grid |
-| N_1 + elastic | 0.95 | 1.01 | none beyond the above |
+| N_1 with recoil | 0.95 | 1.00 | energy conservation, clipping and grid |
+| N_1 + elastic | 0.95 | 0.99 | none beyond the above |
 | elastic only | - | - | none: <p_perp^2> 7.61 +- 0.12 (exact), 7.57 +- 0.12 (first order), analytic 7.57 GeV^2 |
 | N_0 + N_1, fixed emitter | 0.97 (quark: 0.97) | 0.99 (0.97) | shell grid |
-| N_0 + N_1 with recoil | 0.78 (quark: 0.87) | 0.50 (0.65) | energy conservation: N_0 alone would radiate 1.4 E |
+| N_0 + N_1 with recoil | 0.75 (quark: 0.86) | 0.46 (0.63) | energy conservation: N_0 alone would radiate 1.4 E |
 
+- **Energy is conserved** in every arm with recoil: the final partons have 1.0000 of the initial energy, also with all generations. The energy that N_0 used to add is
+  gone, so the parton can afford less: 0.75 of the gluons instead of 0.78, 0.46 of the energy instead of 0.50.
+- **Budget.** Emitted + rejected by kinematics is 9.58 +- 0.07 of 9.52 in vacuum, and 16.64 +- 0.09 of 17.17 in the medium, where the shell grid takes about 0.5. Dropping
+  loses no probability.
 - **Tolerance** (5% on totals, 10% per populated shell): elastic only passes, and so does N_1 with a fixed emitter and 12 x 8 points per shell. With the 3 x 2 points
   of production the totals agree within 5% in number, and two shells at k_perp = omega miss, as before.
 - **The shell grid matters more than with the fixed coupling:** -6% of the gluons instead of -3%, because the radiation is softer and more of it is near the edges in
   k_perp. It is an error of soft gluons, 3% in energy.
 - **What the running changes in the analytic N_1:** 7.65 gluons with 37.8 GeV, against 4.18 with 33.4 GeV at g = 2. Nearly twice as many gluons for a similar energy:
   the emission vertex alpha_s(k_perp^2) is large at small k_perp.
-- **Budget.** Emitted + rejected by kinematics is 9.58 +- 0.07 of 9.52 in vacuum (unchanged), and 16.76 +- 0.09 of 17.17 in the medium, where the shell grid takes
-  about 0.5.
 - **No negative probability is left with N_0**, for quarks and gluons, and the number of generations and elastic scattering do not change what the first parton
   radiates, as before.
 
@@ -38,20 +41,34 @@ A parton's own emissions do not lower its virtuality ceiling (`tauf_vacuum_showe
 1. **Medium-induced radiation on top of vacuum radiation.** Medium minus vacuum of the first parton, N_1 being 7.65 gluons and 37.8 GeV:
    | | Gluons | Energy [GeV] |
    |---|---|---|
-   | fixed emitter | 7.12 +- 0.12 | 35.9 +- 2.0 |
-   | with recoil | 5.85 +- 0.08 | 14.0 +- 0.6 |
+   | fixed emitter | 7.13 +- 0.12 | 36.4 +- 2.0 |
+   | with recoil | 5.59 +- 0.08 | 12.9 +- 0.5 |
+   | with the old recoil of N_0 | 5.85 +- 0.08 | 14.0 +- 0.6 |
    Vacuum and medium-induced gluons compete for the energy of the parton, and what it cannot afford is rejected. In a 1 fm brick: 0.65 +- 0.06 of 0.82 gluons.
 2. **Clipping without N_0** adds 13% of the energy at 1 fm and 10% at 4 fm (quark: 19%), somewhat more than with the fixed coupling (9%, 7%, 14%).
-3. **Overlap of N_1 with elastic scattering** (HANDOFF section 3): elastic scattering moves 2.90 vacuum gluons per event to another k_perp shell, 38% of the number of
-   N_1 (76% before), and 0.72 in a 1 fm brick, 88% (137%). Relative to N_1 the upper limit of the double count is halved: weaker elastic scattering, more N_1.
-4. **Recoils released late** put 0.28 of 7.3 gluons per event in another k_perp shell relative to the emitter (0.14 of 4.0 before).
+3. **Overlap of N_1 with elastic scattering** (HANDOFF section 3): elastic scattering moves 2.78 vacuum gluons per event to another k_perp shell, 36% of the number of
+   N_1, and 0.68 in a 1 fm brick, 83%.
+4. **Recoils released late** put 0.33 of 12.8 gluons per event in another k_perp shell relative to the emitter (0.27 before). With N_1 alone it is 0.13 of 7.2 (0.28
+   before): emissions released together are now applied in order of their own emission time.
 5. **FRAME "birth"** gives the same number and energy as "current".
-6. **Energy of the final partons:** N_0 conserves three-momentum, so it grows by 7% with one generation and by 11% with all.
+6. **Energy of the final partons:** conserved (settled 2026-12-23). Before, N_0 conserved three-momentum, and it grew by 7% with one generation and by 11% with all.
 
 ## Not covered yet
 
-Flow, hard process and handover from Pythia, production settings (arms 4 to 7). Only E = 100 GeV and T = 0.3 GeV: the energy dependence, which the running changes most, is only in the analytic result (`running_coupling.md` section 5). The first parton is compared, not the
-radiation of its daughters: there is no analytic result for it.
+Flow, hard process and handover from Pythia, production settings (arms 4 to 7). In particular, the shared recoil of N_0 and N_1 differs from the recoil of either only with
+flow, so no arm tests it (unit tests do). Only E = 100 GeV and T = 0.3 GeV: the energy dependence, which the running changes most, is only in the analytic result
+(`running_coupling.md` section 5). The first parton is compared, not the radiation of its daughters: there is no analytic result for it.
+
+## Before: N_0 with conserved three-momentum, running coupling (2026-12-23)
+
+`results/brick_suite_running/`. N_1 alone and all arms with a fixed emitter are the same as above within errors.
+
+| Arm | Gluons / analytic | Energy / analytic | Final partons / E |
+|---|---|---|---|
+| N_0 + N_1 with recoil | 0.78 (quark: 0.87) | 0.50 (0.65) | 1.07 (1.03) |
+| the same, all generations | 0.78 | 0.50 | 1.11 |
+
+Budget in the medium: 16.76 +- 0.09 of 17.17. Overlap with elastic scattering: 2.90 vacuum gluons per event (38%), 0.72 in a 1 fm brick (88%).
 
 ## Before: fixed coupling g = 2 (state 2026-12-22)
 
