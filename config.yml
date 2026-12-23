@@ -57,10 +57,10 @@ jet:  # Parameters for the jet production processes to be run
         BOOST_MIN: 0.0  # Minimum absolute value of rapidity for hard process boost.
         BOOST_MAX: 0.1  # Maximum absolute value of rapidity for hard process boost.
         BIAS_POWER: 4  # Power of the bias function for hard scattering pThat
-        SHOWER: True  # If True, take Pythia vacuum jets. If False, take only hard scattering process particles. With tauf.VACUUM, the shells then make the whole shower, from the hard process on.
+        SHOWER: False  # If False, take only the particles of the hard scattering. With tauf.VACUUM, the shells then make the whole shower, from the hard process on. If True, take Pythia vacuum jets: needs tauf.N0_SOFT False.
         ISR: True  # Initial-state radiation. Optional. Only matters with SHOWER, which switches all of the parton level.
         MPI: True  # Multiparton interactions. Optional. Only matters with SHOWER.
-        FSR_TAUF_VETO: False  # Veto final-state emissions that form after the medium's tau0. Optional. Use together with tauf.VACUUM, which refills them.
+        FSR_TAUF_VETO: True  # Veto final-state emissions that form after the medium's tau0. Optional. Use together with tauf.VACUUM, which refills them.
         FSR_TAUF_C1: 1.0  # Emissions form at (parent's birth) + C1 * tau_f, tau_f = 2 E / Q^2. Also where the shells' gluons appear, after their window opens. Optional.
     TAU_PROD: 0.01  # When the hard process occurs -- hard partons freestream until "TAU_FS". >= 0.01 fm.
     DT: 0.1  # [fm] Timestep in lab frame used for parton propagation -- plasma properties assumed constant over dtau
@@ -70,8 +70,8 @@ jet:  # Parameters for the jet production processes to be run
     thermalization:  # Block optional -- these are defaults.
         ENABLED: True  # Thermalize soft partons. Default: True for COL_MODEL "flow_sampled" and "flow", whose expansion in q / E is not valid for them, else False. The static centres themselves never thermalize a parton: with "flow_sampled_exact", compare True (too few soft partons survive) and False (too many) to estimate the uncertainty.
         PU_OVER_MU: 3.0  # A parton is soft if its energy in the fluid's rest frame is below PU_OVER_MU * mu_Debye. At Q_FACTOR * mu, the momentum transfers reach the parton's own energy. Radiation ends at 2 sqrt(2).
-    RAD_MODEL: "aniso_NN"  # Choice of radiation module. "aniso_NN", "tauf_aniso_nn", or "None".
-    tauf:  # Settings for RAD_MODEL "tauf_aniso_nn" (formation-time ordered release). Block optional -- these are defaults.
+    RAD_MODEL: "tauf_aniso_nn"  # Choice of radiation module. "aniso_NN", "tauf_aniso_nn", or "None".
+    tauf:  # Settings for RAD_MODEL "tauf_aniso_nn" (formation-time ordered release). Block optional: these are the defaults, except that VACUUM and N0_SOFT are False and FRAME is "birth" if left out.
         RELEASE_PHASE: 6.283185307179586  # Shells release every RELEASE_PHASE * tau_f of path. 2 pi keeps windows positive at leading log.
         N_KPERP: 12  # Number of log-spaced k_perp shells, MU_FLOOR to E/2 at birth
         N_PHI: 16  # Number of phi bins (birth frame)
@@ -82,11 +82,11 @@ jet:  # Parameters for the jet production processes to be run
         FRAME: "current"  # Axis for emitted momenta: "birth" (GLV jet axis) or "current" (parent direction at emission)
         EXIT_RELEASE: True  # At medium exit, release the positive part of unreleased shells
         RECOIL: True  # The emitter recoils from its emissions. False violates conservation of energy and momentum: only for comparisons with the fixed emitter of GLV. The quarks of g -> q qbar share the gluon's momentum either way.
-        VACUUM: False  # Add vacuum radiation (N_0) to the shells. Needs pythia.FSR_TAUF_VETO. See claude_docs/tauf_vacuum_shower.md.
+        VACUUM: True  # Add vacuum radiation (N_0) to the shells. Needs pythia.FSR_TAUF_VETO. See claude_docs/tauf_vacuum_shower.md.
         N0_KT_MIN: 0.65  # [GeV] Infrared k_perp cutoff of N_0, matched to Pythia's TimeShower:pTmin. At least 0.65, also the default. With global_constants.ALPHA_S "one_loop" at least 0.4, default 0.5
         N0_ANGULAR_ORDERING: False  # Limit the vacuum radiation of each new parton to the angle of the branching that made it
         N0_GTOQQ: True  # Include g -> q qbar in the vacuum radiation. If False, a gluon only emits gluons. With Pythia's shower, the g -> q qbar that form after tau0 are still vetoed and then missing, in medium and pp reference alike.
-        N0_SOFT: False  # Soft limit of the splitting function in N_0, P(x) = 2 C_R / x, as in N_1, so that all radiation is the same approximation. Switches g -> q qbar off, whatever N0_GTOQQ says: it has no soft limit. Needs pythia.SHOWER False.
+        N0_SOFT: True  # Soft limit of the splitting function in N_0, P(x) = 2 C_R / x, as in N_1, so that all radiation is the same approximation. Switches g -> q qbar off, whatever N0_GTOQQ says: it has no soft limit. Needs pythia.SHOWER False.
     COL_MODEL: "flow_sampled"  # Elastic module. "flow_sampled" (sampled kicks to first order in q / E, as in the radiation), "flow_sampled_exact" (sampled, to all orders in q / E), "flow" (mean drift of "flow_sampled"), or "None".
     elastic:  # Limit of the momentum transfer q, in the elastic scattering AND in the radiation. Block optional -- these are defaults.
         Q_FACTOR: 3  # Cutoff Q^2 = Q_FACTOR * energy * mu.
@@ -99,5 +99,5 @@ jet:  # Parameters for the jet production processes to be run
         REPEAT: 1  # Optional. String hadronizations of each hard event, written as separate HepMC events of the same file, each with 1 / (number of successes) of the event's weight.
 global_constants:  # Physical constants to be set by the user.
     ALPHA_S: "two_loop"  # Running coupling of every vertex and of Pythia's final-state shower: "two_loop", alpha_s(M_Z) = 0.118, which needs tauf.N0_KT_MIN >= 0.65, or "one_loop", 0.1365. Optional.
-    ALPHA_MAX: 0.36  # The free parameter of the medium: value at which the running coupling of the scatterings (N_1 and elastic) freezes, alpha = min(alpha_s(q^2), ALPHA_MAX). 0.36 +- 0.08: preliminary fit to hadron R_AA (2026-12-23), only for shells alone (pythia.SHOWER False) with two loops. See claude_docs/running_coupling.md.
+    ALPHA_MAX: 0.36  # The free parameter of the medium: value at which the running coupling of the scatterings (N_1 and elastic) freezes, alpha = min(alpha_s(q^2), ALPHA_MAX). 0.36 +- 0.08: preliminary fit to hadron R_AA (2026-12-23), only for shells alone (pythia.SHOWER False) with two loops, and from before 2026-12-24, when N_0 got the soft form and lost its virtuality ceiling: to be fitted again. See claude_docs/running_coupling.md.
     ROOT_S: 5020  # [GeV] sqrt(s) in GeV of collision system - also change Trento cross-section!

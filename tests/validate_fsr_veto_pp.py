@@ -150,7 +150,8 @@ def worker(task):
     shells = settings.pop("shells", None)
     if shells is not None:
         config.jet.pythia.FSR_TAUF_C1 = c1  # The seam must use the same c1 on both sides
-        for k, v in shells.items():
+        # With Pythia's shower before the seam, the shells have its splitting functions, whatever the user's config says
+        for k, v in dict(dict(N0_SOFT=False, N0_GTOQQ=True), **shells).items():
             setattr(config.jet.tauf, k, v)
     rng = np.random.default_rng([1, blocks[0]])
     hooks = snapshot_hooks(y_max=1.5, boost_max=1.5, c1=c1, log=True, shells=shells is not None, **settings)

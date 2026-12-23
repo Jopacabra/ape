@@ -438,6 +438,9 @@ class TestEvolution(VacuumCase):
         """In a brick without N_1, releasing step by step gives the same radiation as one flush in vacuum."""
         use_spectrum(self, no_spectrum)
         config.jet.tauf.VACUUM = True
+        shower = mock.patch.object(config.jet.pythia, "SHOWER", True)  # The shells start at the seam. Without: test_without_pythia_shower
+        shower.start()
+        self.addCleanup(shower.stop)
         rng = np.random.default_rng(8)
         medium = BrickMedium(T=0.3, rmax=8.0)
         stats = {True: [], False: []}
