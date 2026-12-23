@@ -15,8 +15,8 @@ in opacity, ordered in formation time, with vacuum (N_0) and medium-induced (N_1
   splitting kernels, exact elastic moments)?
 - **No double counting and no holes.** Is every emission made exactly once, by Pythia or by the shells? Results should then
   depend only weakly on where the seam is placed (tau_0).
-- **Conservation.** Flavour and colour in every branching. Four-momentum too, counting what the static centres take up: momentum, but no
-  energy in their rest frame. Known violations (energy in vacuum branchings) are stated.
+- **Conservation.** Flavour and colour in every branching. Four-momentum too, counting what the static centres and the hard process take up: momentum,
+  but no energy in their rest frame. What this leaves out (the balance of the two jets of a dijet) is stated.
 - **Frame independence.** Rates and the seam do not depend on rapidity in a boost-invariant medium.
 - **Validity.** Is each ingredient used only where its approximations hold (strong ordering of virtualities, small
   angles), and is what happens outside explicit?
@@ -53,7 +53,7 @@ test of section 5.
   recorded path, with the c_1 of the seam. It can appear before a scattering that contributed to it: GLV contains both orders
   and their interference, but the interference averages out beyond one window. That is why later windows do not count from birth.
 - Until the release, the parent is scattered and radiates without the recoil: an error of order x.
-- **N_1 conserves the energy in the fluid's rest frame** (2026-12-17), like the elastic scatterings: static centres take up momentum, but no
+- **N_1 alone conserves the energy in the fluid's rest frame** (2026-12-17; together with N_0 see below), like the elastic scatterings: static centres take up momentum, but no
   energy. The parent keeps E - omega and the direction of p - k there. The centres take up ~ 1 / tau_f, the longitudinal transfer that GLV
   needs for an emission anyway. Before, the three-momentum was conserved, and the parent of a gluon with k_perp kept
   ~ k_perp^2 / (2 x (1 - x) E) too much energy (HANDOFF section 2, "Recoil").
@@ -134,8 +134,12 @@ test of section 5.
 - N_1 is never limited: its virtuality comes from the medium after the daughter exists.
 - `RAD_GENS` counts the generations that radiate, N_0 and N_1 alike (2026-12-20); later ones only scatter. `null`, no limit, is the
   standard. `RAD_GENS = 1` (only the handed-over partons radiate) is meant to stay close to single-emitter GLV.
-- Emissions that recoil has made impossible are dropped, not sampled again.
-- N_0 conserves three-momentum, not energy: there is no scattering centre that could take up the difference (section 5).
+- Emissions that recoil has made impossible are dropped, not sampled again, for N_0 and N_1 (since 2026-12-23). Their expected numbers cover the whole phase space
+  that was open when the shell was filled, so this gives the Poisson number of the part that is still open.
+- **N_0 conserves the energy in the rest frame of the hard process,** which takes up the momentum (2026-12-23, `recoil_schemes.md`). Before, it conserved the
+  three-momentum, and partons gained energy. omega and k_perp of an emission are defined in that frame. Accepted: the jets of a dijet no longer balance exactly.
+- **N_0 and N_1 on an equal footing** (2026-12-23). They interfere, so a gluon has no definite origin. Every emission shares its recoil between hard process and
+  scattering centres, in proportion to N_0 : N_1 in its shell; both drop what recoil has closed; both appear at c_1 tau_f of their own omega and k_perp.
 - Its kinematic edges are taken where the parton has rapidity 0 (E -> p_T), so N_0 does not depend on rapidity.
 - No limit to half of each colour dipole. It improves agreement with Pythia, but goes beyond a single GLV emitter.
 - The pp reference uses the same shells, so that errors of the shower model largely cancel in medium / vacuum ratios.
@@ -151,8 +155,9 @@ test of section 5.
 
 Parton-level jets have about 1.2 times Pythia's multiplicity and mean mass. The likely origin is wide-angle radiation from
 hard-process partons: a GLV emitter fills its forward hemisphere, while Pythia shares each dipole between its two ends.
-This is supported by a test, not proven, and accepted as a model difference. Moving tau_0 from 0.1 to 0.6 fm changes the
-results by only a few percent, which is direct evidence that the seam is consistent.
+This is supported by a test, not proven, and accepted as a model difference. Moving tau_0 from 0.1 to 0.6 fm changes multiplicity and mass by
+only a few percent. The jet rate changes by about 11% since the new recoil (5% before): Pythia and the shells take up recoil differently. A test with the old
+seam function shows that this is not a hole in the seam (`recoil_schemes.md` section 8).
 
 ## 5. Open
 
@@ -176,11 +181,9 @@ results by only a few percent, which is direct evidence that the seam is consist
 - **The (k.u)^2 part of term 4** is not Lorentz invariant and makes N_1 vary with rapidity by up to 15%. To be checked in the
   derivation.
 - **pp comparison** (section 4) was made before the change of N_0's edges, which reduces N_0 of forward partons.
-- **Energy in vacuum branchings:** N_0 conserves three-momentum, and its on-shell partons have more energy than their parent. A cascade of
-  N_0 alone (tau_0 = 0.37 fm) gains 5.1 / 2.0 / 0.7% at 10 / 50 / 200 GeV. The pp reference has the same gain.
-  *Decided 2026-12-23, not implemented:* N_0 conserves the energy in the rest frame of the hard process, which takes up the momentum, with the same
-  function as N_1 (`medium_recoil`), in the medium and in pp, with and without Pythia's shower. The aim is that N_0 and N_1 are on an equal footing. Accepted: the
-  jets of a dijet no longer balance exactly. Physics, alternatives and what else still depends on the label N_0 / N_1: `recoil_schemes.md`.
+- **After the new recoil** (2026-12-23, `recoil_schemes.md`): not yet run in a hydro medium, at hadron level, or for R_AA. All earlier medium results and fits of
+  the coupling, with vacuum radiation, are from before it: jets then had too much energy, in the medium and in the pp reference. For later review: recoil exactly
+  along the emitter (B') for N_0 and N_1, the density of dropped emissions, and the two infrared cutoffs.
 - **Fit of ALPHA_MAX** (running coupling, 2026-12-23, code of 96870f0, stopped at 4424 events): hadrons 0.266 +- 0.055, ATLAS jets R = 0.4 0.157 +- 0.015. The running does
   not clearly reduce the disagreement of hadrons and jets: at the hadrons' coupling the ATLAS jet R_AA is 0.79 of the data, 0.76 with fixed g. Details: `running_coupling.md`
   section 7.

@@ -68,7 +68,7 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
   alternate in sign. Release is Poisson in number; the window's probability is then zeroed and accumulation continues.
   Windows count from birth. Shells start with the medium, in the middle of a window (before 2026-12-16 the first one was
   released after a single step).
-- **Emission point** (2026-12-16): c_1 tau_f after the window opened, on the parent's path (`ParentPath`), never before the
+- **Emission point** (2026-12-16): c_1 tau_f after the window opened (since 2026-12-23 with the gluon's own tau_f, not that of the shell), on the parent's path (`ParentPath`), never before the
   shells start. Before, gluons appeared where the parent was at the release. With H, C, B = H - C and phi = (k - q)^2 z / (2 omega),
   the bracket of T1 is |B + C e^(-i phi)|^2 - H^2: emission before the scattering (C), around it (B), and their interference.
   Within a window the emission has no definite position. Beyond it the interference averages out, and what is left is new
@@ -77,7 +77,8 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
   In that brick the scatterings lie on average 3.9 tau_f after the opening in window 1, and 3.1 - 3.4 tau_f in windows 2 - 4.
 - **History:** the branching uses the parent's momentum at the emission point, and the momentum from there to the release is
   corrected for the recoil. The path and the kicks and radiation in between are not, an error of order x.
-- **Recoil** (2026-12-17, `medium_recoil`). An N_1 emission conserves the energy in the rest frame of the fluid where the gluon appears
+- **Recoil** (2026-12-17, `medium_recoil`). This is the recoil of N_1 alone. With vacuum radiation, hard process and centres take it up together since 2026-12-23
+  (`recoil_schemes.md` section 7). An N_1 emission conserves the energy in the rest frame of the fluid where the gluon appears
   (the last fluid the parent has seen, if that is outside the medium). The parent keeps E - omega and the direction of p - k in that
   frame. This is boost invariant: p.u is conserved, and the centres take up a purely spatial momentum in their rest frame.
   - *Why.* All partons are on shell, so energy and three-momentum cannot both be conserved among them. Static centres decide which one:
@@ -99,17 +100,18 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
   - *History.* The same centres take up the same gluon in the momenta held from the emission to the release, so the balance also
     holds for the parent at the release.
   - *Budget.* An emission is dropped (`rad_n_kin_lost`) if it leaves the parent less than sqrt(2) mu in that frame, then or at any time up to
-    the release. The limits of the sampling say the same, but neglect the angles between p, k and u.
+    the release. The limits of the sampling say the same, but neglect the angles between p, k and u. Since 2026-12-23 an emission is drawn from the region open when
+    its shell was filled, and dropped if recoil has closed that part. Before, it was drawn again within the shell.
   - *In the stored 30-50% event* (cascades of gluons with N_0, 50 / 10 GeV): the energy of all final partons goes from 0.99 to 0.94 / from
     0.95 to 0.84 of the initial one, the part within 0.4 of the axis from 0.74 to 0.73 / 0.48 to 0.46 (+- 0.016 each), and the number
     of partons from 11.4 to 10.7 / 4.4 to 4.0. The sum is not expected to be 1: thermalized partons lose their energy, flow adds and
     removes some in the lab, and N_0 adds some.
-  - *Not changed:* N_0, which conserves three-momentum (`tauf_vacuum_shower.md`, section 5), and `aniso_NN`.
+  - *N_0* conserved the three-momentum until 2026-12-23. *Not changed:* `aniso_NN`, which still does.
   - *Notation.* p, k, q and the fluid velocity v (`u` in the code) are 3-vectors, E = |p|, omega = |k|. Only p.u is a product of four-vectors,
     with u^mu = gamma (1, v): p.u = gamma (E - p.v), the energy in the fluid's rest frame. The centres give q^mu = p'^mu + k^mu - p^mu with
     q.u = 0: no energy in the rest frame, but q^0 = v.q in the lab. That is why the lab energy changes in a flowing medium.
-  - *Compared with N_0.* An N_0 emission leaves p' = p - k, and the energy of the partons grows by omega + |p - k| - E ~ Q^2 / (2 E), with Q the
-    mass of the pair. This is the same k_perp^2 / (2 x (1 - x) E) that the centres take up as momentum in an N_1 emission.
+  - *Compared with N_0.* The same rule, with the hard process in place of the centres. With p' = p - k instead, the energy of the partons would grow by
+    omega + |p - k| - E ~ Q^2 / (2 E), with Q the mass of the pair: the k_perp^2 / (2 x (1 - x) E) that is now taken up as momentum.
   - *What is not sampled.* |q| is the smallest transfer that keeps all partons on shell, not the q of the scattering in the spectrum. The parent
     recoils against k_perp, and its transverse kicks come from the elastic model.
 - **When the parent turns** (elastic kicks, recoil). The kicks turn the momentum in full 3D, step by step. The spectrum of each step is that of

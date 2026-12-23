@@ -1,19 +1,21 @@
 # Recoil schemes: who pays for an emission
 
-Why an emission of on-shell partons cannot conserve energy and momentum by itself, which schemes exist, and what was decided for the vacuum radiation N_0
-(2026-12-23). The shower itself is described in `tauf_hybrid_summary.md`, the present recoil of N_1 in `HANDOFF_tauf_hybrid.md` section 2.
+Why an emission of on-shell partons cannot conserve energy and momentum by itself, which schemes exist, and what was decided for N_0 and N_1
+(2026-12-23). The shower itself is described in `tauf_hybrid_summary.md`, the recoil of N_1 alone in `HANDOFF_tauf_hybrid.md` section 2.
 
-**Status: decided, not implemented.** The code still conserves the three-momentum in N_0.
+**Status: implemented** (2026-12-23, branch `claude/recoil-schemes`). Section 7 has the rules for N_0 and N_1 together, section 8 the code, what was tested, and
+what is left for later review.
 
 In short:
 
 - Two on-shell partons with a finite k_perp have more energy, or less momentum, than one on-shell parent. The difference is hbar c / tau_f, and something
   outside the pair has to take it up: the static centres in N_1, the hard process in N_0.
-- Until now N_0 kept the momentum and let the energy grow: 9% for a 125 GeV gluon if the shells make the whole shower.
+- Before, N_0 kept the momentum and let the energy grow: 9% for a 125 GeV gluon if the shells make the whole shower.
 - **Decision (user, 2026-12-23):** N_0 conserves the energy in the rest frame of the hard process, with the function that N_1 already uses,
   `medium_recoil`. The same in the medium and the pp reference, with and without Pythia's shower.
-- **The aim behind it:** N_0 and N_1 on an equal footing. They interfere, so it should not matter from which of the two a gluon was drawn. The recoil is
-  one of several places where it does matter today (section 7).
+- **The aim behind it:** N_0 and N_1 on an equal footing. They interfere, so it should not matter from which of the two a gluon was drawn.
+- **So they share the recoil in every emission** (user, 2026-12-23): hard process and scattering centres take it up together, in proportion to their parts of the
+  spectrum. Both drop what the emitter can no longer afford, and both place the gluon by the same rule (section 7).
 - **Accepted limitation:** the two jets of a dijet no longer balance exactly (section 5).
 
 Notation: p, k are the three-momenta of the parent and the gluon, E = |p|, omega = |k| = x E, p' that of the parent afterwards. k_perp is relative to p. U
@@ -74,7 +76,7 @@ about 5% for alpha_s = 0.16. It is a fixed fraction of E, up to the running of a
 **It lands on the emitter.** omega is fixed when the gluon is drawn, so the emitter ends with E - omega + Delta. The hardest parton of the jet gets too
 much energy, and the leading jet with it.
 
-**It is the mass of the jet, booked in the wrong place.** A jet with the mass M needs E_jet^2 - P_jet^2 = M^2. The present scheme keeps P_jet and raises
+**It is the mass of the jet, booked in the wrong place.** A jet with the mass M needs E_jet^2 - P_jet^2 = M^2. The old scheme keeps P_jet and raises
 E_jet to sqrt(P_jet^2 + M^2). In a hard process of given energy it is the other way round: the energy is there, and the momentum has to be smaller. The
 amount of radiation is not the problem, only its kinematics.
 
@@ -84,7 +86,7 @@ Partons in a shower *are* off shell. This does not remove the choice, for five r
 
 1. **It renames the problem.** Giving the parent a virtuality Q^2 changes E or |p|. Which one, is the recoil scheme:
 
-       p_a = (sqrt(E^2 + Q^2), E)     momentum kept    the present scheme
+       p_a = (sqrt(E^2 + Q^2), E)     momentum kept    the old scheme
        p_a = (E, sqrt(E^2 - Q^2))     energy kept      the new scheme
 
    Both are off-shell parents that split with exact conservation of four-momentum. The mismatch has moved to the vertex that *made* the parent on shell.
@@ -102,7 +104,7 @@ What we do keep of the off-shellness: tau_f, and the virtuality ceiling of the d
 
 ## 4. The schemes
 
-### A. Three-momentum (present)
+### A. Three-momentum (until 2026-12-23)
 
     p' = p - k,      E grows by Delta
 
@@ -121,7 +123,7 @@ In a frame U, with all quantities taken there,
 - The gluon keeps its k_perp. That of the emitter shrinks by the factor (E - omega) / |p - k| = 1 - Delta / ((1 - x) E + Delta), an effect of relative
   order k_perp^2 / E^2. Q^2 and tau_f change by the same relative order.
 - omega = x E stays an energy fraction, as in the spectra.
-- It needs omega < E in the frame U. This follows from the limits of N_0 if U is nearly at rest in the lab, but not in general (section 6).
+- It needs omega < E in the frame U. The limits of N_0 guarantee this if omega and k_perp are taken in U (section 6).
 - *Local:* only the emitter changes, from the emission on.
 
 **B', a variant: q exactly along the parent.** Then p' = -k_perp + e sqrt((E - omega)^2 - k_perp^2), with e = p / E.
@@ -195,7 +197,7 @@ which is zero on average. Each jet's energy and momentum is off by half of it.
 Numbers: 720 pairs of independent 125 GeV gluon cascades, vacuum, partons, anti-kT R = 0.4. "Jet yield" is the sum over jets of (p_T / E)^5, the weight of
 a spectrum ~ p_T^-6.
 
-| | Present (A) | Local energy (B) | B, then rebuilt |
+| | Before (A) | Local energy (B) | B, then rebuilt |
 |---|---|---|---|
 | **Shells make everything:** total energy | 1.099 | 1 | 1 |
 | rms imbalance (\|P_1\| - \|P_2\|) / E (median size) | 0 | 0.10 (0.05) | 0 (*) |
@@ -233,8 +235,7 @@ Energy conservation needs a frame, because the transfer is purely spatial only i
 are at rest in the fluid, the source in the rest frame of the hard process, U = P / E of the two outgoing partons.
 
 **For the present cuts this is the lab.** The Pythia cuts (`BOOST_MAX` = 0.1, `RAP_MAX` = 0.1) are applied to the 2 -> 2 process. Without ISR (`SHOWER:
-False`) it moves along the beam only, with a velocity below 0.1. The present scheme works in the lab too, so in this sense the frame does not change. Wider
-cuts would need the real frame.
+False`) it moves along the beam only, with a velocity below 0.1.
 
 **With Pythia's shower it is not quite the lab.** 400 events, p_T-hat 100 - 150 GeV, ISR and MPI on:
 
@@ -246,16 +247,22 @@ cuts would need the real frame.
 
 - For the hard pair the lab would be a fair approximation: the error is ~ U Delta, with Delta < 0.5 - 0.7 GeV after tau_0.
 - For MPI it would not. In the lab, a forward parton would lose too little p_T, by 1 / cosh^2(y), and its shower would depend on rapidity.
-- **So each parton should carry the U of its own scattering,** and hand it on to what it emits. ISR partons take the one of the scattering that they lead
-  to. Beam remnants have none (lab).
+- **So each parton carries the U of its own scattering** (`Particle.source_frame`) and hands it on to what it emits. ISR partons take the one of the
+  scattering that they lead to. Beam remnants have none (lab).
 
 **A frame that does not work:** the one in which the emitting parton has rapidity 0, where the edges of N_0 are defined. It changes from parton to parton,
 so nothing is additive over the cascade. And for a soft parton near the beam, a gluon at a wide angle can have more energy there than its emitter, which
 leaves no solution (about 0.1 - 0.2 emissions per cascade).
 
-**A strongly boosted hard process** has a small version of this problem: the limits on k_perp are set in the lab. At y = 2, 0.17 emissions per cascade
-could not be afforded in U and were dropped; the jet yield agreed with the one at y = 0 (0.355 +- 0.015). The implementation has to check E > omega in U at
-every emission.
+**The emission is defined in U too.** The spectrum gives a fraction x and a k_perp. They are taken in the frame U: k_perp relative to the emitter there, and
+omega = x times the emitter's energy there. For U = 0 nothing changes. In the lab instead, two things go wrong for a moving hard process:
+
+- *Affordability:* a gluon inside the limits can have more energy in U than its emitter. In the toy version, 0.17 emissions per cascade were lost this way at y = 2.
+- *Boost invariance with a seam:* the pair after the recoil depends on U, and so does its formation point. N_0 of a 10 GeV gluon (tau_0 = 0.37 fm) at
+  y = 2.4 would be 21% larger than at y = 0. With omega and k_perp in U it is the same to 0.5% (3 - 4% with the old recoil).
+
+k_perp and x of N_1 are read in U as well, since both spectra share the shells. N_1 is computed with the lab momentum of the parton. The two agree for U along the
+parton or U = 0, and differ by a relative order U at large angles otherwise. This matters for MPI partons only.
 
 ## 7. N_0 and N_1 on an equal footing
 
@@ -263,61 +270,135 @@ every emission.
 *then* labels the gluon at random, with the probabilities of the two spectra. Everything that depends on the label is an artefact, unless it stands for a
 real difference in what took up the recoil.
 
-**What scheme B does for the recoil.** One rule for all: the energy is conserved in the rest frame of whatever takes up the momentum. If the fluid is at
-rest in the frame of the hard process, as in the brick, the label has no effect at all. Today it decides between E + Delta and E.
+### Who takes up the recoil: both, in every emission
 
-**What is left: flow.** N_1 conserves the energy in the frame of the fluid, N_0 in that of the hard process. For the same k, the emitter's energy differs
-by
+One rule for all: the energy is conserved in the rest frame of whatever takes up the momentum. If the fluid is at rest in the frame of the hard process, as in
+the brick, there is only one frame, and the label has no effect. With flow there are two. For the same k, the emitter's energy differs by
 
     - v / (1 - v) Delta     fluid moving with the parton
     + v / (1 + v) Delta     against it
 
 For v = 0.5 along the parton this is -Delta, as large as the effect itself: in the frame of the fluid the parton is slower, tau_f shorter, and the transfer
-larger, and the moving centres do work. Example: E = 50, omega = 10, k_perp = 2 GeV, tau_f = 0.78 fm: 0.25 GeV; +0.07 GeV if the fluid moves sideways. It
-is a physical difference between two sources of recoil, but it is decided by the label. Ways to deal with it:
+larger, and the moving centres do work. A random label would decide it. **Instead, both take up the recoil together** (`recoil_frame`): the frame V has the direction of the
+weighted mean of the four-velocities,
 
-- *Keep the random label (now).* It shares the recoil between hard process and centres in proportion to N_0 : N_1, which is right on average, with the
-  right limits: no medium gives the pp reference, N_1 >> N_0 gives GLV.
-- *Share it in every emission:* p' as the average of the two results with the weights of the cell, put on shell. Same mean, no label. To be considered.
+    V  ~  (1 - w) U + w u,       w = N_1 / (N_0 + N_1) in the shell and azimuth of the emission, N_1 >= 0,
+
+and the emitter keeps E - omega there.
+
+- **Limits:** w = 0, no medium, is the pp reference. w = 1, N_1 >> N_0, is GLV with static centres. If N_1 < 0, w = 0: the medium removes vacuum emissions, and
+  those that are left are vacuum emissions.
+- **It is a prescription.** First order in opacity does not say how the two share the recoil. The mean of four-velocities treats both sides alike and always gives
+  a frame. It is not the mean of the two results: at v = 0.5 along the parton and w = 1/2, the partons lose 0.37 / tau_f on average, 0.50 with the random label.
 - *One frame for both* is excluded. The fluid for N_0 does not go over into the pp reference for a dilute medium. The hard process for N_1 contradicts the
   static centres and the elastic scattering.
+- g -> q qbar has no N_1, so w = 0.
 
-**Where else the label matters today** (`ShellAccumulator._release_vacuum`, all for later review):
+### What the emitter can no longer afford is dropped, for both
+
+**The expected numbers cover the whole phase space** (checked in the code). N_0 is filled once, at birth, over the region open at the energy at birth. N_1 is
+added in every step, over the region open at the energy of the parton *in that step*. Recoil only lowers the energy, so in both cases this covers what is open at the
+release.
+
+**Then dropping is exact.** Let lambda be the expected number in the full region F and lambda_o the part of it in the region O that is still open. Draw n from a
+Poisson distribution with mean lambda, place each emission in F by the spectrum, and keep those in O, each with the probability p = lambda_o / lambda:
+
+    P(m kept)  =  sum_(n >= m)  e^(-lambda) lambda^n / n!  (n over m) p^m (1 - p)^(n - m)  =  e^(-lambda_o) lambda_o^m / m!
+
+This is what computing lambda with the open region alone would give, with the same spectrum inside O. No probability is lost: "no emission" includes "one that could
+not happen". It is the veto algorithm of every parton shower.
+
+**Drawing again is not.** It keeps the number at lambda and squeezes it into O, which raises the spectrum there by lambda / lambda_o. A toy with recoil: exact 4.121
++- 0.008 gluons, dropping 4.122, drawing again 4.866. It would be right only with lambda_o as the mean, which is not known when the number is drawn.
+
+**N_1 now remembers the energy it was filled at** (`filled_E`, the mean over the window) and draws from that region. Before, it drew from what was left of the shell. The
+effect was small, since it stayed within the shell: 0.05 of 7.2 N_1 gluons per event in the 4 fm brick.
+
+Two approximations are left (for later review):
+
+- *The density is that of the filling.* Dropping corrects the region, but the spectrum inside keeps x = omega / E of the filling, not of the emission. Keeping an emission
+  with the ratio of the two densities would correct this too.
+- *Shells release at different times.* An emission is checked against the momenta held from its emission to its release. These can contain the recoil of one that
+  forms later but was released earlier.
+
+### Emission time
+
+c_1 tau_f after the window opened, with the tau_f of the emission's own omega and k_perp and the kinematics of the recoil (`formation.daughters`), for N_0 and N_1.
+Before, N_1 used the tau_f of the centre of its shell. Without vacuum radiation, emissions released together are now applied in order of time as well.
+
+### Where the label still matters
 
 | Step | N_0 | N_1 | Comment |
 |---|---|---|---|
-| Recoil | three-momentum | energy, fluid frame | fixed by scheme B, up to flow |
-| Emission that the emitter can no longer afford | dropped | drawn again in what is left of the shell (`_sample_medium` with the present E), dropped only if nothing is left | **Inconsistent.** For N_0, drawing again was found to give 5 - 10% too many partons |
 | Axis | emitter's direction at the emission | the same with `FRAME` "current", the birth axis with "birth" | "current" is the consistent choice. The fallback in `config.py` is still "birth" |
-| Emission time | c_1 tau_f of its own (omega, k_perp) | c_1 tau_f of the centre of the shell | differs within a shell |
-| Lower limit of k_perp, energy left | `N0_KT_MIN`, limits at p_T | Debye mass, limits at p.u, at least sqrt(2) mu | two infrared cutoffs in one shell |
+| Lower limit of k_perp, energy left | `N0_KT_MIN`, limits at p_T | Debye mass, limits at p.u, at least sqrt(2) mu | two infrared cutoffs in one shell. For later review |
 | Distribution within a shell | alpha_s(k_perp^2) P(x) / k_perp^2 | flat in k_perp^2 and ln(omega) | resolution of the grid |
 | Virtuality ceiling | yes | no | deliberate (`tauf_vacuum_shower.md` section 4) |
 | Splitting function | full | soft limit | the option "soft form everywhere" in `tauf_hybrid_summary.md` section 5 |
 | g -> q qbar | yes | no | GLV has no N_1 for it |
 
-## 8. Implementation notes
+The settled ones: recoil, emissions that cannot be afforded, emission time.
 
-Not started. What it takes:
+## 8. Implementation
 
-1. **Recoil.** `_release_vacuum`: `medium_recoil(q, k, U)` instead of q - k, also for the second quark of g -> q qbar. An emission with omega >= E in U is
-   dropped (`rad_n_kin_lost`).
-2. **The frame U on every parton,** a three-vector on `Particle`, passed on where partons are copied or emitted (`EventRecord.spawn_child_particles`,
-   `spawn_radiation`, `spawn_splitting`).
-3. **Its value for Pythia's partons** (`pythia.ape_partons`). Python has no access to Pythia's `partonSystems` ("Unregistered type"), but the mothers in
-   the event record are enough: a prototype traced every final parton of 400 events with ISR and MPI (18247, without the beam remnants) to its scattering.
-   The total momentum of the outgoing pair then gives U.
-4. **Formation time and seam.** The pair now has the energy E and the momentum ~ E - Delta. The criterion in `formation.py` (`formation_point`,
-   `proper_time`) uses the actual four-momenta and does not change, and neither does Pythia's veto. But two places in the shells assume p' = p - k and have
-   to follow: `seam_kt2_max`, the inverse of the criterion, and `ShellAccumulator._emission_time`. `seam_kt2_max` uses that the pair moves along the
-   parent. With B this holds only up to a small tilt (with B', exactly), so its accuracy has to be checked against the criterion. Without Pythia's shower
-   there is no seam and only `_emission_time` matters.
-5. **Tests.** p.U conserved over a cascade, in vacuum, and in a brick with `flow_sampled_exact`; N_0 and N_1 with the same recoil in a brick at rest; the
-   seam's inverse against its criterion; `tests/test_vacuum_shells.py` checks p - k explicitly and has to change.
-6. **Afterwards:** repeat the brick suite (its point 6, energy of the final partons, should become 0) and correct the documents that describe the present
-   scheme.
+| What | Where |
+|---|---|
+| frame U of every parton | `Particle.source_frame`; `pythia.source_frames` traces the partons to their scattering through the mothers in the event record |
+| recoil | `plasma_interaction.medium_recoil`, `recoil_frame` |
+| emission in the frame U | `ShellAccumulator._momentum` |
+| dropping | `_filled_at`, `_medium_allowed`, `vacuum_allowed`, `_can_afford`; counted in `rad_n_kin_lost` |
+| kinematics of the pair, seam | `formation.daughters`, `seam_kt2_max` |
 
-**Not tested yet:** B in a medium, at hadron level, or in R_AA.
+**The seam.** The criterion (`formation_point`, `proper_time`) and Pythia's veto did not change. Pythia applies it to the four-momenta after its own branching, the
+shells to those after their recoil. The pair now has the momentum p - d p_hat with a deficit d ~ 1 / tau_f. For a given parton the criterion is then a condition on d
+alone, so there is one critical d per parton. It is found by bisection, and gives the limit on k_perp for every x in closed form, with Pythia's quark masses.
 
-**The numbers in this note** come from the production shells with the recoil replaced in memory (code of 2de9843, alpha_s(M_Z) = 0.1365, kappa = 1, no
-angular ordering, g -> q qbar on), in throwaway scripts that are not in git. Repeat them with the implementation.
+- `medium_recoil` tilts the pair a little against the emitter, which this neglects. Proper time at the edge, averaged over the azimuth, against tau_0: off by less
+  than 0.1% (median) for partons near mid-rapidity in U. Up to 5% was seen for soft ones, and typically 0.2 - 0.6% for MPI partons up to 1.5 units away.
+- With B' the tilt would vanish.
+
+**Tests** (`tests/test_vacuum_shells.py`, `test_tauf_radiation.py`): energy in U conserved over a vacuum cascade; N_0 and N_1 with the same recoil, and with the shared
+frame with flow; its limits; an emission from a moving hard scattering is the boosted one of a scattering at rest; dropping gives the number of the open region; the
+seam against its criterion, with masses and moving frames; N_0 independent of rapidity.
+
+**For later review:**
+
+- B' (recoil exactly along the emitter) for N_0 and N_1 together (section 4).
+- The two approximations of dropping, and the two infrared cutoffs (section 7).
+- The fallback "birth" of `FRAME` in `config.py`.
+
+**What it changes** (single cascades in vacuum, partons, anti-kT R = 0.4, production code before and after, 700 - 2100 cascades per entry):
+
+| | Energy of the partons / E | Partons | Leading jet p_T / E | Jet yield, sum of (p_T / E)^5 |
+|---|---|---|---|---|
+| gluon, 50 GeV | 1.118 -> 1 | 10.8 -> 9.9 | 0.753 -> 0.679 (+- 0.006) | 0.364 -> 0.283 (+- 0.008) |
+| gluon, 125 GeV | 1.097 -> 1 | 18.6 -> 17.6 | 0.801 -> 0.732 (+- 0.004) | 0.447 -> 0.353 (+- 0.007) |
+| gluon, 400 GeV | 1.077 -> 1 | 35.9 -> 34.2 | 0.842 -> 0.781 (+- 0.007) | 0.532 -> 0.436 (+- 0.012) |
+| quark, 125 GeV | 1.049 -> 1 | 11.6 -> 11.1 | 0.898 -> 0.865 (+- 0.004) | 0.688 -> 0.625 (+- 0.007) |
+| gluon, 125 GeV, only after 0.37 fm | 1.011 -> 1 | 11.3 -> 11.4 | 0.970 -> 0.960 (+- 0.001) | 0.866 -> 0.823 (+- 0.003) |
+
+- This confirms the numbers in sections 2 and 5, which come from the code of 2de9843 with the recoil replaced in memory (alpha_s(M_Z) = 0.1365, kappa = 1, no angular
+  ordering, g -> q qbar on), in throwaway scripts that are not in git. rms imbalance of a dijet: 0.11 E, and 0.010 E with the seam.
+- In the brick, the energy of all final partons is now that of the first one: 1.0000 instead of 1.07 (one generation) and 1.11 (all). See `brick_suite.md`.
+
+**With Pythia's shower: how much depends on the place of the seam** (`tests/validate_fsr_veto_pp.py`, 5000 events per arm, same hard events; ratio of tau_0 = 0.6 fm to
+0.1 fm for parton-level jets of 40 - 60 / 60 - 100 / 100 - 160 GeV; `results/pp_seam_comparison_recoil/`):
+
+| MPI off | Before | Now |
+|---|---|---|
+| number of jets | 1.06 / 1.07 / 1.03 (+- 0.03 - 0.05) | 1.13 / 1.09 / 1.11 (+- 0.03 - 0.05) |
+| multiplicity | 0.98 / 1.00 / 1.03 (+- 0.03) | 1.01 / 1.04 / 1.01 (+- 0.03) |
+| mean mass | 0.94 / 1.02 / 1.00 (+- 0.02) | 0.99 / 1.02 / 0.97 (+- 0.03) |
+
+- **The jet rate now depends more on tau_0,** about 11% instead of 5%. Between 0.37 and 0.6 fm it is 4 - 6%, as before (1 - 6%). With MPI: 1.10 / 1.12 / 1.06 now, 0.96 / 1.14 /
+  1.04 before (+- 0.03 - 0.05); the multiplicity at 100 - 160 GeV is 1.11 +- 0.03 there (1.04 +- 0.02 before), the other bins agree with 1 within 4%.
+- **It is the recoil, not a hole in the seam.** In single cascades (gluons of 60 and 125 GeV, quarks of 60 GeV) the new recoil raises the same ratio of the jet yield by 7, 8 and
+  4%. With the *old* seam function and the new recoil it is the same (1.777 / 1.769, 1.448 / 1.450, 1.298 / 1.302, +- 0.01 - 0.02), and the N_0 of the first parton
+  agrees to 0.2%.
+- **The reason:** the two sides of the seam have different recoils. In Pythia, a dipole partner takes it up. In the shells, the hard process does, and the jet loses about
+  1 / tau_f of momentum per emission. The earlier the shells take over, the more: up to ~ hbar c / tau_0, which is 2 GeV at 0.1 fm and 0.5 GeV at 0.37 fm. With the
+  old recoil the error had the other sign (energy gained) and showed less in jet p_T.
+- Binning the jets in sqrt(p_T^2 + m^2) removes only a small part (1.12 / 1.08 / 1.09): emissions outside the cone matter too.
+- It is there in pp and in the medium alike, and does not exist without Pythia's shower.
+
+**Not tested yet:** a hydro medium, hadron level, R_AA.

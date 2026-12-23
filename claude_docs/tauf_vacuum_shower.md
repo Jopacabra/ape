@@ -47,8 +47,9 @@ whole shower.
   others collect N_1 from tau_0 on and release N_0 + N_1. Starting them at tau_0, as with Pythia's shower, would place early gluons too late.
 - **For a comparison with Pythia's shower** use `jet.pythia.ISR: False` and `MPI: False` there: without `SHOWER` neither exists. The hard process of
   a seed is then the same in both (200 of 200 events).
-- **Known limitation:** N_0 conserves momentum, not energy (section 8). The hardest branchings are now in the shells, and dijets of pT-hat
-  100 - 150 GeV gain 7.7 +- 0.4% energy in vacuum (200 events). The recoil scheme is open.
+- **Recoil:** the hardest branchings are now in the shells, so the recoil scheme matters most here (`recoil_schemes.md`). Until 2026-12-23, N_0 conserved
+  momentum, not energy, and dijets of pT-hat 100 - 150 GeV gained 7.7 +- 0.4% energy in vacuum (200 events). Now the energy is conserved, and the jets of
+  a dijet do not balance exactly.
 - With `STRING`, `proximity_color` adds artificial beam remnants (status 1, |p_z| = 50 GeV). They do not radiate.
 
 ### Where the code is
@@ -68,7 +69,8 @@ daughters' lab four-momenta. It belongs to Pythia if that point has proper time 
 - *Why actual four-momenta:* Pythia's evolution variables live in the dipole frame, and the recoiler absorbs momentum.
 - *Why proper time:* it is the medium's clock, and the cut is then boost invariant.
 - *Why one shared implementation:* any difference between the two sides double-counts or leaves a hole. In the shells the
-  criterion is solved exactly for k_perp (checked to 1e-12 against the hook's functions), including Pythia's quark masses.
+  criterion is solved for k_perp with the shells' own recoil, including Pythia's quark masses. Since 2026-12-23 this neglects a small tilt of the pair: the proper
+  time at the edge is right to 0.1% (median), and to a few percent at worst for soft partons (`recoil_schemes.md` section 8).
 
 **Pythia's veto** covers every flavour, g -> q qbar, photons and showers of MPI partons. Pythia continues below a vetoed
 emission, so its Sudakov factor is right for the region it keeps. ISR and MPI production are untouched. Vetoed photon
@@ -122,8 +124,8 @@ its N_0. All of them are upper limits on k_perp, combined with the kinematic edg
 
 The kinematic edge itself, k_perp < min(x, 1 - x) E, keeps emissions in the forward hemisphere, which depends on the frame. It
 is taken where the parton has rapidity 0: k_perp < min(x, 1 - x) p_T and x > sqrt(2) k_min / p_T. With the lab energy, used until
-2026-12-16, a 10 GeV p_T gluon radiated 35% more at y = 2.4 than at y = 0. Now N_0 is the same at every rapidity, up to 3% that
-come from the seam. Cutting at 90 degrees stays a choice. The fluid's rest frame is no option, as the pp reference has no fluid.
+2026-12-16, a 10 GeV p_T gluon radiated 35% more at y = 2.4 than at y = 0. Now N_0 is the same at every rapidity (to 0.5%), if the hard process moves along;
+omega and k_perp are defined in its rest frame since 2026-12-23. Cutting at 90 degrees stays a choice. The fluid's rest frame is no option, as the pp reference has no fluid.
 The numbers in section 6 are from before this change.
 
 ### Virtuality ceiling (always on)
@@ -209,10 +211,10 @@ comparison of the phases was not repeated.
   the last. An emission has to be affordable when it happens, and still now, after what was released before.
 - **g -> q qbar is released after it happened.** The gluon's later emissions are dropped (`rad_n_after_split`), and the quarks
   start with the momentum the gluon had at the splitting. Otherwise the gluon and its quarks would both radiate.
-- **Recoil.** A vacuum emission leaves its parent p - k. A medium-induced one conserves the energy in the fluid's rest frame instead, because
-  the scattering centres can take up momentum (`HANDOFF_tauf_hybrid.md`, section 2). Which rule applies is decided by the spectrum from which
-  the emission was drawn. Where N_0 and N_1 interfere, this assignment is a choice. The ceilings use the mass of the pair that is left.
-- **What recoil closes is removed.** The number of emissions is set by the region allowed at birth. If recoil
+- **Recoil** (2026-12-23, `recoil_schemes.md`). Every emission conserves the energy in the rest frame of what takes up the momentum: the hard process and the scattering
+  centres together, in proportion to N_0 : N_1 in the shell. In vacuum it is the hard process alone. It does not matter from which spectrum the emission was
+  drawn. The ceilings use the mass of the pair that is left. Before, a vacuum emission left its parent p - k.
+- **What recoil closes is removed,** for N_0 and, since 2026-12-23, N_1. The number of emissions is set by the region allowed at birth (N_1: in every step). If recoil
   has closed the part where an emission falls, the emission is dropped. *This differs from the first
   specification,* which sampled again inside the remaining window. That keeps the number fixed while the region shrinks,
   and gave 5-10% too many partons compared with an unbinned reference.
@@ -255,6 +257,9 @@ This is not a pass/fail test. It helps to find holes, double counting and bugs, 
 | tau_0 = 0.6 fm | 1.16 / 1.19 / 1.30 | 1.16 / 1.17 / 1.18 |
 
 - **The seam works:** moving it from 0.1 to 0.6 fm changes the results by a few percent, about the statistical error.
+- *With the recoil of 2026-12-23* the multiplicity is 1.21 / 1.22 / 1.32 and the mean mass 1.22 / 1.17 / 1.19 times Pythia's (5000 events, tau_0 = 0.37 fm, MPI off,
+  errors 0.02 - 0.03; old recoil, same events: 1.25 / 1.25 / 1.30 and 1.25 / 1.22 / 1.19). The jet rate depends more on tau_0 than before, because the
+  recoils on the two sides of the seam differ (`recoil_schemes.md` section 8).
 - MPI on (4000 events) gives the same picture: multiplicity 1.17 / 1.18 / 1.24, or 0.98 / 1.03 / 1.02 with angular ordering.
 - The kappa band is wide. It is the honest size of the next-to-leading-log uncertainty of the ceiling.
 - *These numbers are from when a parton's own emissions still lowered its ceiling.* Without that (2026-12-22; 4000 events, tau_0 = 0.37 fm, MPI off, same hard
@@ -294,9 +299,9 @@ changes the mass excess. Damping of beam recoil is not the cause either.
 
 ### Tests
 
-`tests/test_vacuum_shells.py` (24 tests): kernels and coupling; the seam against the hook's functions; filled N_0 against
+`tests/test_vacuum_shells.py` (32 tests): kernels and coupling; the seam against the hook's functions; filled N_0 against
 independent quadrature, with and without angular ordering; limits after every release; suppression by negative N_1;
-stepping through a brick against a single flush; recoil of N_0 and N_1; momentum, flavour and colour conservation; limits handed over by Pythia; the generation limit `RAD_GENS`.
+stepping through a brick against a single flush; the shared recoil of N_0 and N_1; energy, flavour and colour conservation; limits handed over by Pythia; the generation limit `RAD_GENS`.
 
 ## 7. Open decisions
 
@@ -314,9 +319,9 @@ excess over Pythia is accepted as a difference between the models.
 
 - The ceiling and the recoils treat quarks as massless. The seam uses Pythia's masses, to match the veto. Soft gluons off
   heavy quarks therefore always look early and stay with Pythia (for b quarks below about 20 GeV, all of them).
-- Vacuum branchings conserve the three-momentum exactly, but not the energy: on-shell daughters have slightly more than their on-shell
-  parent. A whole cascade of a 10 / 50 / 200 GeV gluon (tau_0 = 0.37 fm) gains 5.1 / 2.0 / 0.7%. In vacuum there is no scattering
-  centre, so a correction would need a recoiling partner, as in a dipole shower. Medium-induced emissions do not have this problem.
+- Vacuum branchings conserve the energy in the rest frame of the hard process, but not the momentum: that would need a global correction of both jets, which is not
+  local, or a recoiling partner, as in a dipole shower. The two jets of a dijet therefore do not balance exactly (`recoil_schemes.md` section 5). Until 2026-12-23
+  they conserved the momentum, and a cascade of a 10 / 50 / 200 GeV gluon (tau_0 = 0.37 fm) gained 5.1 / 2.0 / 0.7% energy.
 - Wide-angle radiation after g -> q qbar is lost with angular ordering on, because no parton stands in for the gluon.
 - The seam moves the formation point at the pair's velocity p / E, the shells place the gluon at the same time on the parent's
   light-like path. It is ahead by 2 c_1 hbar c / (E + p), at most hbar c / E. About 1% of the shells' gluons therefore appear just
