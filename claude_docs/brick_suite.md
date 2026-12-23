@@ -36,6 +36,17 @@ The virtuality ceiling of daughters, removed on 2026-12-24 (`tauf_vacuum_shower.
 - **No negative probability is left with N_0**, for quarks and gluons, and the number of generations and elastic scattering do not change what the first parton
   radiates, as before.
 
+## N_0 in the soft limit (`N0_SOFT`, 2026-12-24)
+
+Fixed emitter, same settings, `results/brick_suite_soft/` (not in git). N_0 and N_1 are then the same approximation.
+
+| Arm | Gluons / analytic | Energy / analytic | In vacuum: gluons (analytic) |
+|---|---|---|---|
+| N_0 + N_1, both soft | 0.977 +- 0.005 | 0.989 +- 0.008 | 10.09 +- 0.07 (10.12) |
+| the same, quark | 0.967 +- 0.008 | 0.974 +- 0.012 | 5.44 +- 0.05 (5.43) |
+
+The totals pass. The same two shells at k_perp = omega miss as with the full kernel, by the same amount: the shell grid. No negative probability is left.
+
 ## Points for the physics
 
 1. **Medium-induced radiation on top of vacuum radiation.** Medium minus vacuum of the first parton, N_1 being 7.65 gluons and 37.8 GeV:

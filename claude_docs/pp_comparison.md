@@ -41,6 +41,21 @@ daughters that radiate:
 - One generation at 0.65 GeV is close to the data and to Pythia without ISR and MPI. **That is no reason to prefer it:** the emitted gluons do not radiate, so it is not a complete shower, and at
   1.5 GeV the agreement of the fragmentation is gone.
 
+**N_0 in the soft limit** (`N0_SOFT`, arms `glv_118_soft`, `glv_118_soft_kt1.5`; `glv_118_no_gqq` only leaves out g -> q qbar), full cascade:
+
+| arm | K | hadrons / jets | D(z < 0.03) | D(0.05 - 0.16) | D(z > 0.2) | jets R = 1.0 / 0.2 | charged jets R = 0.6 / 0.2 |
+|---|---|---|---|---|---|---|---|
+| full kernel, 0.65 GeV | 0.48 | 1.17 +- 0.07 | 1.92 +- 0.04 | 0.78 +- 0.01 | 1.11 +- 0.04 | 1.75 +- 0.14 | 1.15 +- 0.06 |
+| the same without g -> q qbar | 0.55 | 0.91 +- 0.06 | 2.11 +- 0.04 | 0.81 +- 0.01 | 0.98 +- 0.04 | 1.69 +- 0.11 | 1.20 +- 0.06 |
+| soft, 0.65 GeV | 0.43 | 0.65 +- 0.05 | 2.53 +- 0.05 | 0.81 +- 0.01 | 0.74 +- 0.03 | 2.99 +- 0.29 | 1.37 +- 0.07 |
+| full kernel, 1.5 GeV | 0.74 | 1.56 +- 0.07 | 1.15 +- 0.02 | 0.86 +- 0.01 | 1.36 +- 0.03 | 1.09 +- 0.06 | 0.91 +- 0.04 |
+| soft, 1.5 GeV | 0.71 | 1.23 +- 0.06 | 1.35 +- 0.02 | 0.92 +- 0.01 | 1.12 +- 0.03 | 1.13 +- 0.06 | 0.92 +- 0.04 |
+
+- The soft form fragments more softly at both cutoffs. Part of it is the missing g -> q qbar, the larger part the kernel.
+- The origin is probably the quarks, whose N_0 radiates 1.5 times the energy (90 instead of 59 GeV at 100 GeV). A cascade of a 100 GeV gluon hardly changes: 0.314 instead of 0.322 of its energy
+  is outside 0.4 rad (errors 0.009). Not tested with quark jets alone.
+- At 1.5 GeV the jet rate and the ratios of radii do not change within errors. The soft form makes the dependence on the cutoff stronger, not weaker.
+
 **How to read all this** (user, 2026-12-24): the aim of the baseline is not to fit pp data, but to show what a minimal, understandable GLV cascade predicts. That two collinear gluons
 should radiate at wide angles like one is coherence between emitters, which GLV does not contain. It can be layered on top later, once the baseline stands.
 

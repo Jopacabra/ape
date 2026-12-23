@@ -35,6 +35,7 @@ jet:
 | `jet.tauf.N0_KT_MIN` | 0.5 GeV | infrared cutoff, equal to Pythia's `TimeShower:pTmin`. With `ALPHA_S` "two_loop" 0.65 GeV, also the lowest allowed |
 | `jet.tauf.N0_ANGULAR_ORDERING` | off | soft-gluon coherence for N_0 |
 | `jet.tauf.N0_GTOQQ` | on | g -> q qbar in N_0 |
+| `jet.tauf.N0_SOFT` | off | soft limit of the splitting functions, as in N_1, and no g -> q qbar. Needs `SHOWER: False` |
 
 ### Hard process only (2026-12-21)
 
@@ -89,8 +90,15 @@ no jump at the seam. c_1 = pi, the centre of the release window, would be a fair
 
 dN_0 / (dx dk_perp^2) = alpha_s(k_perp^2) / (2 pi) P(x) / k_perp^2
 
-- **Full leading-order kernels**, which reduce to the GLV vacuum term 2 C_R / x for soft gluons. With the soft form
-  everywhere, hard emissions are far too frequent (multiplicity 1.5-1.8 times Pythia's in the prototype).
+- **Full leading-order kernels** by default, which reduce to the GLV vacuum term 2 C_R / x for soft gluons.
+- **`N0_SOFT: True` uses that soft limit itself** (2026-12-24), so that N_0 and N_1 are the same approximation: N_1 moves gluons of N_0 with the weight 2 C_R / x, which with
+  the full kernel is not what N_0 filled in. The prefactors are then identical, alpha_s C_R / (pi^2 x k_perp^2) per dx d^2k.
+  - *Range in x:* that of N_1, up to 1/2 off a gluon and up to the kinematic edge off a quark. The quark is where the soft form is least valid: N_0 of a 100 GeV quark
+    has 90 GeV instead of 59 GeV (`N0_KT_MIN` = 0.65 GeV, two loops), 41 GeV of it in gluons above E / 2. For a gluon it is 101 instead of 95 GeV.
+  - *g -> q qbar is off,* whatever `N0_GTOQQ` says. Its P(x) goes to the constant T_R for x -> 0, a full power of x below 2 C_A / x, so at the order that the soft limit keeps it is
+    zero. Medium-induced g -> q qbar exists only in calculations at full x.
+  - *Only with `SHOWER: False`* (else an error): Pythia's shower has the full splitting functions.
+  - *Check:* the brick arms `n0n1_fixed_soft` and `n0n1_fixed_soft_quark` (`brick_suite.md`). Effect in pp: `pp_comparison.md`.
 - **g -> g g ends at x = 1/2, in N_0 and N_1 alike** (N_1 since 2026-12-22). The two gluons are identical, so the full range of x counts every
   branching twice. There are two equivalent ways out: a symmetry factor 1/2, or counting only x < 1/2. They differ only in which of the
   two gluons is called the emitter. The shower goes on tracking the emitter as the same particle, with the same clock, so the emitter has to be the
@@ -329,7 +337,7 @@ changes the mass excess. Damping of beam recoil is not the cause either.
 
 ### Tests
 
-`tests/test_vacuum_shells.py` (33 tests): kernels and coupling; the seam against the hook's functions; filled N_0 against
+`tests/test_vacuum_shells.py` (34 tests): kernels and coupling; the seam against the hook's functions; filled N_0 against
 independent quadrature, with and without angular ordering; daughters as full emitters; limits after every release; suppression by negative N_1;
 stepping through a brick against a single flush; the shared recoil of N_0 and N_1; energy, flavour and colour conservation; limits handed over by Pythia; the generation limit `RAD_GENS`.
 

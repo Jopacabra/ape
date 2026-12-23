@@ -236,14 +236,9 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
     depends on x -> 1).
   - *Possible next step, not decided:* the full-x result at first order in opacity in a static medium as a comparison in the brick suite. Starting points,
     not read yet: arXiv:1804.07593 (gluon jets), 1103.1074 and 1109.5619, 1903.06170 (all channels). No full-x result with flow is known to us.
-- **Planned option (user, 2026-12-22): the soft form everywhere.** In this mode the vacuum radiation before the medium, N_0 during it, and N_1 all use
-  the soft splitting function, P(x) = 2 C_R / x, so that the radiation is the same approximation at all times. Today only N_1 is soft: Pythia's shower
-  before tau_0 and N_0 after it use the full splitting functions. Our reading of what follows:
-  - Pythia's shower has the full splitting functions built in, so the part before the medium would come from our own shells, from time 0 on Pythia's hard
-    process alone. That is arm 5 of the planned brick suite, and it also removes the differences in ordering, recoil and colour dipoles at tau_0.
-  - g -> q qbar has no soft enhancement and would be off (`N0_GTOQQ: False`).
-  - The pp reference has to use the same mode.
-  - Open: the upper end in x for quarks, where the soft form is least valid.
+- **The soft form everywhere is an option** (`N0_SOFT`, 2026-12-24; planned by the user since 2026-12-22): N_0 uses P(x) = 2 C_R / x like N_1, without g -> q qbar, with shells only, so all
+  radiation is the same approximation at all times (`tauf_vacuum_shower.md` section 3). Off by default. *To be decided:* whether it becomes the baseline. The other parts of the soft limit
+  above (the emitter's scattering after the split, 1 - x in the formation time) are the same for N_0 and N_1, up to the seam, which it does not have.
 - **Older radiation models:** `aniso_NN` still conserves three-momentum, not energy, and lets a gluon emit the harder gluon.
 - **Soft heavy quarks** are evolved with massless kinematics, also near and below their mass, where `EMIN` used to stop them.
 - **Heavy quarks:** soft gluons off them always stay with Pythia. Q^2 - m^2 in the seam would fix it.
