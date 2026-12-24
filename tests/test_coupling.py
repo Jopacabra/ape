@@ -154,6 +154,12 @@ class TestConfig(unittest.TestCase):
             self.assertNotEqual(done.returncode, 0)
             self.assertIn(message, done.stderr)
 
+    def test_removed_c1_of_the_seam(self):
+        """jet.pythia.FSR_TAUF_C1 (until 2026-12-25) is ignored with a warning: jet.tauf.C1 is the only c_1."""
+        done = load(lambda c: c["jet"]["pythia"].update(FSR_TAUF_C1=1.0), "import config; assert config.jet.tauf.C1 == 0.6 and not hasattr(config.jet.pythia, 'FSR_TAUF_C1')")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("FSR_TAUF_C1 was removed", done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -53,7 +53,6 @@ jet:  # Parameters for the jet production processes to be run
         BIAS_POWER: 4  # Power of the bias function for hard scattering pThat
         SHOWER: False  # Only Pythia's hard process: the shells make the whole shower, without ISR and MPI. True until 2026-12-23.
         FSR_TAUF_VETO: True  # Veto final-state emissions that form after the medium's tau0. Optional. Use together with tauf.VACUUM, which refills them.
-        FSR_TAUF_C1: 1.0  # Emissions form at (parent's birth) + C1 * tau_f, tau_f = 2 E / Q^2: the seam between Pythia's shower and the shells, and where gluons appear on both sides. Not used with SHOWER False, see tauf.C1. Optional.
     TAU_PROD: 0.01  # When the hard process occurs -- hard partons freestream until "TAU_FS". >= 0.01 fm.
     DT: 0.1  # [fm] Timestep in lab frame used for parton propagation -- plasma properties assumed constant over dtau
     T_HRG: 0.151  # [GeV] Temperature in GeV at which to consider the medium hadronized - cuts off medium interactions
@@ -65,7 +64,7 @@ jet:  # Parameters for the jet production processes to be run
     RAD_MODEL: "tauf_aniso_nn"  # Choice of radiation module. "aniso_NN", "tauf_aniso_nn", or "None".
     tauf:  # Settings for RAD_MODEL "tauf_aniso_nn" (formation-time ordered release). Block optional -- these are defaults.
         RELEASE_PHASE: 6.283185307179586  # Shells release every RELEASE_PHASE * tau_f of path. 2 pi keeps windows positive at leading log.
-        C1: 0.6  # A gluon forms C1 * tau_f after its source, tau_f = 2 omega / k_perp^2. The step that forms as many gluons as the weight 1 - cos(z / tau_f) of GLV (0.56 - 0.65). Vary 0.4 - 1. With Pythia's shower, pythia.FSR_TAUF_C1 is used instead. See claude_docs/emission_position.md.
+        C1: 0.6  # A gluon forms C1 * tau_f after its source, tau_f = 2 omega / k_perp^2. The step that forms as many gluons as the weight 1 - cos(z / tau_f) of GLV (0.56 - 0.65). Vary 0.4 - 1. With Pythia's shower, it also sets the seam (tau_f = 2 E / Q^2 there) and where Pythia's emissions appear. See claude_docs/emission_position.md.
         N_KPERP: 12  # Number of log-spaced k_perp shells, MU_FLOOR to E/2 at birth
         N_PHI: 16  # Number of phi bins (birth frame)
         N_OMEGA: 20  # Number of log-spaced gluon-energy shells, sqrt(2)*MU_FLOOR to E at birth

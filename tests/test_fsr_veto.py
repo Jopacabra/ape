@@ -7,6 +7,7 @@ sqrt(t^2 - z^2) > tau0. The emitted parton is born there; the continuing (harder
 Run from the project root (needs user_config.yml and pythia8):
     python -m unittest tests.test_fsr_veto -v
 """
+import inspect
 import math
 import os
 import sys
@@ -16,6 +17,9 @@ from unittest import mock
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config  # noqa: E402
+import hard_particles  # noqa: E402
+import plasma_interaction  # noqa: E402
 import pythia  # noqa: E402
 
 HBARC = 0.1973269804
@@ -84,12 +88,21 @@ class TestLineage(unittest.TestCase):
 
     def hook(self, **kw):
         kw.setdefault("tau0", 1e9)
+        kw.setdefault("c1", 1.0)  # that of formation_point: these tests are about lineages, not about c_1
         return pythia.ApeUserHooks(fsr_mode="veto", **kw)
 
     def branch(self, id_mother, id_b, p_b, id_c, p_c):
         event = [FakeParticle(90, -11), FakeParticle(id_mother, -23)]
         event += [FakeParticle(id_b, 51, p_b, 1, 0), FakeParticle(id_c, 51, p_c, 1, 0), FakeParticle(21, 52, m1=1, m2=1)]
         return event
+
+    def test_one_c1(self):
+        """The veto, the positions of Pythia's emissions and the shells take the same c_1."""
+        c1 = config.jet.tauf.C1
+        self.assertEqual(pythia.ApeUserHooks(fsr_mode="veto", tau0=0.37).c1, c1)
+        self.assertEqual(inspect.signature(pythia.scattering).parameters["fsr_tauf_c1"].default, c1)
+        parton = hard_particles.Particle(id=21, px=50.0, py=0.0, pz=0.0, t=0.01, col=101, acol=102, tag=0, status=23)
+        self.assertEqual(plasma_interaction.radiation_shells(parton, vacuum=True, tau0=0.37).c1, c1)
 
     def test_continuing_parton_keeps_birth_time(self):
         point = pythia.formation_point(ORIGIN, self.p_hard, self.p_soft)

@@ -31,8 +31,7 @@ jet:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `jet.pythia.FSR_TAUF_C1` | 1 | c_1 of the seam, used by the veto and the fill, and with Pythia's shower for where the shells' gluons appear |
-| `jet.tauf.C1` | 0.6 | c_1 of the shells without a seam (`SHOWER: False`): where gluons appear, `emission_position.md` |
+| `jet.tauf.C1` | 0.6 | c_1: where gluons appear (`emission_position.md`), and with Pythia's shower also the seam, for the veto and the fill. Replaces `jet.pythia.FSR_TAUF_C1` (1 until 2026-12-25) |
 | `jet.tauf.N0_KT_MIN` | 0.5 GeV | infrared cutoff of N_0, and of N_1 next to it where mu is lower. Equal to Pythia's `TimeShower:pTmin`. With `ALPHA_S` "two_loop" 0.65 GeV, also the lowest allowed |
 | `jet.tauf.N0_ANGULAR_ORDERING` | off | soft-gluon coherence for N_0 |
 | `jet.tauf.N0_GTOQQ` | on | g -> q qbar in N_0 |
@@ -81,7 +80,8 @@ emissions (about 0.005 per event) are not refilled.
 q -> q g, the more energetic gluon in g -> g g. Both quarks of g -> q qbar are new. This is a modelling choice, made
 because emission does not reset the parent's clock in the shells either.
 
-**c_1 = 1, separate from the release phase.** Raising c_1 hands Pythia's share to the shells: of all FSR
+**c_1, separate from the release phase.** It is 0.6 since 2026-12-25, the step that forms the right number of gluons by tau_0 (`emission_position.md`), and was 1 before, also in all pp results
+of this document. Raising c_1 hands Pythia's share to the shells: of all FSR
 emissions, Pythia keeps 28% at c_1 = 1, 14% at 2.33, 11% at pi and 6% at 2 pi (p_T-hat 60-100 GeV, MPI off). Pythia should
 keep the early, hard splittings it describes well. The shells' gluons appear at the same c_1 tau_f as Pythia's, so there is
 no jump at the seam. c_1 = pi would be too late for N_0

@@ -17,8 +17,10 @@ marked otherwise comes from `tests/validate_emission_position.py` (~20 s).
 
 The number and the momentum of the gluons do not change: they come from the whole window.
 
-**With Pythia's shower** (`SHOWER: True`), c_1 is `FSR_TAUF_C1` = 1 and tau_f that of the seam, 2 E x (1 - x) / k_perp^2 (`formation.py`), because veto and fill need the same criterion, and gluons
-should not jump at the seam. The source of N_1 is the same as above. `jet.tauf.C1` is not used then.
+**With Pythia's shower** (`SHOWER: True`), the same `jet.tauf.C1` sets the veto, the fill, and the positions of Pythia's kept emissions and of the shells' gluons (user, 2026-12-25). Until then the seam had its own
+`FSR_TAUF_C1` = 1. Veto and fill have to agree, but nothing fixes the value at 1, and the seam asks what section 2 answers: how many gluons have formed by tau_0. With 0.6, Pythia keeps emissions up to
+tau_f = tau_0 / 0.6. tau_f is that of the full splitting functions there, 2 E x (1 - x) / k_perp^2 (`formation.py`), for veto, fill and positions. The windows and N_1 keep the soft one: an inconsistency of combining Pythia's
+shower with soft GLV. **The seam has not been validated with c_1 = 0.6:** the pp results in `tauf_vacuum_shower.md` and HANDOFF have c_1 = 1. Left for later, since shells only is the primary mode.
 
 **Before** (2026-12-16 to 2026-12-24): c_1 = 1 after the opening for N_0 and N_1, with the tau_f of the seam also without a seam. At x = 1/2 its factor 1 - x put gluons twice as early as the clock of the windows
 says.

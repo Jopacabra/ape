@@ -52,7 +52,7 @@ class ApeUserHooks(pythia8.UserHooks):
     """
 
     def __init__(self, y_min=0.0, y_max=np.inf, boost_min=0.0, boost_max=np.inf,
-                 fsr_mode=None, tau0=None, c1=1.0, origin=(0.0, 0.0, 0.0, 0.0), keep_gqq=False, log=False):
+                 fsr_mode=None, tau0=None, c1=config.jet.tauf.C1, origin=(0.0, 0.0, 0.0, 0.0), keep_gqq=False, log=False):
         pythia8.UserHooks.__init__(self)
         if fsr_mode not in (None, "veto", "monitor"):
             raise ValueError(f"Unknown fsr_mode '{fsr_mode}'.")
@@ -437,7 +437,7 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
                boost_min=config.jet.pythia.BOOST_MIN, boost_max=config.jet.pythia.BOOST_MAX,
                pythia_event=False, quiet=True,
                seed=0, tau0=None, isr=config.jet.pythia.ISR, mpi=config.jet.pythia.MPI,
-               fsr_tauf_veto=config.jet.pythia.FSR_TAUF_VETO, fsr_tauf_c1=config.jet.pythia.FSR_TAUF_C1):
+               fsr_tauf_veto=config.jet.pythia.FSR_TAUF_VETO, fsr_tauf_c1=config.jet.tauf.C1):
     """
     With fsr_tauf_veto, FSR that forms later than the medium's initial proper time tau0 [fm] is vetoed, and each parton
     starts at its own birth point instead of the hard vertex (t, x, y, z). See ApeUserHooks.

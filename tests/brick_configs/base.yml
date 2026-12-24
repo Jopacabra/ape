@@ -68,7 +68,6 @@ jet:
         ISR: False
         MPI: False
         FSR_TAUF_VETO: True
-        FSR_TAUF_C1: 1.0
     TAU_PROD: 0.01
     DT: 0.1
     T_HRG: 0.151

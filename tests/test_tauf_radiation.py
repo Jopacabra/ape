@@ -332,7 +332,7 @@ class TestShellAccumulator(unittest.TestCase):
         self.assertGreaterEqual(min(times), particle.t)
 
     def test_one_formation_time(self):
-        """Without a seam, gluons form when the phase that the windows count is c_1, also with a moving hard scattering and after a turn. With one, c_1 is the seam's."""
+        """Without a seam, gluons form when the phase that the windows count is c_1, also with a moving hard scattering and after a turn. With one, tau_f is the seam's, with the same c_1."""
         for frame in ((0.0, 0.0, 0.0), (0.0, 0.2, 0.5)):
             particle = make_gluon(E=60.0)
             particle.source_frame = frame
@@ -343,8 +343,11 @@ class TestShellAccumulator(unittest.TestCase):
                 for ik, iphi, iw in ((3, 0, 15), (6, 5, 14), (8, 12, 17), (9, 3, 18)):
                     k = acc._momentum(acc.w[iw], acc.phi[iphi], acc.k[ik])
                     self.assertAlmostEqual(acc._formation_time(k, direction) * rate[ik, iphi, iw] / acc.c1, 1.0, places=9)
-        for tau0, c1 in ((0.0, config.jet.tauf.C1), (0.37, config.jet.pythia.FSR_TAUF_C1)):
-            self.assertEqual(pi.ShellAccumulator(make_gluon(), rng=self.rng, vacuum=True, tau0=tau0).c1, c1)
+        particle = make_gluon(E=60.0)
+        k = pi.ShellAccumulator(particle, rng=self.rng)._momentum(24.0, 0.3, 3.0)
+        for tau0, x in ((0.0, 0.0), (0.37, 0.4)):  # 2 E x (1 - x) / k_perp^2 at the seam
+            acc = pi.ShellAccumulator(particle, rng=self.rng, vacuum=True, tau0=tau0)
+            self.assertAlmostEqual(acc._formation_time(k, acc.e_z) / (config.jet.tauf.C1 * 48.0 * (1.0 - x) * pi._HBARC / 9.0), 1.0, delta=0.02)
 
     def test_source_is_the_centre_of_the_scattering_centres(self):
         """N_1 counts its formation from the mean time of the window's scattering centres, N_0 from the opening, and a gluon of both from the mean of the two."""

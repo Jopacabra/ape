@@ -996,8 +996,8 @@ The release only decides THAT there is an emission. It is the earliest time at w
 the time of the emission. Every gluon is placed
     c_1 tau_f after its source,      at t_birth + opened + share * (centre - opened) + c_1 tau_f,       share = N_1 / (N_0 + N_1) in its cell,
 on the parton's recorded path (ParentPath), with the tau_f of its own omega and k_perp, not that of the shell. c_1 = 0.6 (jet.tauf.C1) replaces the
-weight 1 - cos(z / tau_f) with which GLV lets a gluon be scattered by a step, see claude_docs/emission_position.md. After Pythia's shower, c_1 and tau_f are those of
-the seam (jet.pythia.FSR_TAUF_C1), so N_0 appears where the seam says that it forms. The source of N_0 is the
+weight 1 - cos(z / tau_f) with which GLV lets a gluon be scattered by a step, see claude_docs/emission_position.md. After Pythia's shower, tau_f is that of
+the seam (formation.py, with the same c_1), so N_0 appears where the seam says that it forms. The source of N_0 is the
 creation of the parton, where the first window opens. That of N_1 are the scattering centres of the window, and `centre` is their mean time: about pi tau_f after the
 opening in a full window (_source). N_0 and N_1 interfere, so the gluon gets the mean of the two, whichever it was drawn from, as for the recoil. Single
 gluons can still appear before the scattering that made them, since all of a window have the same mean.
@@ -1211,10 +1211,10 @@ class ShellAccumulator:
         self.opened = np.floor((particle.t - self.t_birth) / self.window) * self.window  # when the current window opened
         self.next_release = self.opened + self.window
         self.clock = np.zeros_like(self.window)  # when the clock of the shell started, since birth. Later than 0 after screening
-        # Formation: c_1 tau_f. With a seam, both are those by which Pythia's emissions were kept or vetoed (formation.py). Without one, tau_f = 2 omega / k_perp^2
+        # Formation: c_1 tau_f. With a seam, tau_f is the one by which Pythia's emissions were kept or vetoed (formation.py). Without one, tau_f = 2 omega / k_perp^2
         # everywhere, the time of the LPM phase. claude_docs/emission_position.md
         self.seam = bool(vacuum) and tau0 is not None and tau0 > 0.0
-        self.c1 = config.jet.pythia.FSR_TAUF_C1 if self.seam else config.jet.tauf.C1
+        self.c1 = config.jet.tauf.C1
 
         self.counts = np.zeros((self.n_kperp, self.n_phi, self.n_omega))
         # |N_1| added to every (k_perp, omega) shell since its last release, and the same times the parton's energy at the time

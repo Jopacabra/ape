@@ -141,7 +141,8 @@ class jet:
         BOOST_MAX = float(cfg['jet']['pythia']['BOOST_MAX'])
         # Formation-time veto on final-state radiation. Optional -- defaults apply if absent from user_config.yml.
         FSR_TAUF_VETO = bool(cfg['jet']['pythia'].get('FSR_TAUF_VETO', False))
-        FSR_TAUF_C1 = float(cfg['jet']['pythia'].get('FSR_TAUF_C1', 1.0))
+        if 'FSR_TAUF_C1' in cfg['jet']['pythia']:
+            warnings.warn("jet.pythia.FSR_TAUF_C1 was removed and is ignored: jet.tauf.C1 (default 0.6) now also sets the seam with Pythia's shower.")
     DT = float(cfg['jet']['DT'])
     T_HRG = float(cfg['jet']['T_HRG'])
     K_F_DRIFT = float(cfg['jet']['K_F_DRIFT'])
@@ -186,7 +187,7 @@ class jet:
         # Settings for RAD_MODEL "tauf_aniso_nn". Optional block -- defaults apply if absent from user_config.yml.
         _c = cfg['jet'].get('tauf', None) or {}
         RELEASE_PHASE = float(_c.get('RELEASE_PHASE', 6.283185307179586))  # release window in units of tau_f
-        # Gluons form C1 * tau_f after their source, tau_f = 2 omega / k_perp^2. After Pythia's shower, FSR_TAUF_C1 takes its place
+        # Gluons form C1 * tau_f after their source. The only c_1: also that of the veto of Pythia's emissions, their position, and the seam of the shells
         C1 = float(_c.get('C1', 0.6))
         if not 0.0 < C1 <= RELEASE_PHASE:
             raise ValueError(f"jet.tauf.C1 must be above 0 and at most RELEASE_PHASE, not {C1}.")

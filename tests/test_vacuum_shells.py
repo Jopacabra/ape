@@ -175,7 +175,7 @@ class TestFill(VacuumCase):
             w = math.exp(lw)
             x = w / E
             hi = min((s * min(w, E - w)) ** 2 - kmin ** 2, kt_max ** 2, (x * (1 - x) * E * theta_max) ** 2,
-                     float(formation.seam_kt2_max(x, E, p.p3 / E, (p.t, p.x, p.y, p.z), TAU0, 1.0, m_b, m_c)))
+                     float(formation.seam_kt2_max(x, E, p.p3 / E, (p.t, p.x, p.y, p.z), TAU0, config.jet.tauf.C1, m_b, m_c)))
             lo = kmin ** 2 if channel == "g" else max(kmin ** 2, 4 * vs.MASSES[flavour] ** 2 * x * (1 - x))
             if hi <= lo:
                 return 0.0
@@ -397,7 +397,7 @@ class TestRelease(VacuumCase):
                 m_b = vs.MASSES[abs(e["id"])]
                 m_c = vs.MASSES[abs(pid)] if e["id"] == 21 else m_b
                 point = formation.formation_point(birth, *formation.daughters(p0, e["k"], np.zeros(3), m_b, m_c),
-                                                  config.jet.pythia.FSR_TAUF_C1)
+                                                  config.jet.tauf.C1)
                 self.assertAlmostEqual(e["x"][0] / point[0], 1.0, places=6)
                 self.assertGreater(formation.proper_time(point), 0.98 * TAU0)  # up to the tilt by the recoil, see TestSeam
                 n += 1

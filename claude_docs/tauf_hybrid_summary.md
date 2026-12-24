@@ -54,7 +54,7 @@ test of section 5.
 - The release only decides that there is an emission. The gluon appears on the parent's recorded path.
 - **Position: c_1 tau_f after its source, c_1 = 0.6, tau_f = 2 omega / k_perp^2** (user, 2026-12-24, `emission_position.md`). The source of N_0 is the creation of the parton, that of N_1 the mean of the window's scattering
   centres, and a gluon takes the mean of the two with its share of N_1. That both form with 1 - cos of the phase since their source is GLV at first and second order. 0.6 is the step that forms the same number of gluons:
-  derived once the prescription is chosen, not a prediction. Vary 0.4 - 1. With Pythia's shower, c_1 = 1 and the tau_f of the seam.
+  derived once the prescription is chosen, not a prediction. Vary 0.4 - 1. With Pythia's shower, the same c_1, but the tau_f of the seam.
 - Until the release, the parent is scattered and radiates without the recoil: an error of order x.
 - **N_1 alone conserves the energy in the fluid's rest frame** (2026-12-17; together with N_0 see below), like the elastic scatterings: static centres take up momentum, but no
   energy. The parent keeps E - omega and the direction of p - k there. The centres take up ~ 1 / tau_f, the longitudinal transfer that GLV
@@ -122,7 +122,7 @@ test of section 5.
 - An emission belongs to Pythia if it forms at proper time below tau_0. Proper time is the medium's clock and makes the cut
   boost invariant.
 - Veto and fill share one implementation (`formation.py`). Any difference double-counts or leaves a hole.
-- c_1 = 1 at the seam (`FSR_TAUF_C1`): Pythia keeps the early, hard splittings. Without a seam, the shells use `jet.tauf.C1`.
+- One c_1 = 0.6 (`jet.tauf.C1`) for veto, fill and all positions (user, 2026-12-25; the seam had 1 before). Not validated in pp yet: the primary mode, shells only, comes first.
 - With `SHOWER: False` there is no seam: the shells make the whole shower from the hard process on, also before the medium
   (2026-12-21, `tauf_vacuum_shower.md` section 1).
 

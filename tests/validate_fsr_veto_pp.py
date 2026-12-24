@@ -149,7 +149,7 @@ def worker(task):
     settings = dict(ARMS[arm])
     shells = settings.pop("shells", None)
     if shells is not None:
-        config.jet.pythia.FSR_TAUF_C1 = c1  # The seam must use the same c1 on both sides
+        config.jet.tauf.C1 = c1  # The seam must use the same c1 on both sides
         # With Pythia's shower before the seam, the shells have its splitting functions, whatever the user's config says
         for k, v in dict(dict(N0_SOFT=False, N0_GTOQQ=True), **shells).items():
             setattr(config.jet.tauf, k, v)
@@ -425,7 +425,7 @@ if __name__ == "__main__":
     ap.add_argument("--events", type=int, default=20000, help="events tried per arm")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--mpi", choices=["on", "off"], default="on")
-    ap.add_argument("--c1", type=float, default=1.0, help="emissions form at t_birth + c1 tau_f")
+    ap.add_argument("--c1", type=float, default=0.6, help="emissions form at t_birth + c1 tau_f")
     ap.add_argument("--pthatmin", type=float, default=25.0)
     ap.add_argument("--pthatmax", type=float, default=250.0)
     ap.add_argument("--plot", default=None)
