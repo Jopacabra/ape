@@ -994,9 +994,10 @@ length pi are not: they alternate in sign.
 
 The release only decides THAT there is an emission. It is the earliest time at which the probability is well defined, not
 the time of the emission. Every gluon is placed
-    FSR_TAUF_C1 * tau_f after its window opened,      at t_birth + 2 pi (n - 1) tau_f + c_1 tau_f for window n,
-on the parton's recorded path (ParentPath), with the tau_f of its own omega and k_perp, not that of the shell. c_1 is the same as
-in the seam with Pythia, so N_0 appears where the seam says that it forms. A gluon can appear before the scattering that contributed
+    c_1 tau_f after its window opened,      at t_birth + 2 pi (n - 1) tau_f + c_1 tau_f for window n,
+on the parton's recorded path (ParentPath), with the tau_f of its own omega and k_perp, not that of the shell. c_1 = 0.6 (jet.tauf.C1) replaces the
+weight 1 - cos(z / tau_f) with which GLV lets a gluon be scattered by a step, see claude_docs/emission_position.md. After Pythia's shower, c_1 and tau_f are those of
+the seam (jet.pythia.FSR_TAUF_C1), so N_0 appears where the seam says that it forms. A gluon can appear before the scattering that contributed
 to it: GLV contains emission before and after the scattering, and their interference. This holds only within a window. Further
 away, the interference averages out.
 Between the emission and the release, the parton is scattered and radiates with the momentum it had without the emission,
@@ -1209,7 +1210,10 @@ class ShellAccumulator:
         self.opened = np.floor((particle.t - self.t_birth) / self.window) * self.window  # when the current window opened
         self.next_release = self.opened + self.window
         self.clock = np.zeros_like(self.window)  # when the clock of the shell started, since birth. Later than 0 after screening
-        self.c1 = config.jet.pythia.FSR_TAUF_C1
+        # Formation: c_1 tau_f. With a seam, both are those by which Pythia's emissions were kept or vetoed (formation.py). Without one, tau_f = 2 omega / k_perp^2
+        # everywhere, the time of the LPM phase. claude_docs/emission_position.md
+        self.seam = bool(vacuum) and tau0 is not None and tau0 > 0.0
+        self.c1 = config.jet.pythia.FSR_TAUF_C1 if self.seam else config.jet.tauf.C1
 
         self.counts = np.zeros((self.n_kperp, self.n_phi, self.n_omega))
         # |N_1| added to every (k_perp, omega) shell since its last release, and the same times the parton's energy at the time
@@ -1563,14 +1567,23 @@ class ShellAccumulator:
     def _emission_time(self, ik, iw, k, m_b=0.0, m_c=0.0):
         """
         Time [fm] at which an emission with momentum k (from _momentum) from the current window of shell (ik, iw) appears: c_1 tau_f
-        after the window opened. c_1 tau_f is the formation time of the seam with Pythia, from the same functions, so that everything
-        from N_0 appears after tau_0. The rule is the same for N_0 and N_1. Nothing appears before the shells start: that region
+        after the window opened. The rule is the same for N_0 and N_1. Nothing appears before the shells start: with a seam, that region
         belongs to Pythia. m_b, m_c: channel_masses, for the seam.
         """
         return max(float(self.t_birth + self.opened[ik, iw] + self._formation_time(k, self.e_z, m_b, m_c)), float(self.path.x[0][0]))
 
     def _formation_time(self, k, direction, m_b=0.0, m_c=0.0):
-        """c_1 tau_f [fm] of an emission with momentum k from a parton that moves in the given direction with the energy it had at birth."""
+        """
+        c_1 tau_f [fm] of an emission with momentum k from a parton that moves in the given direction. tau_f = 2 omega / k_perp^2 is the inverse of _phase_rate: one
+        formation time for the LPM phase, the windows and the position. With a seam, it is the one of the seam instead, 2 E x (1 - x) / k_perp^2 with the energy at birth,
+        so that everything from N_0 appears after tau_0 and follows on Pythia's emissions.
+        """
+        if not self.seam:
+            k, axis = boost_momentum(k, self.source_frame), boost_momentum(direction, self.source_frame)
+            ratio, w = np.linalg.norm(axis), np.linalg.norm(k)
+            along = k @ axis / ratio
+            k2 = w ** 2 - along ** 2 if along > 0.0 else w ** 2
+            return float(self.c1 * 2.0 * w / ratio * _HBARC / max(k2, 1e-12))
         E = max(self.E_birth, np.linalg.norm(k))  # elastic scattering in a flowing medium can give a parton more energy than at birth
         b, c = formation.daughters(E * direction, k, self.source_frame, m_b, m_c)
         return formation.formation_point((0.0, 0.0, 0.0, 0.0), b, c, self.c1)[0]

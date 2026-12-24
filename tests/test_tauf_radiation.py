@@ -310,7 +310,7 @@ class TestShellAccumulator(unittest.TestCase):
                 window = np.floor((particle.t - acc.t_birth) / acc.window[ik, iw]) - 1  # the one that just closed
                 i = np.flatnonzero(np.array([x[0] for x in acc.path.x]) <= e["x"][0] + 1e-12)[-1]  # the recoil starts at this point of the path
                 axis = acc.path.p[i - 1] / np.linalg.norm(acc.path.p[i - 1])
-                own = pi.formation.formation_point((0.0, 0.0, 0.0, 0.0), *pi.formation.daughters(100.0 * axis, e["k"], np.zeros(3)))[0]
+                own = 2.0 * np.linalg.norm(e["k"]) * pi._HBARC / np.sum(np.cross(e["k"], axis) ** 2)
                 self.assertAlmostEqual(e["x"][0] - acc.t_birth, window * 2 * np.pi * tauf + acc.c1 * own, places=9)
                 self.assertTrue(0.5 < own / tauf < 2.0)  # those of the shell, up to its width
                 np.testing.assert_allclose(e["x"], acc.path.x[i], atol=1e-9)
@@ -330,6 +330,21 @@ class TestShellAccumulator(unittest.TestCase):
         times = [acc._emission_time(i, j, acc._momentum(acc.w[j], 0.3, acc.k[i])) for i in range(acc.n_kperp)
                  for j in range(acc.n_omega) if acc.k[i] < acc.w[j]]
         self.assertGreaterEqual(min(times), particle.t)
+
+    def test_one_formation_time(self):
+        """Without a seam, gluons form when the phase that the windows count is c_1, also with a moving hard scattering and after a turn. With one, c_1 is the seam's."""
+        for frame in ((0.0, 0.0, 0.0), (0.0, 0.2, 0.5)):
+            particle = make_gluon(E=60.0)
+            particle.source_frame = frame
+            acc = pi.LabShellAccumulator(particle, rng=self.rng)
+            self.assertEqual(acc.c1, config.jet.tauf.C1)
+            for direction in (acc.e_z, np.array([np.cos(0.4), np.sin(0.4), 0.0])):
+                rate = acc._phase_rate(direction)
+                for ik, iphi, iw in ((3, 0, 15), (6, 5, 14), (8, 12, 17), (9, 3, 18)):
+                    k = acc._momentum(acc.w[iw], acc.phi[iphi], acc.k[ik])
+                    self.assertAlmostEqual(acc._formation_time(k, direction) * rate[ik, iphi, iw] / acc.c1, 1.0, places=9)
+        for tau0, c1 in ((0.0, config.jet.tauf.C1), (0.37, config.jet.pythia.FSR_TAUF_C1)):
+            self.assertEqual(pi.ShellAccumulator(make_gluon(), rng=self.rng, vacuum=True, tau0=tau0).c1, c1)
 
 
 class TestLabShells(unittest.TestCase):
@@ -516,7 +531,7 @@ class TestLabShells(unittest.TestCase):
             if past < min(end, t):
                 phase += (min(end, t) - past) / acc._formation_time(k, d)
                 past = min(end, t)
-        self.assertAlmostEqual(phase, 1.0, places=9)
+        self.assertAlmostEqual(phase, 1.0, places=9)  # in units of c_1
 
     def test_recoil_that_the_steps_did_not_know(self):
         """An N_1 gluon is fixed in the lab, unless an earlier emission of the same release has turned the parton: then it turns with it."""

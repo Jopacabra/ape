@@ -487,7 +487,7 @@ class TestScreening(VacuumCase):
         self.assertTrue(any(d is not None for d in drawn))
 
     def run_through(self, medium, n=300, seed=3):
-        """[(emission time, k_perp, tau_f)] of the vacuum radiation of n partons, how many each of them had, and the last parton."""
+        """[(emission time, k_perp, c_1 tau_f)] of the vacuum radiation of n partons, how many each of them had, and the last parton."""
         use_spectrum(self, no_spectrum)
         rng, out, numbers = np.random.default_rng(seed), [], []
         for _ in range(n):
@@ -499,8 +499,7 @@ class TestScreening(VacuumCase):
             numbers.append(len(k))
             for q, a in zip(k, x):
                 kperp = float(np.hypot(q[1], q[2]))
-                b, c = formation.daughters(np.array([50.0, 0.0, 0.0]), q, np.zeros(3))
-                out.append((a[0], kperp, formation.formation_point((0.0, 0.0, 0.0, 0.0), b, c)[0]))
+                out.append((a[0], kperp, config.jet.tauf.C1 * 2.0 * np.linalg.norm(q) * formation.HBARC / kperp ** 2))  # there is no seam
         return np.array(out), np.array(numbers), p
 
     def test_n0_waits(self):

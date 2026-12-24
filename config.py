@@ -186,6 +186,10 @@ class jet:
         # Settings for RAD_MODEL "tauf_aniso_nn". Optional block -- defaults apply if absent from user_config.yml.
         _c = cfg['jet'].get('tauf', None) or {}
         RELEASE_PHASE = float(_c.get('RELEASE_PHASE', 6.283185307179586))  # release window in units of tau_f
+        # Gluons form C1 * tau_f after their source, tau_f = 2 omega / k_perp^2. After Pythia's shower, FSR_TAUF_C1 takes its place
+        C1 = float(_c.get('C1', 0.6))
+        if not 0.0 < C1 <= RELEASE_PHASE:
+            raise ValueError(f"jet.tauf.C1 must be above 0 and at most RELEASE_PHASE, not {C1}.")
         N_KPERP = int(_c.get('N_KPERP', 12))
         N_PHI = int(_c.get('N_PHI', 16))
         N_OMEGA = int(_c.get('N_OMEGA', 20))
