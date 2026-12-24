@@ -71,7 +71,7 @@ jet:  # Parameters for the jet production processes to be run
         ENABLED: True  # Thermalize soft partons. Default: True for COL_MODEL "flow_sampled" and "flow", whose expansion in q / E is not valid for them, else False. The static centres themselves never thermalize a parton: with "flow_sampled_exact", compare True (too few soft partons survive) and False (too many) to estimate the uncertainty.
         PU_OVER_MU: 3.0  # A parton is soft if its energy in the fluid's rest frame is below PU_OVER_MU * mu_Debye. At Q_FACTOR * mu, the momentum transfers reach the parton's own energy. Radiation ends at 2 sqrt(2).
     RAD_MODEL: "tauf_aniso_nn"  # Choice of radiation module. "aniso_NN", "tauf_aniso_nn", or "None".
-    tauf:  # Settings for RAD_MODEL "tauf_aniso_nn" (formation-time ordered release). Block optional: these are the defaults, except that VACUUM and N0_SOFT are False and FRAME is "birth" if left out.
+    tauf:  # Settings for RAD_MODEL "tauf_aniso_nn" (formation-time ordered release). Block optional: these are the defaults, except that VACUUM and N0_SOFT are False if left out.
         RELEASE_PHASE: 6.283185307179586  # Shells release every RELEASE_PHASE * tau_f of path. 2 pi keeps windows positive at leading log.
         N_KPERP: 12  # Number of log-spaced k_perp shells, MU_FLOOR to E/2 at birth
         N_PHI: 16  # Number of phi bins (birth frame)
@@ -79,7 +79,7 @@ jet:  # Parameters for the jet production processes to be run
         N_KSUB: 3  # k_perp sub-slices per shell where the spectrum is evaluated (resolves the k > mu, k < kmax edges)
         N_WSUB: 2  # omega sub-slices per shell (points of the spectrum per step = N_KPERP*N_KSUB x N_OMEGA*N_WSUB)
         MU_FLOOR: 0.15  # [GeV] Lowest Debye mass used as a persistent floor for the kinematic window of radiation
-        FRAME: "current"  # Axis for emitted momenta: "birth" (GLV jet axis) or "current" (parent direction at emission)
+        FRAME: "step"  # Where an N_1 gluon is emitted: "step" (in the step of the path that contributed it, around the parent's direction there), "current" (c_1 tau_f after its window opened, around the direction at that time) or "birth" (the same time, around the direction at birth). N_0 always follows "current".
         EXIT_RELEASE: True  # At medium exit, release the positive part of unreleased shells
         RECOIL: True  # The emitter recoils from its emissions. False violates conservation of energy and momentum: only for comparisons with the fixed emitter of GLV. The quarks of g -> q qbar share the gluon's momentum either way.
         VACUUM: True  # Add vacuum radiation (N_0) to the shells. Needs pythia.FSR_TAUF_VETO. See claude_docs/tauf_vacuum_shower.md.

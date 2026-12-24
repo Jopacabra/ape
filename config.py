@@ -192,7 +192,7 @@ class jet:
         N_KSUB = int(_c.get('N_KSUB', 3))  # k_perp sub-slices per shell for evaluating the spectrum
         N_WSUB = int(_c.get('N_WSUB', 2))  # omega sub-slices per shell for evaluating the spectrum
         MU_FLOOR = float(_c.get('MU_FLOOR', 0.15))  # [GeV] lower edge of the k_perp grid (and sqrt(2)x of omega)
-        FRAME = str(_c.get('FRAME', 'birth'))  # 'birth' or 'current' parent axis for emitted momenta
+        FRAME = str(_c.get('FRAME', 'step'))  # 'step', 'current' or 'birth': where N_1 gluons are emitted, and around which axis
         EXIT_RELEASE = bool(_c.get('EXIT_RELEASE', True))  # flush positive part of unreleased shells at exit
         RECOIL = bool(_c.get('RECOIL', True))  # False: the emitter keeps its momentum. For comparisons with a fixed emitter only
         # Vacuum radiation (N_0) in the shells, refilling what jet.pythia.FSR_TAUF_VETO removes. See

@@ -71,7 +71,7 @@ jet:  # Parameters for the jet production processes to be run
         N_KSUB: 3  # k_perp sub-slices per shell where the spectrum is evaluated (resolves the k > mu, k < kmax edges)
         N_WSUB: 2  # omega sub-slices per shell (emulator points per step = N_KPERP*N_KSUB x N_OMEGA*N_WSUB)
         MU_FLOOR: 0.15  # [GeV] Lowest Debye mass used as a persistent floor for the kinematic window of radiation
-        FRAME: "current"  # Axis for emitted momenta: "birth" (GLV jet axis) or "current" (parent direction at emission). "birth" until 2026-12-22.
+        FRAME: "step"  # Where N_1 gluons are emitted, and around which axis, see config.yml. "birth" until 2026-12-22, "current" until 2026-12-24.
         EXIT_RELEASE: True  # At medium exit, release the positive part of unreleased shells
         VACUUM: True  # Add vacuum radiation (N_0) to the shells. Needs pythia.FSR_TAUF_VETO. See claude_docs/tauf_vacuum_shower.md.
         N0_KT_MIN: 0.65  # [GeV] Infrared k_perp cutoff of N_0, matched to Pythia's TimeShower:pTmin
