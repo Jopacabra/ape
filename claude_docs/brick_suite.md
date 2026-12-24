@@ -64,10 +64,9 @@ The totals pass. The same two shells at k_perp = omega miss as with the full ker
    N_1, and 0.68 in a 1 fm brick, 83%.
 4. **Recoils released late** put 0.33 of 12.8 gluons per event in another k_perp shell relative to the emitter (0.27 before). With N_1 alone it is 0.13 of 7.2 (0.28
    before): emissions released together are now applied in order of their own emission time.
-5. **FRAME "birth"** gives the same number and energy as "current".
-   **FRAME "step"** (default since 2026-12-24, arm `n1_elastic` against `n1_elastic_current`, 600 events, same settings): number 7.13 +- 0.11 and 7.15 +- 0.10,
-   energy 36.8 +- 0.8 and 36.9 +- 0.8 GeV, the same rejected and clipped parts, energy conserved in both. N_1 gluons appear later, so elastic scattering moves fewer of
-   them to another k_perp shell: 2.54 per event instead of 3.78. All other arms are from before, with "current"; those without elastic scattering or recoil do not depend on it in k_perp and omega.
+5. **FRAME "birth"** (`turning_emitter.md`, default since 2026-12-24; arm `n1_elastic` against `n1_elastic_current`, 600 events): number 7.25 +- 0.11 and 7.15 +- 0.10, energy 36.6 +- 0.8 and
+   36.9 +- 0.8 GeV, clipped 0.12 and 0.14, gluons moved by elastic scattering 3.75 and 3.78 per event, energy conserved in both. All other arms are from before, with "current". Without elastic
+   scattering and recoil the two are the same. The arm `n1_elastic_birth` was the older "birth", with another meaning, and is removed.
 6. **Energy of the final partons:** conserved (settled 2026-12-23). Before, N_0 conserved three-momentum, and it grew by 7% with one generation and by 11% with all.
 
 ## Not covered yet
@@ -130,5 +129,5 @@ Budget in the medium: 16.76 +- 0.09 of 17.17. Overlap with elastic scattering: 2
    faster with L than the scattering.
 5. **Recoils released late.** An emission turns its emitter, but gluons emitted later may already have been released around the old direction. Afterwards 0.14 of 4.0
    gluons per event are in another k_perp shell relative to the emitter. None in vacuum, where everything is released in order.
-6. **FRAME "birth"** puts 10% fewer N_1 gluons into the lowest k_perp shell than "current", relative to the emitter. No effect on number and energy.
+6. **FRAME "birth"** (the older one, until 2026-12-24) puts 10% fewer N_1 gluons into the lowest k_perp shell than "current", relative to the emitter. No effect on number and energy.
 7. **Energy of the final partons:** N_0 conserves three-momentum, so it grows by 7% with one generation and by 11% with all.

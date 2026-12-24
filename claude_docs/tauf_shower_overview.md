@@ -65,9 +65,10 @@ integrals are done in closed form, so it is evaluated directly during event gene
 
 - **Formation time:** $\tau_f = 2\omega/k_\perp^2$, with $\omega = xE$ the gluon's energy.
 - **Release:** a cell is released every $2\pi\tau_f$ of path (section 4.3 explains why).
-- **Position:** the gluon appears in the step of the parent's path that it comes from, around the parent's direction there. The step is drawn
-  from what each one has added to the gluon's cell. The release only decides that there is an emission. (Until 2026-12-24: $c_1\tau_f$ after the
-  opening of its window, as for $N_0$. The numbers of section 4 are from before.)
+- **Position:** the gluon appears $c_1\tau_f$ after the opening of its window ($c_1 = 1$), on the parent's recorded path. The release
+  only decides that there is an emission.
+- **Direction:** when the parent turns, every step adds its radiation around the parent's direction in that step, in cells that are fixed in the lab.
+  $N_0$ follows the parent until it forms. (Since 2026-12-24. The numbers of section 4 are from before.)
 - **Recoil:** in the fluid's rest frame, the parent loses exactly the gluon's energy. The scattering centres are static, so they absorb the
   momentum that is left over, about $1/\tau_f$, but no energy. Elastic scattering follows the same rule.
 - **No reset:** an emission changes the parent's momentum but does not restart its interference. Emissions are independent.

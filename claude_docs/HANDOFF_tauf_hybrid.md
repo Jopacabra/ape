@@ -25,8 +25,8 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
 - Each parton carries a cumulative first-order-opacity spectrum in fixed shells of (k_perp, phi, omega), in its
   **birth frame** (e_z = direction at birth). omega = x E (not x), so recoil does not move shells.
 - Per step, the spectrum increment for [z, z + dz] (z = lab distance since birth) is added. phi is rotated into the
-  birth frame by evaluating the spectrum at phi - psi (psi = angle of u_perp in the birth basis, turned with the parton for `FRAME` "step"). Only the azimuth is aligned:
-  see "When the parent turns" below.
+  birth frame by evaluating the spectrum at phi - psi (psi = angle of u_perp in the birth basis, turned with the parton). If the parton turns, see
+  "When the parent turns" below.
 - The inputs of the spectrum are given in the frame where the fluid does not move along the parton (u_z = 0), as in the
   derivation (arXiv:2406.14628). With gamma = 1/sqrt(1 - u_z^2) and boost = gamma (1 - u_z): E' = boost E, z' = boost z,
   u_perp' = gamma u_perp, and rho(T) / sqrt(1 - u_perp'^2). The LPM phase is then the lab one, which the release clock
@@ -68,7 +68,7 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
   alternate in sign. Release is Poisson in number; the window's probability is then zeroed and accumulation continues.
   Windows count from birth. Shells start with the medium, in the middle of a window (before 2026-12-16 the first one was
   released after a single step).
-- **Emission point** (2026-12-16; since 2026-12-24 only of N_0, and of N_1 with `FRAME` "current" or "birth", see "When the parent turns"): c_1 tau_f after the window opened (since 2026-12-23 with the gluon's own tau_f, not that of the shell), on the parent's path (`ParentPath`), never before the
+- **Emission point** (2026-12-16): c_1 tau_f after the window opened (since 2026-12-23 with the gluon's own tau_f, not that of the shell), on the parent's path (`ParentPath`), never before the
   shells start. Before, gluons appeared where the parent was at the release. With H, C, B = H - C and phi = (k - q)^2 z / (2 omega),
   the bracket of T1 is |B + C e^(-i phi)|^2 - H^2: emission before the scattering (C), around it (B), and their interference.
   Within a window the emission has no definite position. Beyond it the interference averages out, and what is left is new
@@ -84,7 +84,7 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
   - *Why.* All partons are on shell, so energy and three-momentum cannot both be conserved among them. Static centres decide which one:
     they take up momentum and no energy, as in the elastic scattering. They have to take up |q| = k_perp^2 / (2 x (1 - x) E)
     = 1 / ((1 - x) tau_f) along the parent, which is the longitudinal transfer of GLV. The choice above is the smallest possible |q|.
-  - *Before,* the parent had p - k, and nobody paid for the difference. With `FRAME` "birth" it was larger still, since the gluon is
+  - *Before,* the parent had p - k, and nobody paid for the difference. With the old `FRAME` "birth" (until 2026-12-24) it was larger still, since the gluon is
     emitted around an axis from which the parent may have turned away. Same brick as below (gluon, T = 0.3 GeV, 4 fm, u = 0, no N_0,
     `flow_sampled`, first generation, 500 events, in % of E):
 
@@ -114,59 +114,15 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
     omega + |p - k| - E ~ Q^2 / (2 E), with Q the mass of the pair: the k_perp^2 / (2 x (1 - x) E) that is now taken up as momentum.
   - *What is not sampled.* |q| is the smallest transfer that keeps all partons on shell, not the q of the scattering in the spectrum. The parent
     recoils against k_perp, and its transverse kicks come from the elastic model.
-- **When the parent turns** (elastic kicks, recoil). The kicks turn the momentum in full 3D, step by step. The spectrum of each step is that of
-  the current momentum, so its k_perp and phi are relative to the current direction. It is added to the shell with the same k_perp and omega.
-  - *What this neglects.* If the parent has turned by the small angle theta (a 2-vector, the sum of Delta p_perp / E over kicks and recoils), then
-
-        k_perp(birth axis) = k_perp(current axis) + omega theta  ~  k_perp + x Delta p_perp :
-
-    a gluon with the fraction x of the momentum has the fraction x of the sideways momentum too. The shift is not applied, neither
-    in the binning nor in the LPM phase, which takes the current k_perp for the whole time since birth. It is of order x, but small only if
-    theta << k_perp / omega, the angle of the gluon. A small theta is not enough: with E = 10 GeV and Delta p_perp = 2 GeV, a gluon of 2 GeV is
-    shifted by 0.4 GeV.
-  - *`FRAME` "step" (default since 2026-12-24)* draws the step that an N_1 gluon comes from, in proportion to what each step since the last release has added to
-    its cell. The gluon appears in that step, at a uniform time within it, around the parent's direction there. omega, k_perp and the number of gluons are those of the
-    shells, as before.
-    - This is the same as turning the spectrum of every step into a fixed frame and sampling the sum, at any angle, but the shells, their windows and the sum
-      N_0 + N_1 stay relative to the parton, as the phase in the spectrum does. A fixed grid was tried in a prototype: turns of 17 - 34 degrees smear k_perp by 3 - 6%
-      and put gluons below the Debye mass, and its shells would close on the k_perp from the birth axis, not the one in the phase.
-    - It needs steps that add positive numbers. They do: their positive parts exceed the sum over a window by at most 0.5% (gluons of 5 - 50 GeV, 30-50% event).
-      The negative ones are in the number of gluons, but cannot be drawn.
-    - *Time and axis go together.* The gluon scatters by itself from its emission on. With the axis of the step but the time c_1 tau_f after the opening of the window, which
-      is typically 1.2 tau_f earlier, the deflection in between would count twice.
-    - *The price:* N_1 no longer follows the time rule of N_0, so the label that a gluon gets at random decides when it appears. The recoil is shared as before.
-    - The azimuth of the flow is taken in the birth basis turned with the parton (`_transverse_axes`), which removes the error at large angles below.
-    - *What stays small-angle:* the phase takes the current k_perp for the whole time since birth (above), and so does the spectrum itself. The parent's turn changes the phase
-      less than the gluon's own rescattering, by about x, and that is beyond N=1.
-    - *How far partons turn* (first-generation gluons, 30-50% event, N_0, `flow_sampled`, recoil, weighted with N_1, median / 90%). omega theta / k_perp is the neglected shift:
-
-      | E [GeV] | since birth | omega theta / k_perp | emission ("current") to step | omega theta / k_perp |
-      |---|---|---|---|---|
-      | 5 | 13 / 32 deg | 0.39 / 1.0 | 2 / 21 deg | 0.06 / 0.65 |
-      | 10 | 11 / 31 | 0.40 / 1.1 | 2 / 18 | 0.06 / 0.62 |
-      | 20 | 12 / 30 | 0.49 / 1.3 | 2 / 12 | 0.06 / 0.49 |
-      | 50 | 9 / 26 | 0.34 / 1.1 | 1 / 5 | 0.03 / 0.25 |
-
-    - *Effect* (320 cascades of a gluon each, same event, "step" against "current"): N_1 gluons of the first parton appear later, at 1.9 instead of 0.6 fm (median, 10 GeV) and
-      2.4 instead of 0.8 fm (40 GeV). Their number and energy, the leading parton and the energy within 0.4 rad do not change within errors (2 - 16%). The energy of all final partons is
-      0.767 instead of 0.745 of E at 10 GeV and 0.856 instead of 0.839 at 40 GeV (+- 0.01), not significant. In the brick, see `brick_suite.md`.
-  - *The other two set only the axis of the N_1 gluons.* "birth": the birth axis. "current": the gluon is turned once, by the
-    minimal rotation from the birth axis to the parent's direction at the emission time (not at the release). Neither turns the spectrum
-    of a step into a fixed frame. N_0, g -> q qbar included, is always emitted around the parent's direction at the emission.
-  - *"current" is consistent too, "birth" is not.* The shells hold k_perp relative to the moving axis, so they move with the parton: "along
-    the parent" and "transverse to it". "birth" reads them as shells around a fixed axis, without the shift.
-    - What is left with "current" is the turning between a contribution and the emission, within one window. With "birth", the
-      turning from birth to the emission comes on top.
-    - N_0 + N_1 is sampled as one number, and each gluon is then assigned to one of them at random. With "birth", this decides its axis.
-    - Around an outdated axis, p - k is too transverse: the parent turns too far, and the centres take up more than 1 / ((1 - x) tau_f).
-    - GLV at N=1 does not decide: without turning the two are identical, and with it they differ by terms beyond N=1.
-    - `FRAME` changes the medium events only (the pp reference has no N_1), so its effect does not cancel in medium / pp ratios.
-  - *Not done:* fixed axes, with the shift in the binning and the phase int (k_perp - omega theta(t))^2 / (2 omega) dt, k_perp from the birth axis.
-    This would resum part of the parent's broadening beyond N=1, and the shift depends on omega, so the grid in (k_perp, phi, x) would not do.
-  - *Known error at large angles, with "current" and "birth".* psi comes from the projection of u_perp on the birth plane. Against the basis that turns with the
-    parent it is off by order theta^2 (45 degrees become 47 at theta = 20 degrees, 63 at 60), and beyond 90 degrees the component in the
-    plane of the turn changes sign. The flow asymmetry of N_1 is then wrong for strongly turned, mostly soft partons with "current".
-    "step" projects on the birth basis turned to the current direction instead.
+- **When the parent turns** (elastic kicks, recoil; since 2026-12-24, `turning_emitter.md`). The spectrum of every step is that of the current momentum. With `FRAME` "birth" (default) it is
+  turned into cells fixed in the lab, with its sign, and every cell counts its own phase relative to the turning parent. N_0 follows the parent until it has formed. The full window contributes to
+  every emission.
+  - *`FRAME` "current"* keeps the shells relative to the parent, and emits around its direction at the emission. The shift k_perp(birth axis) = k_perp(current axis) + omega theta between
+    contributions is neglected. It is of order x, but not small: omega theta / k_perp has the median 0.4 and exceeds 1 for 10% of N_1. A steady turn is followed only half as much.
+  - *Azimuth of the flow:* psi is taken in the birth basis turned with the parent (`_axes`), for both. Until 2026-12-24 it came from the projection on the birth plane, wrong by order theta^2,
+    and in sign beyond 90 degrees.
+  - *What stays:* the spectrum of a step takes the parent's direction in that step for the whole phase since birth. That is the current k_perp in the LPM phase, and beyond N=1.
+  - `FRAME` changes the medium events only in N_1. The pp reference has none, and N_0 without medium is the same for both.
 - **No clock reset** on emission (independent emission). The parent only recoils. Reset vs no reset is a model choice
   beyond the N=1 calculation; an angular-ordering hybrid (reset shells with theta < theta_emission) was discussed,
   not implemented.
