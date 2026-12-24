@@ -327,7 +327,7 @@ class TestShellAccumulator(unittest.TestCase):
         ratio = acc.next_release / acc.window
         np.testing.assert_allclose(ratio, np.round(ratio), atol=1e-9)
         self.assertTrue((acc.opened > 0).any() and (acc.opened == 0).any())
-        times = [acc._emission_time(i, j, acc._momentum(acc.w[j], 0.3, acc.k[i])) for i in range(acc.n_kperp)
+        times = [acc._emission_time(i, j, acc._momentum(acc.w[j], 0.3, acc.k[i]), 0.0) for i in range(acc.n_kperp)
                  for j in range(acc.n_omega) if acc.k[i] < acc.w[j]]
         self.assertGreaterEqual(min(times), particle.t)
 
@@ -345,6 +345,50 @@ class TestShellAccumulator(unittest.TestCase):
                     self.assertAlmostEqual(acc._formation_time(k, direction) * rate[ik, iphi, iw] / acc.c1, 1.0, places=9)
         for tau0, c1 in ((0.0, config.jet.tauf.C1), (0.37, config.jet.pythia.FSR_TAUF_C1)):
             self.assertEqual(pi.ShellAccumulator(make_gluon(), rng=self.rng, vacuum=True, tau0=tau0).c1, c1)
+
+    def test_source_is_the_centre_of_the_scattering_centres(self):
+        """N_1 counts its formation from the mean time of the window's scattering centres, N_0 from the opening, and a gluon of both from the mean of the two."""
+        density = {T: float(pi.scattering_density(T)) for T in (0.3, 0.2)}
+        for kind in (pi.ShellAccumulator, pi.LabShellAccumulator):
+            particle, medium = make_gluon(E=50.0, t=0.01), BrickMedium(T=0.3, rmax=50.0)
+            particle.prop(dt=0.5)  # the medium starts later than the parton
+            acc = kind(particle, rng=self.rng)
+            self.assertEqual(acc._source(0.0, 1.0), 0.0)  # no centres yet
+            for step in range(60):
+                medium.T = 0.3 if step < 20 else 0.2
+                acc.accumulate(particle, medium, 0.05)
+                particle.prop(dt=0.05)
+            self.assertAlmostEqual(acc._source(0.0, 0.0), 0.0)
+            self.assertAlmostEqual(acc._source(1.5, 1.0), 2.5, places=9)  # constant density from 1.5 to 3.5 fm
+            mean = (density[0.3] * 1.0 * 1.0 + density[0.2] * 2.0 * 2.5) / (density[0.3] * 1.0 + density[0.2] * 2.0)
+            self.assertAlmostEqual(acc._source(0.0, 1.0), mean, places=9)
+            self.assertAlmostEqual(acc._source(0.0, 0.3), 0.3 * mean, places=9)
+
+    def test_position_does_not_depend_on_the_origin(self):
+        """Gluons drawn from N_0 and from N_1 follow the same rule: source of the window for their share of N_1, then c_1 tau_f."""
+        for kind in (pi.ShellAccumulator, pi.LabShellAccumulator):
+            particle, medium = make_gluon(E=80.0, t=0.01), BrickMedium(T=0.3, rmax=50.0)
+            with mock.patch.multiple(config.jet.tauf, RECOIL=False, N0_GTOQQ=False):
+                acc = kind(particle, rng=self.rng, vacuum=True, tau0=0.0)
+                acc.n0 *= 50.0  # enough gluons of both kinds
+                for _ in range(30):
+                    acc.path.update(particle)
+                    acc.accumulate(particle, medium, 0.1)
+                    particle.prop(dt=0.1)
+                acc.counts[:acc.n_kperp, :acc.n_phi][:, :, acc.w < 20.0] += 0.3
+                seen = []
+                with mock.patch.object(acc, "_emit", lambda draws, *a: seen.extend(draws) or []):
+                    acc.release_all(particle)
+            n = {True: 0, False: 0}
+            for t, _, from_vacuum, share, _, momentum in seen:
+                k = momentum(t, acc.e_z)
+                iw = np.searchsorted(acc.w_edges, np.linalg.norm(k)) - 1
+                ik = np.searchsorted(acc.k_edges, np.linalg.norm(np.cross(k, acc.e_z))) - 1
+                opened = float(np.ravel(acc.opened[ik, ..., iw])[0])
+                expected = acc.t_birth + acc._source(opened, share) + acc._formation_time(k, acc.e_z)
+                self.assertAlmostEqual(t, max(expected, acc.path.x[0][0]), places=6)
+                n[from_vacuum] += 0.05 < share < 1.0
+            self.assertGreater(min(n.values()), 20)
 
 
 class TestLabShells(unittest.TestCase):
@@ -506,6 +550,26 @@ class TestLabShells(unittest.TestCase):
                 self.assertAlmostEqual(e["x"][0] - acc.t_birth, own, places=6)
                 n[late] += 1
         self.assertGreater(min(n.values()), 50)
+
+    def test_vacuum_gluon_keeps_the_direction_of_its_formation(self):
+        """N_1 in its cell moves an N_0 gluon to a later position, after the turn, but not its direction."""
+        old, new, n = self.rotated(0.0), self.rotated(0.5), 0
+        self.enterContext(mock.patch.multiple(config.jet.tauf, RECOIL=False, N0_GTOQQ=False))
+        particle = make_gluon(E=60.0, t=0.01)
+        acc = self.shells(particle, vacuum=True, tau0=0.0)
+        self.follow(acc, particle, BrickMedium(T=0.2, rmax=50.0), [old] * 20 + [new] * 20)
+        acc.clock[:], acc.opened[:] = 0.0, 0.0
+        acc._form(acc.tauf * acc.c1 < 1.0, old)
+        for cell, channel, ik, *_ in acc.pieces[self.rng.choice(len(acc.pieces), 200)]:
+            drawn = acc._draw_vacuum(acc.pieces, int(cell), 0, 0.9)
+            if drawn is None or acc.tauf[int(ik), int(cell) % acc.n_omega] * acc.c1 > 0.3:
+                continue
+            k = drawn[-1](drawn[0], new)
+            wait = acc._formation_time(k, old)
+            if wait < 1.5:  # formed before the turn at 2 fm
+                self.assertAlmostEqual(drawn[0], acc.t_birth + wait + 0.9 * acc._source(0.0, 1.0), places=6)
+                n += 1
+        self.assertGreater(n, 50)
 
     def test_windows_count_the_phase_to_the_turning_parton(self):
         """The clock of every cell is the sum of k_perp^2 / (2 omega) dt relative to the parton's direction in every step."""

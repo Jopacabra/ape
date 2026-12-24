@@ -994,12 +994,13 @@ length pi are not: they alternate in sign.
 
 The release only decides THAT there is an emission. It is the earliest time at which the probability is well defined, not
 the time of the emission. Every gluon is placed
-    c_1 tau_f after its window opened,      at t_birth + 2 pi (n - 1) tau_f + c_1 tau_f for window n,
+    c_1 tau_f after its source,      at t_birth + opened + share * (centre - opened) + c_1 tau_f,       share = N_1 / (N_0 + N_1) in its cell,
 on the parton's recorded path (ParentPath), with the tau_f of its own omega and k_perp, not that of the shell. c_1 = 0.6 (jet.tauf.C1) replaces the
 weight 1 - cos(z / tau_f) with which GLV lets a gluon be scattered by a step, see claude_docs/emission_position.md. After Pythia's shower, c_1 and tau_f are those of
-the seam (jet.pythia.FSR_TAUF_C1), so N_0 appears where the seam says that it forms. A gluon can appear before the scattering that contributed
-to it: GLV contains emission before and after the scattering, and their interference. This holds only within a window. Further
-away, the interference averages out.
+the seam (jet.pythia.FSR_TAUF_C1), so N_0 appears where the seam says that it forms. The source of N_0 is the
+creation of the parton, where the first window opens. That of N_1 are the scattering centres of the window, and `centre` is their mean time: about pi tau_f after the
+opening in a full window (_source). N_0 and N_1 interfere, so the gluon gets the mean of the two, whichever it was drawn from, as for the recoil. Single
+gluons can still appear before the scattering that made them, since all of a window have the same mean.
 Between the emission and the release, the parton is scattered and radiates with the momentum it had without the emission,
 an error of order x.
 
@@ -1220,6 +1221,8 @@ class ShellAccumulator:
         self.filled, self.filled_E = np.zeros((2, self.n_kperp, self.n_omega))
         self.last_mu = np.nan
         self.flow = []          # (time, velocity of the fluid) at the start of every step in the medium
+        # Scattering centres that N_1 comes from: time since birth of every step, and running sums of their weight and of weight * time. See _source
+        self.centre_t, self.centre_sums = [], [(0.0, 0.0)]
         self.max_boost = 0.0    # largest (p . u) / E so far: the widest kinematic window that has filled the shells
 
         # Diagnostics
@@ -1485,12 +1488,29 @@ class ShellAccumulator:
         self.max_boost = max(self.max_boost, boost)
         return E, p_hat, temp, mu, uperp, uz, psi, boost * E
 
+    def _add_centres(self, t, dt, temp, boost):
+        """Note the scattering centres of a step that starts at time t [fm]: density in the fluid's rest frame times p . u / E, the flux of centres that the parton meets."""
+        middle, weight = t - self.t_birth + 0.5 * dt, scattering_density(temp) * boost * dt
+        n, first = self.centre_sums[-1]
+        self.centre_t.append(middle)
+        self.centre_sums.append((n + weight, first + weight * middle))
+
+    def _source(self, opened, share):
+        """
+        Time since birth [fm] from which a gluon counts its formation, in a window that opened at `opened`: N_0 is made at the opening, N_1 at its scattering
+        centres, on average at their centre of mass within the window. A gluon belongs to both spectra: the mean of the two, share = N_1 / (N_0 + N_1).
+        """
+        n0, first0 = self.centre_sums[bisect.bisect_right(self.centre_t, opened)]
+        n, first = self.centre_sums[-1]
+        return float(opened + share * ((first - first0) / (n - n0) - opened)) if n > n0 else float(opened)
+
     def accumulate(self, particle, medium, dt):
         """Add this step's spectrum [z, z + dt] to every shell. Call BEFORE propagating the particle."""
         E, _, temp, mu, uperp, uz, psi, E_rest = self._local_medium(particle, medium)
         cols, x_eval, weight = self.cell_rule(E, E_rest, self.lower_limit(mu))
         if cols.size == 0:
             return
+        self._add_centres(particle.t, dt, temp, E_rest / E)
 
         dist = aniso_rad_dist(E=E, temp=temp, t=particle.t - self.t_birth, uperp=uperp, uz=uz,
                               x_values=x_eval, k_perp_values=self.ks.ravel(), phi_values=self.phi - psi,
@@ -1564,13 +1584,13 @@ class ShellAccumulator:
             k = _rotation_between(e_z, axis / ratio) @ k
         return boost_momentum(k, -self.source_frame)
 
-    def _emission_time(self, ik, iw, k, m_b=0.0, m_c=0.0):
+    def _emission_time(self, ik, iw, k, share, m_b=0.0, m_c=0.0):
         """
         Time [fm] at which an emission with momentum k (from _momentum) from the current window of shell (ik, iw) appears: c_1 tau_f
-        after the window opened. The rule is the same for N_0 and N_1. Nothing appears before the shells start: with a seam, that region
+        after its source, see _source. The rule is the same for N_0 and N_1. Nothing appears before the shells start: with a seam, that region
         belongs to Pythia. m_b, m_c: channel_masses, for the seam.
         """
-        return max(float(self.t_birth + self.opened[ik, iw] + self._formation_time(k, self.e_z, m_b, m_c)), float(self.path.x[0][0]))
+        return max(self.t_birth + self._source(self.opened[ik, iw], share) + self._formation_time(k, self.e_z, m_b, m_c), float(self.path.x[0][0]))
 
     def _formation_time(self, k, direction, m_b=0.0, m_c=0.0):
         """
@@ -1702,7 +1722,7 @@ class ShellAccumulator:
                 self.n_kin_lost += 1
                 continue
             k = self._momentum(*drawn)
-            draws.append((self._emission_time(a, c, k), drawn))
+            draws.append((self._emission_time(a, c, k, 1.0), drawn))
         draws.sort(key=lambda d: d[0])
 
         emissions = []
@@ -1769,7 +1789,7 @@ class ShellAccumulator:
                 if drawn is None:
                     self.n_kin_lost += 1
                     continue
-                t_em = self._emission_time(ik, iw, self._momentum(*drawn), *self.channel_masses(*self.channels[0]))
+                t_em = self._emission_time(ik, iw, self._momentum(*drawn), b / (a + b), *self.channel_masses(*self.channels[0]))
                 draws.append((t_em, 0, from_vacuum, b / (a + b), *(self._from_n0(drawn, 0) if from_vacuum else self._from_n1(drawn, mu))))
         qq = n0[1:]
         n = int(self.rng.poisson(qq.sum())) if qq.size else 0
@@ -1780,7 +1800,7 @@ class ShellAccumulator:
                 if drawn is None:
                     self.n_kin_lost += 1
                     continue
-                t_em = self._emission_time(ik, iw, self._momentum(*drawn), *self.channel_masses(*self.channels[ic + 1]))
+                t_em = self._emission_time(ik, iw, self._momentum(*drawn), 0.0, *self.channel_masses(*self.channels[ic + 1]))
                 draws.append((t_em, ic + 1, True, 0.0, *self._from_n0(drawn, ic + 1)))
         return self._emit(draws, particle, mu)
 
@@ -1815,8 +1835,8 @@ class ShellAccumulator:
             if chance <= 0.0 or (chance < 1.0 and self.rng.random() >= chance):
                 self.n_kin_lost += 1
                 continue
-            # N_0 is always emitted around the parent's direction at the emission: its k_perp sets the virtuality of the
-            # branching, which an axis from before the last recoil would spoil.
+            # N_0 is emitted around the parent's direction after the recoils of all earlier emissions, at the emission or, with FRAME "birth", when it
+            # formed: its k_perp sets the virtuality of the branching, which an axis from before those recoils would spoil.
             k = momentum(t_em, p / E)
 
             frame = recoil_frame(self.source_frame, self._flow_at(t_em), share)
@@ -1883,8 +1903,9 @@ and is released whenever that crosses a multiple of RELEASE_PHASE: the whole win
 every RELEASE_PHASE * tau_f.
 
 Emissions. The number is Poisson, with the mean of the signed sum N_0 + N_1 in the cell. The momentum of an N_1 gluon is drawn within the cell from the signed
-sum of the steps of its window at that very momentum, so the size of the cells does not smear it. The gluon appears where its own phase, since its window
-opened, has reached the one of formation: c_1 tau_f after the opening if the parton does not turn. An N_0 gluon appears when it has formed.
+sum of the steps of its window at that very momentum, so the size of the cells does not smear it. The gluon appears where its own phase, since its
+source, has reached the one of formation: c_1 tau_f after the source if the parton does not turn. The source is that of all shells (_source), between the opening of the
+window and the centre of its scattering centres. An N_0 gluon keeps the direction that it had when it formed.
 
 A recoil changes the parton's direction from the time of an emission on, but steps up to its release did not know of it. An N_1 gluon that appears in between is
 turned with the parton.
@@ -2002,6 +2023,7 @@ class LabShellAccumulator(ShellAccumulator):
         cols, x_eval, weight = self.cell_rule(E / scale, E_rest, limit, sin_theta * scale)
         if cols.size == 0:
             return
+        self._add_centres(particle.t, dt, temp, E_rest / E)
 
         # Harmonics in phi of the spectrum, from three angles: (harmonic, k_perp slice, x)
         kperp = self.ks.ravel()
@@ -2145,8 +2167,8 @@ class LabShellAccumulator(ShellAccumulator):
 
     def _draw_vacuum(self, pieces, cell, channel, share):
         """
-        A vacuum emission from a cell, for _emit: from one of the pieces of the shells that have formed there. It appears its own formation time after the clock of its
-        shell started, around the parton's direction at that time.
+        A vacuum emission from a cell, for _emit: from one of the pieces of the shells that have formed there. It has the parton's direction from its own
+        formation time after the clock of its shell started, and is fixed in the lab from then on. With N_1 in the cell, it appears later than that, see _source.
         """
         here = pieces[(pieces[:, 0] == cell) & (pieces[:, 1] == channel)]
         _, _, ik, start, width, _ = here[self.rng.choice(len(here), p=here[:, 5] / here[:, 5].sum())]
@@ -2156,8 +2178,15 @@ class LabShellAccumulator(ShellAccumulator):
             return None
         drawn = drawn[0], float(start + width * self.rng.random()), drawn[2]
         wait = self._formation_time(self._momentum(*drawn), self.e_z, *self.channel_masses(*self.channels[channel]))
-        t_em = max(float(self.t_birth + self.clock[ik, iw] + wait), float(self.path.x[0][0]))
-        return t_em, channel, True, share, *self._from_n0(drawn, channel)
+        clock = float(self.clock[ik, iw])
+        formed = max(self.t_birth + clock + wait, float(self.path.x[0][0]))
+        delay = share * max(self._source(self.opened.flat[cell], 1.0) - clock, 0.0)
+
+        def momentum(t, direction):
+            p = self.path.at(formed)[1]
+            return self._momentum(*drawn, p / np.linalg.norm(p))
+
+        return formed + delay, channel, True, share, self._from_n0(drawn, channel)[0], momentum
 
     def _draw_medium(self, cell, first, share, mu):
         """A medium-induced emission from a cell, for _emit. first: index of the first step in the window of every cell."""
@@ -2194,7 +2223,7 @@ class LabShellAccumulator(ShellAccumulator):
             seen = self.live[bisect.bisect_right(self.live, t, key=lambda x: x[0]) - 1][1]
             return k if np.abs(direction - seen).max() < 1e-12 else _rotation_between(seen, direction) @ k
 
-        return self._phase_time(k, omega, self.opened[ik, iphi, iw]), 0, False, share, allowed, momentum
+        return self._phase_time(k, omega, self._source(self.opened[ik, iphi, iw], share)), 0, False, share, allowed, momentum
 
     def _density(self, step, iw, omega, kperp, phi, back):
         """
@@ -2227,13 +2256,13 @@ class LabShellAccumulator(ShellAccumulator):
         out[ok] = density * (jacobian if np.isscalar(jacobian) else jacobian[ok])
         return out, k2
 
-    def _phase_time(self, k, omega, opened):
+    def _phase_time(self, k, omega, source):
         """
-        Time [fm] at which a gluon with lab momentum k forms, whose window opened at the given time since birth: where its phase relative to the turning parton
-        reaches that of formation. For a parton that does not turn, _formation_time after the opening. Never before the shells start.
+        Time [fm] at which a gluon with lab momentum k forms, whose source is at the given time since birth: where its phase relative to the turning parton
+        reaches that of formation. For a parton that does not turn, _formation_time after the source. Never before the shells start.
         """
         longest = self.c1 * 2.0 * omega * _HBARC / max(self.kt_min, self.k_edges[0]) ** 2  # parallel to the parton, a gluon would never form
-        t, missing = self.t_birth + opened, 1.0
+        t, missing = self.t_birth + source, 1.0
         i = max(bisect.bisect_right(self.live, t, key=lambda x: x[0]) - 1, 0)
         while True:
             wait = min(self._formation_time(k, self.live[i][1]), longest)
