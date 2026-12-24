@@ -76,6 +76,7 @@ def make_gluon(E=50.0, direction=(1.0, 0.0, 0.0), t=0.4):
 
 
 class TestShellAccumulator(unittest.TestCase):
+    """Tests that fill the shells by hand use FRAME "current": "step" draws the emission from the recorded steps (TestStepFrame)."""
     def setUp(self):
         self.rng = np.random.default_rng(12345)
         use_spectrum(self, stub_spectrum)
@@ -134,7 +135,7 @@ class TestShellAccumulator(unittest.TestCase):
     def test_emitter_stays_the_harder_gluon(self):
         """With recoil, a gluon keeps at least half of the energy it has at the release."""
         particle = make_gluon(E=100.0)
-        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        acc = pi.ShellAccumulator(particle, rng=self.rng, frame="current")
         acc.last_mu, energies, recoil = 0.4, [], acc._recoil
         acc._recoil = lambda p, t, change: (energies.append(np.linalg.norm(p.p3)), recoil(p, t, change))
         n = 0
@@ -161,7 +162,7 @@ class TestShellAccumulator(unittest.TestCase):
     def test_poisson_mean(self):
         """Mean number of emitted gluons equals the released expected number when kinematics never reject."""
         particle = make_gluon(E=100.0)
-        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        acc = pi.ShellAccumulator(particle, rng=self.rng, frame="current")
         acc.last_mu = 0.5
         ik, iw = self._valid_cell(acc, 100.0, 0.5)
         N = 0.7
@@ -178,7 +179,7 @@ class TestShellAccumulator(unittest.TestCase):
 
     def test_negative_part_clipped_and_recorded(self):
         particle = make_gluon(E=100.0)
-        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        acc = pi.ShellAccumulator(particle, rng=self.rng, frame="current")
         acc.last_mu = 0.5
         ik, iw = self._valid_cell(acc, 100.0, 0.5)
         acc.counts[ik, :, iw] = 0.2 / acc.n_phi
@@ -196,7 +197,7 @@ class TestShellAccumulator(unittest.TestCase):
         """Released gluons always leave the parent sqrt(2) mu, by the kinematic limits, and the parent pays for all of them."""
         E = 20.0
         particle = make_gluon(E=E)
-        acc = pi.ShellAccumulator(particle, rng=self.rng)
+        acc = pi.ShellAccumulator(particle, rng=self.rng, frame="current")
         acc.last_mu = 0.4
         acc.counts[:, :, acc.w > 0.2 * E] = 5.0  # absurdly many hard gluons
         for _ in range(50):
@@ -220,7 +221,7 @@ class TestShellAccumulator(unittest.TestCase):
 
         def fill(energy):
             particle = make_gluon(E=E)
-            acc = pi.ShellAccumulator(particle, rng=self.rng, n_kperp=24, n_omega=40)  # fine: the edges are averaged over 4 nodes
+            acc = pi.ShellAccumulator(particle, rng=self.rng, frame="current", n_kperp=24, n_omega=40)  # fine: the edges are averaged over 4 nodes
             particle.px = energy
             acc.accumulate(particle, medium, dt=0.1)
             return acc, particle
@@ -250,7 +251,7 @@ class TestShellAccumulator(unittest.TestCase):
         for pid, limit in ((1, E - np.sqrt(2.0) * mu), (21, 0.5 * E)):
             particle = make_gluon(E=E)
             particle.id = pid
-            acc = pi.ShellAccumulator(particle, rng=self.rng)
+            acc = pi.ShellAccumulator(particle, rng=self.rng, frame="current")
             acc.last_mu = mu
             hardest = 0.0
             for _ in range(300):
@@ -280,7 +281,7 @@ class TestShellAccumulator(unittest.TestCase):
         n, gamma = 0, 1.0 / np.sqrt(1.0 - u @ u)
         for _ in range(100):
             particle = make_gluon(E=E)
-            acc = pi.ShellAccumulator(particle, rng=self.rng)
+            acc = pi.ShellAccumulator(particle, rng=self.rng, frame="current")
             acc.last_mu, acc.max_boost = mu, gamma * (1.0 - u[0])
             acc.flow.append((particle.t, u))
             for direction in ((0.8, 0.6, 0.0), (1.0, 0.0, 0.0)):  # for a while the parent has less energy in that frame
@@ -329,6 +330,131 @@ class TestShellAccumulator(unittest.TestCase):
         times = [acc._emission_time(i, j, acc._momentum(acc.w[j], 0.3, acc.k[i])) for i in range(acc.n_kperp)
                  for j in range(acc.n_omega) if acc.k[i] < acc.w[j]]
         self.assertGreaterEqual(min(times), particle.t)
+
+
+class TestStepFrame(unittest.TestCase):
+    """FRAME "step": an N_1 gluon is emitted in the step that it comes from, around the parent's direction there."""
+    def setUp(self):
+        self.rng = np.random.default_rng(77)
+        use_spectrum(self, stub_spectrum)
+
+    def _turning(self, directions, medium, per_direction=4, dt=0.1, E=100.0, **kw):
+        """A gluon that turns between groups of steps, by any angle. Returns the parton, its shells, and the N_1 added in every step."""
+        particle = make_gluon(E=E, direction=directions[0])
+        acc = pi.ShellAccumulator(particle, rng=self.rng, frame="step", **kw)
+        added = []
+        for direction in np.repeat(np.asarray(directions, float), per_direction, axis=0):
+            particle.px, particle.py, particle.pz = E * direction / np.linalg.norm(direction)
+            acc.path.update(particle)
+            before = acc.counts.copy()
+            acc.accumulate(particle, medium, dt=dt)
+            added.append(acc.counts - before)
+            particle.prop(dt=dt)
+        return particle, acc, added
+
+    def test_axes_turn_with_the_parton(self):
+        """_momentum gives phi relative to _transverse_axes, at any angle, also for a hard scattering that moves."""
+        for source in ((0.0, 0.0, 0.0), (0.2, -0.3, 0.4)):
+            particle = make_gluon(E=50.0, direction=(1.0, 0.2, -0.1))
+            particle.source_frame = np.array(source)
+            acc = pi.ShellAccumulator(particle, rng=self.rng, frame="step")
+            np.testing.assert_allclose(acc._transverse_axes(acc.e_z), [acc.e_x, acc.e_y], atol=1e-12)
+            for _ in range(20):
+                d = self.rng.normal(size=3)
+                d /= np.linalg.norm(d)
+                e_x, e_y = acc._transverse_axes(d)
+                np.testing.assert_allclose(np.array([e_x, e_y, d]) @ np.array([e_x, e_y, d]).T, np.eye(3), atol=1e-12)
+                k = acc._momentum(30.0, 0.7, 1e-3, d)
+                self.assertAlmostEqual(np.arctan2(k @ e_y, k @ e_x), 0.7, places=3)
+
+    def test_emitted_in_the_step_it_comes_from(self):
+        """
+        The parton turns by 120 degrees. Every gluon is on the path, with a k_perp of its shells around the direction in its step, and the
+        steps get their share of the gluons: the same as turning the spectrum of each step and sampling the sum.
+        """
+        directions = np.array([[1.0, 0.0, 0.0], [-0.5, np.sqrt(0.75), 0.0]])
+        particle, acc, added = self._turning(directions, BrickMedium(T=0.3))
+        counts, start, expected = acc.counts * 4.0 / acc.counts.sum(), acc.path.x[0][0], np.array([a.sum() for a in added])
+        n, trials = np.zeros(len(added)), 400
+        with mock.patch.object(config.jet.tauf, "RECOIL", False):
+            for _ in range(trials):
+                acc.counts, acc.first_step[:] = counts.copy(), 0
+                for e in acc.release_all(particle):
+                    step = int((e["x"][0] - start) / 0.1)
+                    n[step] += 1
+                    axis, k = directions[step // 4], e["k"]
+                    self.assertGreater(k @ axis, 0.0)
+                    self.assertGreater(np.linalg.norm(np.cross(k, axis)), pi.mu_DeBye(0.3) * (1 - 1e-9))
+                    on_path = 0.1 * (min(step, 4) * directions[0] + max(step - 4, 0) * directions[1]) + (e["x"][0] - start - 0.1 * step) * axis
+                    np.testing.assert_allclose(e["x"][1:], on_path, atol=1e-9)
+        expected *= n.sum() / expected.sum()
+        self.assertGreater(n.sum(), 3.0 * trials)
+        self.assertLess(np.sum((n - expected) ** 2 / expected), 26.0)  # chi^2 with 7 degrees of freedom, p = 5e-4
+
+    def test_flow_asymmetry_after_a_turn(self):
+        """The gluons lean towards the local u_perp, whatever way the parton has turned. In the plane of birth, this azimuth is wrong or undefined."""
+        u = np.array([0.35, 0.3, 0.4])
+        for direction in ([0.0, 1.0, 0.0], [-0.8, 0.6, 0.0], [-0.6, 0.0, 0.8]):
+            d = np.array(direction)
+            particle, turned, _ = self._turning([[1.0, 0.0, 0.0], d], BrickMedium(T=0.3, u=u), n_phi=32)
+            late = sum(step for _, _, step in turned.steps[4:]).astype(float)  # only what came after the turn
+            turned.steps[:4] = [(a, b, 0.0 * step) for a, b, step in turned.steps[:4]]
+            u_perp = u - (u @ d) * d
+            total, n = np.zeros(3), 0
+            counts = late * 20.0 / late.sum()
+            with mock.patch.object(config.jet.tauf, "RECOIL", False):
+                for _ in range(250):
+                    turned.counts, turned.first_step[:] = counts.copy(), 0
+                    for e in turned.release_all(particle):
+                        k = e["k"] - (e["k"] @ d) * d
+                        total += k / np.linalg.norm(k)
+                        n += 1
+            mean, size = total / n, np.linalg.norm(u_perp) / np.sqrt(1.0 - (u @ d) ** 2)  # u_perp where the fluid has no velocity along the parton
+            expected = 0.4 * size * u_perp / np.linalg.norm(u_perp)  # <cos(phi)> of 1 + 0.8 u_perp cos(phi)
+            np.testing.assert_allclose(mean, expected, atol=5.0 / np.sqrt(2.0 * n))
+
+    def test_windows_do_not_share_steps(self):
+        """A gluon comes from a step of the window that is being released, not from an earlier one."""
+        particle = make_gluon(E=100.0)
+        acc = pi.ShellAccumulator(particle, rng=self.rng, frame="step")
+        n = 0
+        for _ in range(40):
+            acc.accumulate(particle, BrickMedium(T=0.3, rmax=50.0), dt=0.1)
+            particle.prop(dt=0.1)
+            first, L = acc.first_step.copy(), particle.t - acc.t_birth
+            due = L >= acc.next_release
+            opened = np.array([acc.steps[i][0] if i < len(acc.steps) else np.inf for i in first[due]])
+            emissions = acc.release_due(particle)
+            np.testing.assert_array_equal(acc.first_step[due], len(acc.steps))
+            np.testing.assert_array_equal(acc.first_step[~due], first[~due])
+            for e in emissions:
+                self.assertGreaterEqual(e["x"][0], opened.min())
+                self.assertLessEqual(e["x"][0], particle.t)
+                n += 1
+        self.assertGreater(n, 0)
+
+    def test_vacuum_radiation_keeps_its_time_and_axis(self):
+        """N_0 appears c_1 tau_f after its window opened, whatever FRAME is. N_1 of the same shells follows its steps."""
+        n = {True: 0, False: 0}
+        self.enterContext(mock.patch.object(config.jet.tauf, "N0_GTOQQ", False))
+        for _ in range(150):
+            particle = make_gluon(E=60.0, t=config.jet.TAU_PROD)
+            acc = pi.ShellAccumulator(particle, rng=self.rng, vacuum=True, tau0=0.0, frame="step")
+            particle.prop(dt=2.0)
+            start = particle.t
+            for _ in range(5):
+                acc.accumulate(particle, BrickMedium(T=0.3, rmax=50.0), dt=0.1)
+                particle.prop(dt=0.1)
+            with mock.patch.object(config.jet.tauf, "RECOIL", False):
+                for e in acc.release_all(particle):
+                    n[e["vacuum"]] += 1
+                    if not e["vacuum"]:
+                        self.assertTrue(start <= e["x"][0] <= particle.t)
+                        continue
+                    own = pi.formation.formation_point((0.0,) * 4, *pi.formation.daughters(60.0 * acc.e_z, e["k"], np.zeros(3)))[0]
+                    waits = e["x"][0] - acc.t_birth - acc.opened  # after the release, which lifts the screening
+                    self.assertLess(np.abs(waits - own).min(), 1e-6)
+        self.assertGreater(min(n.values()), 20)
 
 
 class TestParentPath(unittest.TestCase):
@@ -396,7 +522,7 @@ class TestEvolveWithShells(unittest.TestCase):
         medium = BrickMedium(T=0.4, u=u, rmax=3.0)
         p_dot_u = lambda p: np.linalg.norm(p) - p @ u
         for config.jet.COL_MODEL in ("None", "flow_sampled_exact"):
-            for frame in ("birth", "current"):
+            for frame in ("step", "current", "birth"):
                 n = 0
                 for E in (10.0, 60.0):
                     for _ in range(5):

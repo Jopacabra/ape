@@ -980,6 +980,16 @@ shell. At first order in opacity the cumulative spectrum is a sum over scatterin
 running sum is exact. The spectrum's phi is measured from the local u_perp. Its harmonics are evaluated directly at
 phi_step = phi_fixed - psi, where psi is the angle of u_perp in the fixed basis, so no regridding is needed.
 
+When the parton turns, the shells turn with it: k_perp and phi of every step are relative to the parton's direction in that step. jet.tauf.FRAME
+sets where an N_1 gluon is emitted, and around which axis:
+    "step"     In the step that it comes from, at the parton's position and around its direction there. The step is drawn from what each one has
+               added to the gluon's cell. This is the same as turning the spectrum of every step into a fixed frame and sampling the sum, at
+               any angle and without a second grid. phi is measured in the birth basis turned with the parton (_transverse_axes).
+    "current"  c_1 tau_f after its window opened, around the parton's direction at that time.
+    "birth"    At the same time, around the parton's direction at birth.
+The gluon scatters by itself from its emission on. So its axis has to be that of the parton at the emission: a later one would count the
+deflection in between twice.
+
 A shell (k_perp, omega) is released whenever the path since birth crosses a multiple of
     RELEASE_PHASE  * tau_f,      tau_f = 2 omega / k_perp^2.
 At release, the probability the shell has accumulated since its last release is sampled, Poisson in the number of
@@ -989,7 +999,8 @@ RELEASE_PHASE = 2 pi (the default), every released window is therefore non-negat
 length pi are not: they alternate in sign.
 
 The release only decides THAT there is an emission. It is the earliest time at which the probability is well defined, not
-the time of the emission. Every gluon is placed
+the time of the emission. N_1 gluons are placed in the step that they come from (FRAME "step", see above). Every N_0 gluon, and with the other
+two FRAMEs every gluon, is placed
     FSR_TAUF_C1 * tau_f after its window opened,      at t_birth + 2 pi (n - 1) tau_f + c_1 tau_f for window n,
 on the parton's recorded path (ParentPath), with the tau_f of its own omega and k_perp, not that of the shell. c_1 is the same as
 in the seam with Pythia, so N_0 appears where the seam says that it forms. A gluon can appear before the scattering that contributed
@@ -1140,8 +1151,8 @@ class ShellAccumulator:
         self.release_phase = float(release_phase if release_phase is not None else s.RELEASE_PHASE)
         mu_floor = float(mu_floor if mu_floor is not None else s.MU_FLOOR)
         self.frame = str(frame if frame is not None else s.FRAME)
-        if self.frame not in ("birth", "current"):
-            raise ValueError(f"Unknown tauf FRAME '{self.frame}'. Use 'birth' or 'current'.")
+        if self.frame not in ("step", "current", "birth"):
+            raise ValueError(f"Unknown tauf FRAME '{self.frame}'. Use 'step', 'current' or 'birth'.")
         self.rng = rng if rng is not None else utilities.rng
 
         # Birth frame
@@ -1210,6 +1221,8 @@ class ShellAccumulator:
         self.counts = np.zeros((self.n_kperp, self.n_phi, self.n_omega))
         # |N_1| added to every (k_perp, omega) shell since its last release, and the same times the parton's energy at the time
         self.filled, self.filled_E = np.zeros((2, self.n_kperp, self.n_omega))
+        self.steps = []         # FRAME "step": (start [fm], end [fm], N_1 added to every cell) of every step in the medium
+        self.first_step = np.zeros((self.n_kperp, self.n_omega), dtype=int)  # index of the first step since each shell's last release
         self.last_mu = np.nan
         self.flow = []          # (time, velocity of the fluid) at the start of every step in the medium
         self.max_boost = 0.0    # largest (p . u) / E so far: the widest kinematic window that has filled the shells
@@ -1466,8 +1479,9 @@ class ShellAccumulator:
         uperp = float(np.linalg.norm(u_perp_vec))
         uz = float(np.dot(u, p_hat))  # signed: flow along (+) or against (-) the parton
 
-        # Angle of u_perp in the fixed birth-frame basis. The spectrum's phi = 0 points along u_perp.
-        psi = float(np.arctan2(np.dot(u_perp_vec, self.e_y), np.dot(u_perp_vec, self.e_x))) if uperp > 0.0 else 0.0
+        # Angle of u_perp in the birth-frame basis, which turns with the parton for FRAME "step". The spectrum's phi = 0 points along u_perp.
+        e_x, e_y = self._transverse_axes(p_hat) if self.frame == "step" else (self.e_x, self.e_y)
+        psi = float(np.arctan2(np.dot(u_perp_vec, e_y), np.dot(u_perp_vec, e_x))) if uperp > 0.0 else 0.0
 
         # Kinematic window at the parton's energy in the fluid's rest frame, as in radiation.py
         boost = rest_frame_boost(uperp, uz)
@@ -1488,6 +1502,10 @@ class ShellAccumulator:
         size = np.abs(added).sum(axis=1)
         self.filled[:, cols] += size
         self.filled_E[:, cols] += E * size
+        if self.frame == "step":
+            step = np.zeros(self.counts.shape, dtype=np.float32)
+            step[:, :, cols] = added
+            self.steps.append((particle.t, particle.t + dt, step))
 
     ###########
     # Release #
@@ -1528,17 +1546,49 @@ class ShellAccumulator:
             k = _rotation_between(e_z, axis / ratio) @ k
         return boost_momentum(k, -self.source_frame)
 
+    def _transverse_axes(self, direction):
+        """
+        The transverse axes in the lab from which _momentum measures phi if it is given this direction: those at birth, turned with the
+        parton. They are turned in the rest frame of the hard scattering. A boost adds a multiple of the parton's four-momentum to a
+        transverse vector, which is taken out here.
+        """
+        v = self.source_frame
+        axis = boost_momentum(direction, v)
+        turn = _rotation_between(self.source_basis[2], axis / np.linalg.norm(axis))
+        gamma = 1.0 / np.sqrt(1.0 - v @ v)
+        axes = []
+        for e in self.source_basis[:2]:
+            e = turn @ e
+            axes.append(e + gamma ** 2 / (gamma + 1.0) * (e @ v) * v - gamma * (e @ v) * direction)
+        return axes
+
     def _emission_time(self, ik, iw, k, m_b=0.0, m_c=0.0):
         """
         Time [fm] at which an emission with momentum k (from _momentum) from the current window of shell (ik, iw) appears: c_1 tau_f
         after the window opened. c_1 tau_f is the formation time of the seam with Pythia, from the same functions, so that everything
-        from N_0 appears after tau_0. The rule is the same for N_0 and N_1. Nothing appears before the shells start: that region
-        belongs to Pythia. m_b, m_c: channel_masses, for the seam.
+        from N_0 appears after tau_0. The rule is the same for N_0 and N_1, unless FRAME is "step": then N_1 follows _step_time. Nothing
+        appears before the shells start: that region belongs to Pythia. m_b, m_c: channel_masses, for the seam.
         """
         E = max(self.E_birth, np.linalg.norm(k))  # elastic scattering in a flowing medium can give a parton more energy than at birth
         b, c = formation.daughters(E * self.e_z, k, self.source_frame, m_b, m_c)
         wait = formation.formation_point((0.0, 0.0, 0.0, 0.0), b, c, self.c1)[0]
         return max(float(self.t_birth + self.opened[ik, iw] + wait), float(self.path.x[0][0]))
+
+    def _open_window(self, mask2d):
+        """Index of the first step in every shell's open window. For the given shells, which are being released, the next step starts a new one."""
+        first = self.first_step.copy()
+        self.first_step[mask2d] = len(self.steps)
+        return first
+
+    def _step_time(self, ik, iphi, iw, first):
+        """
+        Time [fm] of an N_1 emission from a cell for FRAME "step": in one of the steps since `first` (from _open_window), drawn in proportion to
+        what they added to the cell, and uniform within the step. The few negative contributions cannot be drawn. They are in the number of gluons.
+        """
+        steps = self.steps[first[ik, iw]:]
+        added = np.array([max(float(step[ik, iphi, iw]), 0.0) for _, _, step in steps])
+        start, end, _ = steps[self.rng.choice(len(steps), p=added / added.sum())]
+        return float(self.rng.uniform(start, end))
 
     def _filled_at(self, mask2d):
         """
@@ -1624,7 +1674,7 @@ class ShellAccumulator:
         mask3d = np.broadcast_to(mask2d[:, None, :], self.counts.shape)
         block = np.where(mask3d, self.counts, 0.0)
         self.counts = np.where(mask3d, 0.0, self.counts)
-        E_filled = self._filled_at(mask2d)
+        E_filled, first = self._filled_at(mask2d), self._open_window(mask2d)
 
         pos = np.clip(block, 0.0, None)
         N = float(pos.sum())
@@ -1654,7 +1704,8 @@ class ShellAccumulator:
                 self.n_kin_lost += 1
                 continue
             k = self._momentum(*drawn)
-            draws.append((self._emission_time(a, c, k), drawn, k))  # k: around the axis at birth
+            t_em = self._step_time(a, b, c, first) if self.frame == "step" else self._emission_time(a, c, k)
+            draws.append((t_em, drawn, k))  # k: around the axis at birth
         draws.sort(key=lambda d: d[0])
 
         emissions = []
@@ -1663,7 +1714,7 @@ class ShellAccumulator:
                 self.n_kin_lost += 1
                 continue
             x_em, p_em = self.path.at(t_em)
-            if self.frame == "current":
+            if self.frame != "birth":
                 k = self._momentum(omega, phi, kperp, p_em / np.linalg.norm(p_em))
             u = self._flow_at(t_em)
             if not self._can_afford(self.path.momenta_since(t_em), k, u, mu):
@@ -1689,7 +1740,7 @@ class ShellAccumulator:
         of_n0 = mask2d & ~self.waiting  # Screened N_0 stays, without a share in this window
         n0 = np.where(of_n0[None, :, :], self.n0, 0.0)
         self.counts = np.where(mask2d[:, None, :], 0.0, self.counts)
-        E_filled = self._filled_at(mask2d)
+        E_filled, first = self._filled_at(mask2d), self._open_window(mask2d)
         self.n0 = np.where(of_n0[None, :, :], 0.0, self.n0)
         missing = np.where(of_n0, self.n0_missing, 0.0)
         self.n0_missing = np.where(of_n0, 0.0, self.n0_missing)
@@ -1724,7 +1775,11 @@ class ShellAccumulator:
                     self.n_kin_lost += 1
                     continue
                 k = self._momentum(*drawn)
-                draws.append((self._emission_time(ik, iw, k, *self.channel_masses(*self.channels[0])), 0, drawn, k, from_vacuum, b / (a + b)))
+                if self.frame == "step" and not from_vacuum:
+                    t_em = self._step_time(ik, iphi, iw, first)
+                else:
+                    t_em = self._emission_time(ik, iw, k, *self.channel_masses(*self.channels[0]))
+                draws.append((t_em, 0, drawn, k, from_vacuum, b / (a + b)))
         qq = n0[1:]
         n = int(self.rng.poisson(qq.sum())) if qq.size else 0
         if n:
@@ -1757,7 +1812,7 @@ class ShellAccumulator:
                 continue
             # N_0 is always emitted around the parent's direction at the emission: its k_perp sets the virtuality of the
             # branching, which an axis from before the last recoil would spoil.
-            if from_vacuum or self.frame == "current":
+            if from_vacuum or self.frame != "birth":
                 k = self._momentum(omega, phi, kperp, p / E)
 
             frame = recoil_frame(self.source_frame, self._flow_at(t_em), share)
