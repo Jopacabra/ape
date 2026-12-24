@@ -68,7 +68,7 @@ def evolve_in_vacuum(particle: hard_particles.Particle, tau0, rng):
     momenta, coords = [], []
     particle.emission_info = []
     if (particle.isq or particle.isg) and radiates(particle):
-        shells = pi.ShellAccumulator(particle, rng=rng, vacuum=True, tau0=seam_tau0(tau0))
+        shells = pi.radiation_shells(particle, rng=rng, vacuum=True, tau0=seam_tau0(tau0))
         _record_vacuum_released(particle, shells.release_all(particle), momenta, coords)
         shells.finalize(particle, discarded=shells.split)
     return momenta, coords
@@ -141,7 +141,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
         shells = None
         if (rad_model == "tauf_aniso_nn" and config.jet.tauf.VACUUM and not config.jet.pythia.SHOWER
                 and (particle.isq or particle.isg) and particle.tau < plasma_object.tau0):
-            shells = pi.ShellAccumulator(particle, rng=rng, vacuum=True, tau0=seam_tau0(plasma_object.tau0))
+            shells = pi.radiation_shells(particle, rng=rng, vacuum=True, tau0=seam_tau0(plasma_object.tau0))
 
         # Freestream until thermalization of medium using very small steps
         # Note that the condition here is placed on the particle's MILNE time, not lab frame time.
@@ -177,7 +177,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
 
             # Formation-time ordered radiation keeps a per-parton shell accumulator for the whole evolution
             if rad_model == "tauf_aniso_nn" and shells is None:
-                shells = pi.ShellAccumulator(particle, rng=rng, vacuum=config.jet.tauf.VACUUM, tau0=seam_tau0(plasma_object.tau0))
+                shells = pi.radiation_shells(particle, rng=rng, vacuum=config.jet.tauf.VACUUM, tau0=seam_tau0(plasma_object.tau0))
             # With vacuum radiation in the shells, the parton may end in g -> q qbar
             record = _record_vacuum_released if shells is not None and shells.vacuum else _record_released
 

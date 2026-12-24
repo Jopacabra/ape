@@ -1,6 +1,0 @@
-suite:
-    TITLE: "N1 + elastic, FRAME birth"
-jet:
-    COL_MODEL: "flow_sampled_exact"  # Valid for the soft gluons too, without thermalization
-    tauf:
-        FRAME: "birth"

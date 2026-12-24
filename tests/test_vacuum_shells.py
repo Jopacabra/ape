@@ -292,7 +292,7 @@ class TestRelease(VacuumCase):
         n = {True: 0, False: 0}
         for _ in range(60):
             p = parton(E=80.0, direction=(1.0, 0.3, -0.4), source_frame=tuple(source))
-            acc = pi.ShellAccumulator(p, rng=rng, vacuum=True, tau0=TAU0, frame="current")
+            acc = pi.ShellAccumulator(p, rng=rng, vacuum=True, tau0=TAU0)
             acc.last_mu = 0.5
             acc.flow.append((p.t, u))
             soft = acc.w < 20.0

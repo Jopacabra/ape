@@ -86,7 +86,7 @@ jet:
         N_KSUB: 3
         N_WSUB: 2
         MU_FLOOR: 0.15
-        FRAME: "step"
+        FRAME: "birth"
         EXIT_RELEASE: True
         RECOIL: True
         VACUUM: False
