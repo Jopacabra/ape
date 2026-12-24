@@ -65,6 +65,9 @@ The totals pass. The same two shells at k_perp = omega miss as with the full ker
 4. **Recoils released late** put 0.33 of 12.8 gluons per event in another k_perp shell relative to the emitter (0.27 before). With N_1 alone it is 0.13 of 7.2 (0.28
    before): emissions released together are now applied in order of their own emission time.
 5. **FRAME "birth"** gives the same number and energy as "current".
+   **FRAME "step"** (default since 2026-12-24, arm `n1_elastic` against `n1_elastic_current`, 600 events, same settings): number 7.13 +- 0.11 and 7.15 +- 0.10,
+   energy 36.8 +- 0.8 and 36.9 +- 0.8 GeV, the same rejected and clipped parts, energy conserved in both. N_1 gluons appear later, so elastic scattering moves fewer of
+   them to another k_perp shell: 2.54 per event instead of 3.78. All other arms are from before, with "current"; those without elastic scattering or recoil do not depend on it in k_perp and omega.
 6. **Energy of the final partons:** conserved (settled 2026-12-23). Before, N_0 conserved three-momentum, and it grew by 7% with one generation and by 11% with all.
 
 ## Not covered yet

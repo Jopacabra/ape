@@ -51,7 +51,7 @@ test of section 5.
 
 **Medium radiation**
 - A shell releases every 2 pi tau_f of path: at leading log those windows are positive, windows of pi alternate in sign.
-- The release only decides that there is an emission. The gluon appears c_1 tau_f after its window opened, on the parent's
+- The release only decides that there is an emission. An N_1 gluon appears in the step that it comes from (below, 2026-12-24). An N_0 gluon appears c_1 tau_f after its window opened, on the parent's
   recorded path, with the c_1 of the seam. It can appear before a scattering that contributed to it: GLV contains both orders
   and their interference, but the interference averages out beyond one window. That is why later windows do not count from birth.
 - Until the release, the parent is scattered and radiates without the recoil: an error of order x.
@@ -61,8 +61,11 @@ test of section 5.
   ~ k_perp^2 / (2 x (1 - x) E) too much energy (HANDOFF section 2, "Recoil").
 - Emission does not reset the parent's clock. This is a model choice beyond N=1.
 - Shells are fixed in omega = x E, so recoil does not move them. Their k_perp is relative to the parent's direction at each step. When
-  the parent turns, only the azimuth is aligned with the birth basis, and a shift of k_perp by x Delta p_perp is neglected. `FRAME` sets the axis
-  around which N_1 gluons are emitted, the parent's at birth or at the emission. N_0 always takes the latter (HANDOFF section 2, "When the parent turns").
+  the parent turns, the shells turn with it, and a shift of k_perp by x Delta p_perp is neglected in the phase.
+- **N_1 gluons are emitted in the step that they come from, around the parent's direction there** (`FRAME` "step", user, 2026-12-24). The step is drawn from what each
+  one has added to the gluon's cell. That equals turning every step's spectrum into a fixed frame and sampling the sum, so the parent may turn by any angle. Time and axis belong together:
+  an earlier emission around the later axis would count the deflection in between twice. "current" (c_1 tau_f after the window opened, around the direction then) and "birth" remain as
+  options. N_0 always follows "current" (HANDOFF section 2, "When the parent turns").
 - The scattering rate is that of the radiated gluon on quarks and gluons, the same 1 / lambda_g as in the elastic model.
 - The sub-eikonal sin(omega_k z) terms (T3 + T4, 21% of N_1 at u = 0) are part of the paper's result and are kept.
 - The cuts on k_perp and x use the invariant energy p.u and live in `radiation.py`. The one on q is shared with the elastic
@@ -144,7 +147,7 @@ test of section 5.
 - **N_0 conserves the energy in the rest frame of the hard process,** which takes up the momentum (2026-12-23, `recoil_schemes.md`). Before, it conserved the
   three-momentum, and partons gained energy. omega and k_perp of an emission are defined in that frame. Accepted: the jets of a dijet no longer balance exactly.
 - **N_0 and N_1 on an equal footing** (2026-12-23). They interfere, so a gluon has no definite origin. Every emission shares its recoil between hard process and
-  scattering centres, in proportion to N_0 : N_1 in its shell; both drop what recoil has closed; both appear at c_1 tau_f of their own omega and k_perp.
+  scattering centres, in proportion to N_0 : N_1 in its shell; both drop what recoil has closed. They differ in when they appear (2026-12-24): N_0 at c_1 tau_f of its own omega and k_perp, N_1 in its step.
 - Its kinematic edges are taken where the parton has rapidity 0 (E -> p_T), so N_0 does not depend on rapidity.
 - No limit to half of each colour dipole. It improves agreement with Pythia, but goes beyond a single GLV emitter.
 - The pp reference uses the same shells, so that errors of the shower model largely cancel in medium / vacuum ratios.
@@ -169,12 +172,11 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
 - **Medium:** runs with the vacuum shells and current code, checking the log, the `rad_*` diagnostics and energy loss. A first
   test (12 dijets in the stored 30-50% event) ran cleanly. There is no large production with the current code yet. Events made
   before the energy-conserving recoil of N_1 (2026-12-17) have partons that lose too little energy.
-- **Axis of N_1** (2026-12-21): "current" is the consistent choice of `FRAME` (HANDOFF section 2, "When the parent turns"). The template
-  `config.yml` (since 9b0cba8) and `coupling_fit/ape_config.yml` (since 2026-12-22) say "current"; the fallback in `config.py` for configs without
-  `FRAME` still says "birth", like every `user_config.yml` copied from the template before then. A run takes what its own config file says, so check
-  it there. *Effect on the fitted g* (2026-12-22, same hard events, see **Coupling** below): 2.126 +- 0.100 with "current", 2.124 +- 0.098 with "birth".
-  The simulated R_AA of the two differ by about +-0.01 per bin (at most 0.04), below the simulation error of a bin (~0.03). To do: change the fallback
-  in `config.py`, and take the azimuth of the flow in the basis that turns with the parent.
+- **Axis of N_1** (settled 2026-12-24): `FRAME` "step" is the default everywhere, also without an entry in the config. A run takes what its own config file says, and older
+  `user_config.yml` say "birth": check it there. `ALPHA_MAX` has not been fitted with it. History: the template
+  `config.yml` (since 9b0cba8) and `coupling_fit/ape_config.yml` (since 2026-12-22) said "current"; the fallback in `config.py` for configs without
+  `FRAME` said "birth" until 2026-12-24. *Effect on the fitted g* (2026-12-22, same hard events, see **Coupling** below): 2.126 +- 0.100 with "current", 2.124 +- 0.098 with "birth".
+  The simulated R_AA of the two differ by about +-0.01 per bin (at most 0.04), below the simulation error of a bin (~0.03).
 - **Angular ordering of N_0** (off by default): to be decided on physics, see `tauf_vacuum_shower.md` section 7.
 - **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
 - **Double count of screened gluons** (noted 2026-12-24, left as it is): N_1 above the lower limit contains gluons scattered up from below it, which N_0 still holds and emits when the mask lifts. Size not

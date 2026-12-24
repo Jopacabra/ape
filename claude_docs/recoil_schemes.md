@@ -323,6 +323,8 @@ Two approximations are left (for later review):
 
 ### Emission time
 
+Since 2026-12-24 this holds for N_0 only: with `FRAME` "step", N_1 gluons appear in the step that they come from (HANDOFF section 2, "When the parent turns").
+
 c_1 tau_f after the window opened, with the tau_f of the emission's own omega and k_perp and the kinematics of the recoil (`formation.daughters`), for N_0 and N_1.
 Before, N_1 used the tau_f of the centre of its shell. Without vacuum radiation, emissions released together are now applied in order of time as well.
 
@@ -330,7 +332,8 @@ Before, N_1 used the tau_f of the centre of its shell. Without vacuum radiation,
 
 | Step | N_0 | N_1 | Comment |
 |---|---|---|---|
-| Axis | emitter's direction at the emission | the same with `FRAME` "current", the birth axis with "birth" | "current" is the consistent choice. The fallback in `config.py` is still "birth" |
+| Axis | emitter's direction at the emission | that in the step that the gluon comes from (`FRAME` "step", default since 2026-12-24) | "current": the same as N_0. "birth": the birth axis |
+| Time of the emission | c_1 tau_f after the window opened | in that step | axis and time belong together. "current" and "birth": the same as N_0 |
 | Lower limit of k_perp, energy left | `N0_KT_MIN`, limits at p_T | max(Debye mass, `N0_KT_MIN`), limits at p.u, at least sqrt(2) times that | shared in the medium since 2026-12-24 (`tauf_vacuum_shower.md` section 4). The frames differ |
 | Distribution within a shell | alpha_s(k_perp^2) P(x) / k_perp^2 | flat in k_perp^2 and ln(omega) | resolution of the grid |
 | Splitting function | full | soft limit | the option "soft form everywhere" in `tauf_hybrid_summary.md` section 5 |
@@ -364,7 +367,6 @@ seam against its criterion, with masses and moving frames; N_0 independent of ra
 
 - B' (recoil exactly along the emitter) for N_0 and N_1 together (section 4).
 - The two approximations of dropping (section 7). The two infrared cutoffs were settled on 2026-12-24.
-- The fallback "birth" of `FRAME` in `config.py`.
 
 **What it changes** (single cascades in vacuum, partons, anti-kT R = 0.4, production code before and after, 700 - 2100 cascades per entry):
 

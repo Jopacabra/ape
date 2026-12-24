@@ -289,7 +289,7 @@ N_1 in a shell follows F(a) = a (1 + cos a) - 2 sin a with a = L / tau_f. It is 
 there to 2 pi, so nothing negative is left behind. Until 2026-12-16, N_0 was released at pi tau_f, only so that gluons did not
 appear later than necessary. The release no longer sets where they appear, and this phase (`N0_RELEASE_PHASE`) is gone.
 
-**Gluons appear at c_1 tau_f,** the formation time of the seam, computed by `formation.py` from the actual momenta. Everything
+**N_0 gluons appear at c_1 tau_f** (N_1 gluons in the step that they come from, since 2026-12-24), the formation time of the seam, computed by `formation.py` from the actual momenta. Everything
 from N_0 therefore appears after tau_0 (up to a small offset, section 8), and before the medium ends if it forms before. See `HANDOFF_tauf_hybrid.md` section 2
 for later windows and for the history between emission and release.
 
@@ -314,7 +314,7 @@ comparison of the phases was not repeated.
   has closed the part where an emission falls, the emission is dropped. *This differs from the first
   specification,* which sampled again inside the remaining window. That keeps the number fixed while the region shrinks,
   and gave 5-10% too many partons compared with an unbinned reference.
-- **N_0 is emitted around the parent's direction at the emission,** even with `FRAME: "birth"`. Its k_perp sets the virtuality of
+- **N_0 is emitted around the parent's direction at the emission,** whatever `FRAME` is. Its k_perp sets the virtuality of
   the branching, and an axis from before the last recoil would spoil that. With "birth", an N_1 gluon from the same shell gets another axis
   (`HANDOFF_tauf_hybrid.md`, section 2, "When the parent turns").
 - **At medium exit** everything is released in order of emission time, and placed by the same rule, inside or outside the
