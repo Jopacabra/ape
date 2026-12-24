@@ -68,7 +68,7 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
   alternate in sign. Release is Poisson in number; the window's probability is then zeroed and accumulation continues.
   Windows count from birth. Shells start with the medium, in the middle of a window (before 2026-12-16 the first one was
   released after a single step).
-- **Emission point** (2026-12-16): c_1 tau_f after the window opened (since 2026-12-23 with the gluon's own tau_f, not that of the shell), on the parent's path (`ParentPath`), never before the
+- **Emission point:** since 2026-12-24, c_1 tau_f after the *source* of the gluon with c_1 = 0.6, see `emission_position.md`. What follows is the rule before that. (2026-12-16): c_1 tau_f after the window opened (since 2026-12-23 with the gluon's own tau_f, not that of the shell), on the parent's path (`ParentPath`), never before the
   shells start. Before, gluons appeared where the parent was at the release. With H, C, B = H - C and phi = (k - q)^2 z / (2 omega),
   the bracket of T1 is |B + C e^(-i phi)|^2 - H^2: emission before the scattering (C), around it (B), and their interference.
   Within a window the emission has no definite position. Beyond it the interference averages out, and what is left is new
@@ -236,7 +236,7 @@ shell, for a 100 GeV gluon, T = 0.3 GeV, L = 4 fm, 3.4 < omega < 21.5 GeV, L / l
 **Size.** At first order in the density it moves 0.14 gluons between shells, 7% of N_1 (1.94 in this window): about -0.10 at
 k_perp = 1.7 - 2.7 GeV and +0.07 at 1.0 - 1.7 GeV. The number of gluons does not change (-0.005 +- 0.04).
 
-**Since 2026-12-16 gluons appear at c_1 tau_f (c_1 = 1) instead of pi tau_f**, so N_0 gluons are in the medium for longer.
+(Position of 2026-12-16 to 2026-12-24. The present one, `emission_position.md`, was not measured here.) **Since 2026-12-16 gluons appear at c_1 tau_f (c_1 = 1) instead of pi tau_f**, so N_0 gluons are in the medium for longer.
 Same brick, `--events 600 --scales 0.05 0.1`, gluons moved to a higher or lower shell per unit density:
 
 | N_0 gluons appear at | moved between shells | gains only | share of N_1 (1.96) |

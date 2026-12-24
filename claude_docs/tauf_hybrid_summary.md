@@ -51,9 +51,10 @@ test of section 5.
 
 **Medium radiation**
 - A shell releases every 2 pi tau_f of path: at leading log those windows are positive, windows of pi alternate in sign.
-- The release only decides that there is an emission. The gluon appears c_1 tau_f after its window opened, on the parent's
-  recorded path, with the c_1 of the seam. It can appear before a scattering that contributed to it: GLV contains both orders
-  and their interference, but the interference averages out beyond one window. That is why later windows do not count from birth.
+- The release only decides that there is an emission. The gluon appears on the parent's recorded path.
+- **Position: c_1 tau_f after its source, c_1 = 0.6, tau_f = 2 omega / k_perp^2** (user, 2026-12-24, `emission_position.md`). The source of N_0 is the creation of the parton, that of N_1 the mean of the window's scattering
+  centres, and a gluon takes the mean of the two with its share of N_1. That both form with 1 - cos of the phase since their source is GLV at first and second order. 0.6 is the step that forms the same number of gluons:
+  derived once the prescription is chosen, not a prediction. Vary 0.4 - 1. With Pythia's shower, c_1 = 1 and the tau_f of the seam.
 - Until the release, the parent is scattered and radiates without the recoil: an error of order x.
 - **N_1 alone conserves the energy in the fluid's rest frame** (2026-12-17; together with N_0 see below), like the elastic scatterings: static centres take up momentum, but no
   energy. The parent keeps E - omega and the direction of p - k there. The centres take up ~ 1 / tau_f, the longitudinal transfer that GLV
@@ -121,7 +122,7 @@ test of section 5.
 - An emission belongs to Pythia if it forms at proper time below tau_0. Proper time is the medium's clock and makes the cut
   boost invariant.
 - Veto and fill share one implementation (`formation.py`). Any difference double-counts or leaves a hole.
-- c_1 = 1: Pythia keeps the early, hard splittings.
+- c_1 = 1 at the seam (`FSR_TAUF_C1`): Pythia keeps the early, hard splittings. Without a seam, the shells use `jet.tauf.C1`.
 - With `SHOWER: False` there is no seam: the shells make the whole shower from the hard process on, also before the medium
   (2026-12-21, `tauf_vacuum_shower.md` section 1).
 
@@ -146,7 +147,7 @@ test of section 5.
 - **N_0 conserves the energy in the rest frame of the hard process,** which takes up the momentum (2026-12-23, `recoil_schemes.md`). Before, it conserved the
   three-momentum, and partons gained energy. omega and k_perp of an emission are defined in that frame. Accepted: the jets of a dijet no longer balance exactly.
 - **N_0 and N_1 on an equal footing** (2026-12-23). They interfere, so a gluon has no definite origin. Every emission shares its recoil between hard process and
-  scattering centres, in proportion to N_0 : N_1 in its shell; both drop what recoil has closed; both appear at c_1 tau_f of their own omega and k_perp.
+  scattering centres, in proportion to N_0 : N_1 in its shell; both drop what recoil has closed; both appear at the same place for the same share, c_1 tau_f of their own omega and k_perp after their source.
 - Its kinematic edges are taken where the parton has rapidity 0 (E -> p_T), so N_0 does not depend on rapidity.
 - No limit to half of each colour dipole. It improves agreement with Pythia, but goes beyond a single GLV emitter.
 - The pp reference uses the same shells, so that errors of the shower model largely cancel in medium / vacuum ratios.
@@ -175,6 +176,8 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
   with it. Open: whether N_0 follows the emitter in QCD (`turning_emitter.md` section 3). `ALPHA_MAX` has not been fitted with it. *Effect on the fitted g of the two older choices* (2026-12-22, same hard
   events, see **Coupling** below): 2.126 +- 0.100 with "current", 2.124 +- 0.098 with the old "birth".
 - **Angular ordering of N_0** (off by default): to be decided on physics, see `tauf_vacuum_shower.md` section 7.
+- **Position of the gluons** (new on 2026-12-24): the effect on R_AA is not measured and `ALPHA_MAX` not refitted with it. N_1 of the first window and at the exit still starts somewhat early
+  (`emission_position.md` section 4).
 - **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
 - **Double count of screened gluons** (noted 2026-12-24, left as it is): N_1 above the lower limit contains gluons scattered up from below it, which N_0 still holds and emits when the mask lifts. Size not
   measured (`tauf_vacuum_shower.md` section 4).

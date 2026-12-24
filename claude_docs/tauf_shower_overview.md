@@ -65,7 +65,8 @@ integrals are done in closed form, so it is evaluated directly during event gene
 
 - **Formation time:** $\tau_f = 2\omega/k_\perp^2$, with $\omega = xE$ the gluon's energy.
 - **Release:** a cell is released every $2\pi\tau_f$ of path (section 4.3 explains why).
-- **Position:** the gluon appears $c_1\tau_f$ after the opening of its window ($c_1 = 1$), on the parent's recorded path. The release
+- **Position:** the gluon appears $c_1\tau_f$ after its source ($c_1 = 0.6$), on the parent's recorded path. The source of $N_1$ is the centre of the window's
+  scattering centres, that of $N_0$ the creation of the parton (`emission_position.md`; before 2026-12-24, $c_1 = 1$ after the opening of the window). The release
   only decides that there is an emission.
 - **Direction:** when the parent turns, every step adds its radiation around the parent's direction in that step, in cells that are fixed in the lab.
   $N_0$ follows the parent until it forms. (Since 2026-12-24. The numbers of section 4 are from before.)
@@ -215,7 +216,7 @@ gluon, $T = 0.3$ GeV ($\mu = 0.69$ GeV, $\lambda_g = 0.84$ fm), $L = 4$ fm, and 
 | Do sampled events follow the expectation? | Yes: 3.79 ± 0.04 gluons per event, 3.78 expected; $\chi^2$ = 63 for 60 cells |
 
 55% of the gluons are released only on leaving the medium, because $2\pi\tau_f$ exceeds the path length. Those that
-appear inside the medium, $c_1\tau_f$ after their window opened, still scatter.
+appear inside the medium still scatter.
 
 The next table varies the path length for the same gluon and temperature, for T1 alone (textbook GLV) and for the full spectrum:
 

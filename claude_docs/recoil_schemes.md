@@ -323,7 +323,7 @@ Two approximations are left (for later review):
 
 ### Emission time
 
-c_1 tau_f after the window opened, with the tau_f of the emission's own omega and k_perp and the kinematics of the recoil (`formation.daughters`), for N_0 and N_1.
+Since 2026-12-24: `emission_position.md`. Until then: c_1 tau_f after the window opened, with the tau_f of the emission's own omega and k_perp and the kinematics of the recoil (`formation.daughters`), for N_0 and N_1.
 Before, N_1 used the tau_f of the centre of its shell. Without vacuum radiation, emissions released together are now applied in order of time as well.
 
 ### Where the label still matters

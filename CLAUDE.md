@@ -15,6 +15,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `claude_docs/running_coupling.md` records the running coupling (`coupling.py`): the scale of each vertex and which of them are choices, why `ALPHA_MAX` is the free
   parameter, what it changes, and its uncertainties. Consult it before changing how alpha_s enters the radiation or the elastic scattering; update it when a choice is
   made. The exchange vertices of N_1 and of the elastic scattering must have the same coupling, and the emission vertex of N_1 that of N_0. Never change one side alone.
+- `claude_docs/emission_position.md` records where gluons appear (`jet.tauf.C1` = 0.6, the scattering centres as the source of N_1): derivation, what is a choice, and how secure it is.
+  Consult it before changing the placement, and never change c_1 or tau_f for N_0 or N_1 alone.
 - The Pythia FSR veto and the vacuum fill of the shells must use the identical seam criterion (`formation.py`). Never change one side alone.
 - Tests may use several cores, but fewer than half of those available (at most 7 of 16). Check free memory first: a process with the hydro event needs ~0.7 GB.
 - Keep test runs under ~5 min. Ask before any full event generation or anything in `osg/`.
@@ -46,6 +48,9 @@ python tests/validate_tauf_glv_brick.py --nsub 32 --events 300
 python tests/brick_suite.py list
 python tests/brick_suite.py run --arms n1_fixed,n1
 python tests/brick_suite.py report --arms n1_fixed,n1 --plot FILE.png
+
+# Numbers behind the position of the gluons (c_1, scattering centres). ~20 s. Results: claude_docs/emission_position.md
+python tests/validate_emission_position.py
 
 # pp diagnostic, not pass/fail: FSR veto alone (veto_*) and veto + vacuum shells (shells_*), against plain Pythia. Run few arms at a time to stay
 # under 5 min: ~1-2 min per veto arm at 20k events, ~3-5 min per shell arm at 6k. One report needs equal --events.

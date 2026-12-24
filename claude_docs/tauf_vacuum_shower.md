@@ -31,7 +31,8 @@ jet:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `jet.pythia.FSR_TAUF_C1` | 1 | c_1 of the seam, used by the veto and the fill, and for where the shells' gluons appear |
+| `jet.pythia.FSR_TAUF_C1` | 1 | c_1 of the seam, used by the veto and the fill, and with Pythia's shower for where the shells' gluons appear |
+| `jet.tauf.C1` | 0.6 | c_1 of the shells without a seam (`SHOWER: False`): where gluons appear, `emission_position.md` |
 | `jet.tauf.N0_KT_MIN` | 0.5 GeV | infrared cutoff of N_0, and of N_1 next to it where mu is lower. Equal to Pythia's `TimeShower:pTmin`. With `ALPHA_S` "two_loop" 0.65 GeV, also the lowest allowed |
 | `jet.tauf.N0_ANGULAR_ORDERING` | off | soft-gluon coherence for N_0 |
 | `jet.tauf.N0_GTOQQ` | on | g -> q qbar in N_0 |
@@ -83,8 +84,8 @@ because emission does not reset the parent's clock in the shells either.
 **c_1 = 1, separate from the release phase.** Raising c_1 hands Pythia's share to the shells: of all FSR
 emissions, Pythia keeps 28% at c_1 = 1, 14% at 2.33, 11% at pi and 6% at 2 pi (p_T-hat 60-100 GeV, MPI off). Pythia should
 keep the early, hard splittings it describes well. The shells' gluons appear at the same c_1 tau_f as Pythia's, so there is
-no jump at the seam. c_1 = pi, the centre of the release window, would be a fair position for N_1, but it is too late for N_0
-(1 - cos(z / tau_f) reaches 1 at pi/2) and would leave Pythia 11%. To estimate the uncertainty, vary c_1 for both together.
+no jump at the seam. c_1 = pi would be too late for N_0
+(`emission_position.md`) and would leave Pythia 11%. For N_1, the centre of the window is the source from which c_1 counts. To estimate the uncertainty, vary c_1 for both together.
 
 ## 3. The vacuum spectrum N_0
 
@@ -140,7 +141,7 @@ branching, so for its emissions with tau_2 << tau_1 the assumption is poor. We a
 - **Consistency decides.** Until 2026-12-24 a virtuality ceiling, tau_2 >= tau_1 / kappa (`N0_KAPPA`), and for a few hours a smooth factor (tau_2 / (tau_1 + tau_2))^2 (0d7c10a) reduced
   the daughter's N_0, but not its N_1. N_1 moves gluons of N_0, so the two did not belong together. An extended creation point changes every term of N_1, the flow
   corrections, and how scatterings of the parent within tau_1 enter. Without all of that, none of it is used.
-- **The placement does not depend on it.** Shells release every 2 pi tau_f since the birth, and gluons appear at c_1 tau_f. Both follow from the phase of a single emitter
+- **The placement does not depend on it.** Shells release every 2 pi tau_f since the birth, and gluons appear c_1 tau_f after their source (`emission_position.md`). Both follow from the phase of a single emitter
   that is created at a sharp point, up to the choice of c_1.
 
 **What it costs:**
@@ -289,7 +290,7 @@ N_1 in a shell follows F(a) = a (1 + cos a) - 2 sin a with a = L / tau_f. It is 
 there to 2 pi, so nothing negative is left behind. Until 2026-12-16, N_0 was released at pi tau_f, only so that gluons did not
 appear later than necessary. The release no longer sets where they appear, and this phase (`N0_RELEASE_PHASE`) is gone.
 
-**Gluons appear at c_1 tau_f,** the formation time of the seam, computed by `formation.py` from the actual momenta. Everything
+**Gluons appear c_1 tau_f after their source** (`emission_position.md`). With a seam, this is the formation time of the seam, computed by `formation.py` from the actual momenta. Everything
 from N_0 therefore appears after tau_0 (up to a small offset, section 8), and before the medium ends if it forms before. See `HANDOFF_tauf_hybrid.md` section 2
 for later windows and for the history between emission and release.
 

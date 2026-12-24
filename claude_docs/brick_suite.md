@@ -67,7 +67,14 @@ The totals pass. The same two shells at k_perp = omega miss as with the full ker
 5. **FRAME "birth"** (`turning_emitter.md`, default since 2026-12-24; arm `n1_elastic` against `n1_elastic_current`, 600 events): number 7.25 +- 0.11 and 7.15 +- 0.10, energy 36.6 +- 0.8 and
    36.9 +- 0.8 GeV, clipped 0.12 and 0.14, gluons moved by elastic scattering 3.75 and 3.78 per event, energy conserved in both. All other arms are from before, with "current". Without elastic
    scattering and recoil the two are the same. The arm `n1_elastic_birth` was the older "birth", with another meaning, and is removed.
-6. **Energy of the final partons:** conserved (settled 2026-12-23). Before, N_0 conserved three-momentum, and it grew by 7% with one generation and by 11% with all.
+6. **Position of the gluons** (`emission_position.md`, 2026-12-24; 210 events each, old and new code). Number and energy do not change. N_1 gluons start later and are scattered less. All other results on this page have the old position.
+   | Arm | Gluons | Energy [GeV] | Moved by elastic scattering: vacuum, medium-induced | Moved by recoils released later |
+   |---|---|---|---|---|
+   | `n1_elastic`, old | 7.14 +- 0.18 | 35.0 +- 1.3 | -, 3.63 | 0.12 |
+   | new | 7.12 +- 0.18 | 35.0 +- 1.3 | -, 2.52 | 0.05 |
+   | `n0n1_elastic`, old | 13.17 +- 0.21 | 82.4 +- 0.9 | 2.37, 3.27 | 0.47 |
+   | new | 12.95 +- 0.19 | 83.3 +- 1.0 | 2.13, 2.84 | 0.44 |
+7. **Energy of the final partons:** conserved (settled 2026-12-23). Before, N_0 conserved three-momentum, and it grew by 7% with one generation and by 11% with all.
 
 ## Not covered yet
 

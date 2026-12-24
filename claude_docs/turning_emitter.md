@@ -14,7 +14,8 @@ was rejected, which assumption about N_0 is not derived, and a calculation that 
 - **Windows.** Every cell has its own clock, the phase int k_perp(t)^2 / (2 omega) dt with k_perp relative to the turning parton, and is released whenever that
   crosses a multiple of 2 pi. The whole window contributes to the number and the momentum of each emission. c_1 only sets where the gluon appears.
 - **Momentum of an N_1 gluon:** drawn within the cell from the signed sum of the window's steps at that very momentum, so the cells do not smear it.
-- **Position of an N_1 gluon:** where its own phase since the opening of the window reaches that of formation. Without turning, c_1 tau_f after the opening.
+- **Position of a gluon** (`emission_position.md`): where its own phase since its source reaches that of formation. Without turning, c_1 tau_f after the source, which lies between the opening of the window and the
+  centre of its scattering centres. An N_0 gluon keeps the direction of the time when it formed.
 - **Recoils applied late.** A step did not know of a recoil that is applied at a later release. An N_1 gluon that appears after such a recoil is turned with the parton.
 
 For a parton that does not turn, all of this is identical to shells that move with the parton (tested to rounding: cells, windows, released, clipped and exit numbers).
@@ -124,4 +125,4 @@ adds int rho (1 - cos a - a sin a) da over a = k_perp^2 z / (2 omega). It is pos
 **Double count of the first scattering.** T1 with H = k / k^2 and C = (k - q) / (k - q)^2 contains two things, C^2 - H^2 and (H - C)^2.
 - C^2 - H^2 moves gluons that the vacuum has already radiated. The first elastic kick of an N_0 gluon is the same process. This is a real double count, but only of one scattering. It is the
   known overlap (HANDOFF section 3), it is *not* fixed here, and it does not depend on `FRAME`.
-- (H - C)^2 is new radiation. Nothing is counted twice. Placing it at c_1 tau_f only lets the gluon scatter elastically for somewhat too long.
+- (H - C)^2 is new radiation. Nothing is counted twice. Placing it at the mean of the scattering centres lets single gluons scatter elastically for somewhat too long or too short (before 2026-12-24, at c_1 tau_f after the opening, nearly all for too long).
