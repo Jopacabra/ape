@@ -35,7 +35,8 @@ run:  # Can be changed at any time
     WORKERS: 12  # Fewer if there is not enough memory
     GB_PER_WORKER: 0.15  # Measured: ~0.1. Workers share the hydro event (0.5 GB).
     GB_RESERVE: 1.5  # Memory to leave free for other programs, and for the hydro event
-    COUPLINGS: [0.16, 0.22, 0.28, 0.34]  # ALPHA_MAX at the start, equally spaced. They move by one step if the fit ends up outside.
+    COUPLINGS: [0.25, 0.33, 0.41, 0.49]  # ALPHA_MAX at the start, equally spaced. They move by one step if the fit ends up outside.
+    # Until 2026-12-25 0.16 - 0.34. The fit of 22a6410 gave 0.31 for ATLAS jets and 0.47 for hadrons: both are inside now.
     COUPLING_LIMITS: [0.1, 0.5]  # Above, only q < 1.4 GeV still feels ALPHA_MAX, and alpha_s(2 pi T) limits the Debye mass
     FIRST_FIT_AT: 600  # [events]
     TARGET_ERROR: 0.015  # Stop when the simulation contributes less than this to the error of ALPHA_MAX

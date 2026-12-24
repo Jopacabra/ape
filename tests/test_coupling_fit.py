@@ -28,7 +28,7 @@ import config  # noqa: E402
 import event_pipeline  # noqa: E402
 import hard_particles  # noqa: E402
 
-NODES = [0.16, 0.22, 0.28, 0.34]  # ALPHA_MAX, as in settings.yml
+NODES = [0.16, 0.22, 0.28, 0.34]  # ALPHA_MAX
 DATA = os.path.join(PROJECT, "coupling_fit", "data", "CMS_PbPb_5020_30_50_RAA_Table11.csv")
 
 
@@ -318,7 +318,7 @@ class TestWorkflow(unittest.TestCase):
             if isinstance(content, dict) and "fit" in content:
                 content["fit"].update(BOOTSTRAP_REPLICAS=100, OTHER_CORRELATION_LENGTHS=[0],
                                       JETS={key: content["fit"]["JETS"][key] for key in (content["fit"]["JETS_MAIN"], "CMS_0.4")})
-                content["run"].update(TARGET_ERROR=0.0125, TARGET_ERROR_JETS=0.03, MAX_EVENTS=5000)  # Little disk space and time
+                content["run"].update(COUPLINGS=NODES, TARGET_ERROR=0.0125, TARGET_ERROR_JETS=0.03, MAX_EVENTS=5000)  # Little disk space and time
             return content
 
         saved_config = os.environ.get("APE_CONFIG")
