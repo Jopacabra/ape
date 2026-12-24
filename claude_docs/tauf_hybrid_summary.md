@@ -178,7 +178,9 @@ seam function shows that this is not a hole in the seam (`recoil_schemes.md` sec
 - **Angular ordering of N_0** (off by default): to be decided on physics, see `tauf_vacuum_shower.md` section 7.
 - **Position of the gluons** (new on 2026-12-24): the effect on R_AA is not measured and `ALPHA_MAX` not refitted with it. N_1 of the first window and at the exit still starts somewhat early
   (`emission_position.md` section 4).
-- **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
+- **Release time of Pythia's kept emissions** (c_1 tau_f after birth) is provisional.
+- **For the work on Pythia's shower, after the changes to shells only** (user, 2026-12-25): the pp comparison with c_1 = 0.6 at the seam, and whether the seam should use the soft formation time 2 x E / k_perp^2 like the
+  rest of the shells. Arguments and recommended assumptions: `tauf_vacuum_shower.md` section 7, point 4.
 - **Double count of screened gluons** (noted 2026-12-24, left as it is): N_1 above the lower limit contains gluons scattered up from below it, which N_0 still holds and emits when the mask lifts. Size not
   measured (`tauf_vacuum_shower.md` section 4).
 - **Overlap of N_1 with elastic scattering (pinned indefinitely, 2026-12-16):** the first elastic kick of a vacuum gluon is also part of

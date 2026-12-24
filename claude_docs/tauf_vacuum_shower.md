@@ -406,8 +406,26 @@ stepping through a brick against a single flush; the shared recoil of N_0 and N_
    argument by itself. For: soft-gluon coherence is a QCD result, and without it a soft wide-angle gluon is radiated by both
    daughters instead of once by their parent. Against: it is interference between several gluons, which first-order GLV does
    not contain, the medium partly destroys it, and wide-angle radiation after g -> q qbar is lost (section 8).
-2. **Release time of Pythia's kept emissions** (tau_f after birth) is provisional.
+2. **Release time of Pythia's kept emissions** (c_1 tau_f after birth) is provisional.
 3. **`N0_KT_MIN`:** what it means, now that wide-angle radiation depends on it (section 4), and the range over which to vary it.
+4. **Soft formation time at the seam** (raised by the user 2026-12-25; to be studied with Pythia's shower, after the changes to the primary mode, shells only. Not implemented, not decided).
+   Should veto, fill and positions use tau_soft = 2 x E / k_perp^2, like the windows and N_1, instead of tau_full = 2 E / Q^2 = 2 x (1 - x) E / k_perp^2? No effect on shells only, which has no seam.
+   - *Allowed:* yes. The seam only divides the emissions in two sets, and Pythia's Sudakov factor is right for any region that it keeps, as long as veto and fill use the same rule. Pythia itself has no
+     formation time: it orders in transverse momentum, and tau_full is ours, from the momenta after the branching.
+   - *For:* one formation time for seam, positions, windows and LPM phase.
+   - *Against:* tau_soft = tau_full / (1 - x), and where they differ, tau_full is the more accurate one. Hard splittings count as later than they are, so more of them move to the shells: refilled, but timed less
+     accurately. Soft gluons: no difference. g -> g g: at most a factor 2. Gluon off a quark: no bound for x -> 1, a small part of phase space.
+   - *Not solved by it:* the full splitting functions of N_0 next to the soft N_1.
+   - *Recommended assumptions, if it is done* (Claude, not tested):
+     - x is the energy fraction of the gluon in q -> q g, and of the softer gluon in g -> g g, as in the shells. In g -> q qbar, that of the softer quark: a convention, since this channel has no soft limit.
+     - x is taken in the rest frame of the hard scattering (`source_frame`), as omega and k_perp of the shells. tau_full needs only four-momenta and is invariant under boosts along the beam, an energy
+       fraction is not quite.
+     - The rule stays in `formation.py`, for both sides: the formation point becomes x_birth^mu + 2 c_1 hbar c p_a^mu / ((1 - x) Q^2), with Q^2 from the actual four-momenta as now, masses included.
+     - c_1 = 0.6 as everywhere. It follows from the spectrum in k_perp and does not depend on this choice.
+   - *Work:* the fill has to be solved again. Its critical Q^2 depends only on the parent now (`_critical_deficit`), and would depend on x too. Then the tests of the seam (`TestSeam`: veto against fill, also with
+     boosts), and that no N_0 forms before tau_0.
+   - *How to judge it:* the pp comparison that c_1 = 0.6 at the seam needs anyway: tau_full and tau_soft, each at several tau_0. The better choice is the one whose results depend less on tau_0, not the one closer to
+     Pythia. For scale, with c_1 = 1 and tau_full, tau_0 from 0.1 to 0.6 fm changed multiplicity and mass of jets by a few percent and the jet rate by about 11%.
 
 **Decided: no dipole limit.** The soft radiation pattern of a colour dipole is a prediction of QCD, but cutting it sharply
 into two halves, and choosing the partner, are modelling choices. It also goes beyond a single GLV emitter. The remaining
