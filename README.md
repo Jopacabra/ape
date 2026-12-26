@@ -86,6 +86,7 @@ For a first test, set these in `runs/brick.yml`:
 mode:
       NUM_HARD: 5     # hard events
       EVENT: brick    # a uniform, static medium: needs no hydro
+      MAX_WORKERS: 4  # worker processes. The template's 0 takes every CPU: allow about 0.5 GB of memory for each
 ```
 
 The template's own `EVENT` is the path of a saved hydro event, which is not part of the repository. Then run:
@@ -95,8 +96,11 @@ conda activate ape
 python evolve_jet.py --config runs/brick.yml
 ```
 
-The output is in `results/brick/`. Look into `results/brick/logs/task_0.log` for errors: an exception while a parton is evolved is logged and ends the
+This takes less than a minute. The output is in `results/brick/`. Look into `results/brick/logs/task_0.log` for errors: an exception while a parton is evolved is logged and ends the
 evolution of that parton, but not the run.
+
+Two warnings in the log are normal: `BEAM REMNANT REQUIRED` (an extra parton closes the colours of the event for the hadronization), and, for analytic media, that there are
+no soft particles.
 
 ### With a hydrodynamic medium
 
@@ -115,6 +119,13 @@ evolution of that parton, but not the run.
 2. the file named by the environment variable `APE_CONFIG`,
 3. `/srv/scratch/user_config.yml` (for containers),
 4. `user_config.yml` in the root of the repository.
+
+**Everything else that uses APE's modules needs a configuration too:** `combine_events.py`, the scripts in `analysis/` and the tests. They have no `--config`, so
+set the variable (or keep a `user_config.yml`):
+
+```bash
+export APE_CONFIG=$PWD/runs/brick.yml
+```
 
 The options you are most likely to change:
 
@@ -169,7 +180,8 @@ python combine_events.py results/<run name>/hepmc /tmp/ape_aa.hepmc --stream aa 
 rivet -a ANALYSIS:cent=GEN /tmp/ape_aa.hepmc
 ```
 
-Its other streams are `truth` (hard events only), `pp` and `soft`.
+Its other streams are `truth` (hard events only), `pp` and `soft`. The streams `aa` and `soft` need the soft particles of a hydrodynamic medium. All need a
+configuration, see [Configuration](#configuration).
 
 ## Running on a cluster
 
@@ -198,7 +210,7 @@ The scripts in `analysis/` make jet and hadron observables from the HepMC files:
 | `signed_eec_stage1.py`, `_stage2.py` | Signed energy-energy correlator of jets |
 | `signed_aco_gammajet.py`, `signed_delta_j.py`, `jet_deltaphi_deltaeta.py`, `N_PID.py` | Photon-jet acoplanarity, jet deflection, jet shapes in $(\Delta\phi, \Delta\eta)$, particle content |
 
-There is no command line: edit the settings at the top of a script, in particular the directory of the HepMC files, and run it **from inside `analysis/`**.
+Edit the settings at the top of a script, in particular the directory of the HepMC files, and run it **from inside `analysis/`**.
 In the scripts with two stages, the first extracts features in parallel, and the second makes cuts, errors and plots:
 
 ```bash
@@ -215,15 +227,17 @@ weighted events, the treatment of the soft background, and where the model can b
 
 ## Tests and validation
 
-The unit tests take a few minutes:
+The unit tests take about 5 minutes. They read the configuration as well, here the template:
 
 ```bash
+export APE_CONFIG=$PWD/config.yml
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler \
     tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output \
     tests.test_run_setup tests.test_brick_suite
 ```
 
-`tests/test_parton_propagation.py` is not in the list because it uses an old interface and fails.
+`tests/test_parton_propagation.py` is not in the list because it uses an old interface and fails. With the template's `ALPHA_MAX: 0.40`, `test_nodes_are_enough` in
+`tests/test_radiation.py` also fails: the error of a numerical integral is slightly above the test's tolerance. It passes at 0.36.
 
 These scripts check the physics. Their docstrings explain the options:
 
