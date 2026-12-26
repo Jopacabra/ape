@@ -6,6 +6,7 @@ A run is one configuration and a name. Any number of tasks of it (e.g. those of 
 
     config.yml              the configuration of the run: a task with a different one refuses to start
     hepmc/m, hepmc/v, hepmc/s   the HepMC files, see event_output.py
+    hepmc_<control>/        the same for each of jet.thermalization.CONTROLS: its own m, and links to v and s of hepmc
     particle_dataset/       with mode.WRITE_DATAFRAME
     logs/task_<n>.log       the log of task n, appended to when the task is run again
     tasks/task_<n>.jsonl    what task n ran with, one line per start: seeds, git commit, SLURM job, host, start time
@@ -130,6 +131,20 @@ class RunDirectory:
     def make(self):
         for directory in (*self.hepmc.values(), self.log.parent, self.task_info.parent):
             directory.mkdir(parents=True, exist_ok=True)
+
+    def make_control(self, name):
+        """
+        Make hepmc_<name>, for the medium events of a control, and return its directory m. It links to the pp references and
+        soft events of hepmc, so that combine_events.py and the analysis scripts can read it in place of hepmc.
+        """
+        directory = self.path / f"hepmc_{name}"
+        (directory / "m").mkdir(parents=True, exist_ok=True)
+        for kind in ("v", "s"):
+            try:
+                (directory / kind).symlink_to(Path("..") / "hepmc" / kind)  # relative: a run can be moved as a whole
+            except FileExistsError:
+                pass  # made by another task
+        return directory / "m"
 
     def install_config(self, config_path):
         """

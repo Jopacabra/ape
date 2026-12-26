@@ -110,6 +110,8 @@ test of section 5.
 - `jet.thermalization` takes partons below p.u = 3 mu out of the shower. They follow their fluid cell to the end of the medium and get
   a thermal momentum in its frame there. Their energy is lost. It is on by default with `flow`
   and `flow_sampled`, and off with `flow_sampled_exact`.
+- The boost gives these partons the flow of the medium. `jet.thermalization.CONTROLS` also writes every event with a random azimuth
+  or with their direction from before, from the same shower (2026-12-26, `thermal_direction.md`).
 - **Uncertainty:** static centres never thermalize a parton. They only make its direction isotropic in the fluid's frame, so
   `flow_sampled_exact` without thermalization keeps too many soft partons (with the Braaten-Thoma estimate, real ones have
   E / (dE/dx) ~ 2.6 fm at 2 GeV and T = 0.3 GeV). Thermalizing at once removes too many. Observables that differ much between the two

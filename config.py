@@ -153,6 +153,12 @@ class jet:
         # On by default with the elastic models that are expanded in q / E, which are not valid for soft partons
         ENABLED = bool(_c.get('ENABLED', str(cfg['jet']['COL_MODEL']) in ('flow', 'flow_sampled')))
         PU_OVER_MU = float(_c.get('PU_OVER_MU', 3.0))
+        # Controls for the flow that thermalized partons pick up: also write every event with other directions of these partons
+        CONTROLS = tuple(_c.get('CONTROLS', None) or ())
+        if isinstance(_c.get('CONTROLS'), str) or len(set(CONTROLS)) != len(CONTROLS) or not set(CONTROLS) <= {'uniform', 'keep'}:
+            raise ValueError(f"jet.thermalization.CONTROLS must be a list of 'uniform' and 'keep', not {_c['CONTROLS']!r}.")
+        if CONTROLS and not ENABLED:
+            raise ValueError("jet.thermalization.CONTROLS needs jet.thermalization.ENABLED.")
         if 'EMIN' in _c:
             warnings.warn("jet.thermalization.EMIN and MED were removed and are ignored. See config.yml for the new options.")
     RAD_MODEL = str(cfg['jet']['RAD_MODEL'])

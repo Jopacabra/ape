@@ -135,6 +135,16 @@ class TestRunDirectory(unittest.TestCase):
         self.assertEqual(run.log, self.root / "results/run/logs/task_4.log")
         self.assertEqual(run.task_info, self.root / "results/run/tasks/task_4.jsonl")
 
+    def test_control_shares_pp_and_soft_events(self):
+        run = self.directory()
+        (run.hepmc["v"] / "vac_1.dat").write_text("pp")
+        for _ in range(2):  # also when another task has made it
+            m = run.make_control("keep")
+        self.assertEqual(m, run.path / "hepmc_keep" / "m")
+        self.assertEqual(list(m.iterdir()), [])
+        self.assertEqual((run.path / "hepmc_keep" / "v" / "vac_1.dat").read_text(), "pp")
+        self.assertTrue((run.path / "hepmc_keep" / "s").is_dir())
+
     def test_config_same_content_accepted(self):
         run = self.directory()
         run.install_config(self.config)

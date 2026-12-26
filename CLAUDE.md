@@ -17,6 +17,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   made. The exchange vertices of N_1 and of the elastic scattering must have the same coupling, and the emission vertex of N_1 that of N_0. Never change one side alone.
 - `claude_docs/emission_position.md` records where gluons appear (`jet.tauf.C1` = 0.6, the scattering centres as the source of N_1): derivation, what is a choice, and how secure it is.
   Consult it before changing the placement, and never change c_1 or tau_f for N_0 or N_1 alone.
+- `claude_docs/thermal_direction.md` records the controls for the flow that thermalized partons pick up (`jet.thermalization.CONTROLS`): what each version of an event keeps, first numbers, and
+  why a boost-invariant medium gives no signed asymmetry along the beam. Update it when a study with them gives a result.
 - The Pythia FSR veto and the vacuum fill of the shells must use the identical seam criterion (`formation.py`). Never change one side alone.
 - Tests may use several cores, but fewer than half of those available (at most 7 of 16). Check free memory first: a process with the hydro event needs ~0.7 GB.
 - Keep test runs under ~5 min. Ask before any full event generation or anything in `osg/`.
@@ -35,7 +37,7 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (188 tests, ~2-4 min)
+# Maintained tests (227 tests, ~2-4 min)
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_brick_suite -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v

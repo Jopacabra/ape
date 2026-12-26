@@ -48,6 +48,8 @@ project_path = os.path.dirname(os.path.realpath(__file__))  # Gets directory the
 # All output of the run in one directory: <results dir>/<run name>/, see run_setup.py
 run_dir = run_setup.RunDirectory(args.results_dir, args.run_name or run_setup.default_run_name(config.CONFIG_PATH), args.task)
 run_dir.make()
+controls = config.jet.thermalization.CONTROLS  # Medium events with other directions of the thermalized partons
+control_dirs = {name: run_dir.make_control(name) for name in controls} if config.mode.WRITE_HEPMC else {}
 
 # Clear any existing logging handlers
 for handler in logging.root.handlers[:]:
@@ -245,10 +247,21 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
     # Hadronization #
     #################
     logging.info('Hadronizing in-medium result...')
-    AA_hadronizations = event_pipeline.hadronize_n(hard_event, n_hadronizations, keep_partons=config.mode.WRITE_HEPMC)
+    # With controls, every version of the event starts from the same random numbers: without thermalized partons they come out alike
+    control_rng = np.random.default_rng(random_label)  # its own, so that the controls do not change later events
+    AA_seed = int(control_rng.integers(1, run_setup.PYTHIA_MAX_SEED + 1)) if control_dirs else 0
+    AA_hadronizations = event_pipeline.hadronize_n(hard_event, n_hadronizations, keep_partons=config.mode.WRITE_HEPMC, seed=AA_seed)
     if config.jet.hadronization.STRING and not AA_hadronizations:
         logging.error("AA event hadronization failure -- Aborting this event")
         return
+    control_events = {}
+    for name in control_dirs:
+        record = event_pipeline.thermal_direction(hard_event, name, control_rng)
+        hadronizations = event_pipeline.hadronize_n(record, n_hadronizations, keep_partons=True, seed=AA_seed)
+        if config.jet.hadronization.STRING and not hadronizations:  # All versions or none, so that they hold the same events
+            logging.error(f"AA event hadronization failure with thermal direction '{name}' -- Aborting this event")
+            return
+        control_events[name] = record, hadronizations
     if config.jet.hadronization.FRAG:
         logging.info('Fragmenting hard particles...')
         event_pipeline.fragment(hard_event)
@@ -266,6 +279,9 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
             AA_hadronizations, hard_event, event_weight, medium.meta, random_label, nuclear=True))
         event_output.write_events(str(run_dir.hepmc["v"] / f"vac_{random_label}{ext}"), event_output.hard_events(
             vacuum_hadronizations, vacuum_event, event_weight, medium.meta, random_label, nuclear=False))
+        for name, (record, hadronizations) in control_events.items():
+            event_output.write_events(str(control_dirs[name] / f"{random_label}{ext}"), event_output.hard_events(
+                hadronizations, record, event_weight, medium.meta, random_label, nuclear=True))
 
     if config.mode.WRITE_DATAFRAME:
         logging.info("Saving parquet files...")

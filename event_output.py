@@ -5,6 +5,7 @@ The HepMC3 output of evolve_jet.py, in results/<run name>/hepmc/ (see run_setup.
     m/<label>.dat          a hard event after the medium: one GenEvent per hadronization (jet.hadronization.REPEAT)
     v/vac_<label>.dat      its pp reference: one GenEvent per hadronization
 
+and hepmc_<control>/ next to it, with its own m/, for each of jet.thermalization.CONTROLS (claude_docs/thermal_direction.md),
 with .dat.gz instead of .dat if mode.HEPMC_GZIP. Each particle is stored once: the soft particles of a medium are shared by
 all of its hard events. combine_events.py puts a soft and a hard event together into one collision for Rivet, at analysis time.
 
