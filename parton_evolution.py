@@ -91,7 +91,8 @@ def evolve_event_in_vacuum(event: hard_particles.EventRecord, tau0, rng):
 def thermalize(particle, medium, rng):
     """
     Make a parton part of the fluid: it moves with its fluid cell until the medium ends there (T < T_HRG, or the end of the
-    stored evolution), and gets a thermal momentum in the rest frame of the cell. The momentum it had is lost with it.
+    stored evolution), and gets a thermal momentum in the rest frame of the cell. The momentum it had is lost with it, and
+    only kept in particle.p_unthermalized: event_pipeline.thermal_direction changes the direction afterwards.
 
     Returns whether it was done. A parton outside the medium keeps its momentum.
     """
@@ -114,6 +115,7 @@ def thermalize(particle, medium, rng):
     x, T, u = end
     particle.t, particle.x, particle.y, particle.z = (float(v) for v in x)
     p = pi.boost_momentum(plasma.sample_thermal_momentum(T, particle.id, rng), -u)
+    particle.p_unthermalized = (float(particle.px), float(particle.py), float(particle.pz))
     particle.px, particle.py, particle.pz = (float(v) for v in p)
     particle.thermalized = True
     particle._log_state()

@@ -125,5 +125,60 @@ class TestEvolution(unittest.TestCase):
             self.assertEqual(max(generations), 1)
             self.assertGreater(generations.count(1), 2)
 
+class TestThermalDirection(unittest.TestCase):
+    """The controls for the flow of thermalized partons."""
+    def setUp(self):
+        self.record = dijet()
+        for i in range(3, 403):  # Gluons on the color line between the quarks, every second one thermalized
+            self.record.particles.append(hard_particles.Particle(
+                id=21, px=0.3, py=0.4, pz=1.2, t=1.0, col=100 + i, acol=101 if i == 3 else 99 + i, tag=i, status=23))
+        self.record.particles[2].acol = 100 + 402
+        for p in self.record.particles[3::2]:
+            p.thermalized, p.p_unthermalized = True, (-2.0, 1.0, 0.5)
+
+    def check_the_rest(self, changed):
+        """Same pT of every parton, the others and the original untouched."""
+        self.assertEqual(len(changed.particles), len(self.record.particles))
+        for new, old in zip(changed.particles, self.record.particles):
+            self.assertAlmostEqual(new.pT, old.pT, places=12)
+            self.assertEqual((new.col, new.acol, new.status), (old.col, old.acol, old.status))
+            if old.thermalized:
+                np.testing.assert_array_equal(old.p3, [0.3, 0.4, 1.2])
+            else:
+                np.testing.assert_array_equal(new.p3, old.p3)
+
+    def test_uniform(self):
+        changed = event_pipeline.thermal_direction(self.record, "uniform", np.random.default_rng(4))
+        self.check_the_rest(changed)
+        p = np.array([q.p3 for q in changed.particles if q.thermalized])
+        np.testing.assert_array_equal(p[:, 2], 1.2)  # rapidity of the flow
+        phi = np.arctan2(p[:, 1], p[:, 0])
+        for n in (1, 2, 3):
+            self.assertLess(abs(np.exp(1j * n * phi).mean()), 4 / np.sqrt(len(phi)))
+
+    def test_keep(self):
+        """The direction before, azimuth and rapidity, with the thermal pT."""
+        changed = event_pipeline.thermal_direction(self.record, "keep")
+        self.check_the_rest(changed)
+        before = np.array([-2.0, 1.0, 0.5])
+        for q in changed.particles:
+            if q.thermalized:
+                np.testing.assert_allclose(q.p3 / np.linalg.norm(q.p3), before / np.linalg.norm(before), rtol=1e-12)
+
+    def test_unknown(self):
+        with self.assertRaises(ValueError):
+            event_pipeline.thermal_direction(self.record, "flow")
+
+    def test_same_hadrons_without_thermalized_partons(self):
+        """With one seed, the versions of an event differ only through the thermalized partons."""
+        rng = np.random.default_rng(6)
+        for record, same in ((dijet(), True), (self.record, False)):
+            flow = event_pipeline.hadronize_n(record, 2, seed=23)
+            self.assertEqual(len(flow), 2)
+            for name in ("uniform", "keep"):
+                control = event_pipeline.hadronize_n(event_pipeline.thermal_direction(record, name, rng), 2, seed=23)
+                self.assertEqual([momenta(e) for e in control] == [momenta(e) for e in flow], same)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -176,6 +176,7 @@ class Particle:
     py_0: float = field(init=False)
     pz_0: float = field(init=False)
     thermalized: bool = False
+    p_unthermalized: Optional[tuple] = None  # (px, py, pz) [GeV] just before it thermalized, see event_pipeline.thermal_direction
     # Velocity of the rest frame of the hard scattering that the parton comes from, handed on to its emissions. (0, 0, 0): the lab.
     # The hard scattering takes up the recoil of vacuum radiation, see claude_docs/recoil_schemes.md
     source_frame: tuple = (0.0, 0.0, 0.0)

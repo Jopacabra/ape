@@ -842,8 +842,10 @@ class TestThermalize(unittest.TestCase):
             for _ in range(4000):
                 particle = make_gluon(E=2.0, t=0.9)
                 particle.id = pid
+                before = tuple(particle.p3)
                 self.assertTrue(parton_evolution.thermalize(particle, medium, self.rng))
                 self.assertTrue(particle.thermalized)
+                self.assertEqual(particle.p_unthermalized, before)
                 p.append(particle.p3)
             p = pi.boost_momentum(np.array(p), u)
             E = np.linalg.norm(p, axis=1)

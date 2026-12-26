@@ -148,6 +148,31 @@ def _add_emissions(record, particle, momenta, coords):
         record.spawn_radiation(og_tag, live_tag, k, x)
 
 
+def thermal_direction(record, direction, rng=None):
+    """
+    A copy of an evolved record with other directions of the partons that thermalized in the medium: a control for the flow
+    they pick up there (parton_evolution.thermalize). Everything else is the same, also the pT of these partons, since they
+    do not evolve any further. See claude_docs/thermal_direction.md.
+
+    direction:
+        "uniform"   a uniform azimuth, drawn from rng. The rapidity stays that of the flow.
+        "keep"      the direction before the parton thermalized, azimuth and polar angle: none of the flow, but in the pT.
+    """
+    if direction not in ("uniform", "keep"):
+        raise ValueError(f"Unknown direction '{direction}' of thermalized partons. Use 'uniform' or 'keep'.")
+    changed = record.copy()
+    for particle in changed.particles:
+        if not particle.thermalized:
+            continue
+        if direction == "uniform":
+            phi, pT = rng.uniform(0.0, 2.0 * np.pi), particle.pT
+            particle.px, particle.py = float(pT * np.cos(phi)), float(pT * np.sin(phi))
+        else:
+            before = np.array(particle.p_unthermalized)
+            particle.px, particle.py, particle.pz = (float(p) for p in before * particle.pT / np.hypot(before[0], before[1]))
+    return changed
+
+
 def hadronize(record, keep_partons=False):
     """
     String hadronization of the record, if jet.hadronization.STRING, with up to 1000 attempts. Returns (Pythia event,
@@ -160,16 +185,18 @@ def hadronize(record, keep_partons=False):
     return None, True
 
 
-def hadronize_n(record, n, keep_partons=False, max_attempts=1000):
+def hadronize_n(record, n, keep_partons=False, max_attempts=1000, seed=0):
     """
     Up to n string hadronizations of the record, if jet.hadronization.STRING, within max_attempts attempts in all: returns
     the successful ones as a list of Pythia events (copies), empty if none succeeded. With n = 1, the same as hadronize.
     Without STRING, the list holds the partons once if keep_partons, else it is empty.
+
+    seed: of the first attempt; 0 goes on with the random numbers of the last hadronization.
     """
     if not config.jet.hadronization.STRING:
         return [pythia.ape_to_pythia(record, hadronize=False)] if keep_partons else []
     events = []
-    for _, (success, event) in zip(range(max_attempts), pythia.hadronizations(record)):
+    for _, (success, event) in zip(range(max_attempts), pythia.hadronizations(record, seed=seed)):
         if success:
             events.append(pythia8.Event(event))
             if len(events) == n:
