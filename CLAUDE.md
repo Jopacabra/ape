@@ -116,4 +116,4 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
   tasks and restarts share it. Showing turns `mode.PARALLEL_EVENTS` off, and stops the task at once without a display. An error in a plot is logged and does not fail the event.
 - About 2.6% of hard events fail the pp hadronization ("pp event hadronization failure", 480 of 18593 in one production log) and are dropped with no files; this predates the run setup.
 - `mode.KEEP_EVENT` with a generated medium (`Duke`, `Duke_avg`) stores it in `<repo>/stored_events/<event>/event_<nn>`, the lowest free of 00-99 (`media.new_stored_event_dir`): concurrent tasks can race for one, and it stops at 100. Not for job arrays until fixed (e.g. a directory named by run and task).
-- The OSG path is out of date: `osg/ebe_ape.sh` calls `ebe_ape.py`, which no longer exists (the driver is now `evolve_jet.py`), and the README still describes `.pickle` outputs.
+- The OSG path is out of date: `osg/ebe_ape.sh` calls `ebe_ape.py`, which no longer exists (the driver is now `evolve_jet.py`), and collects `.pickle` files, which are no longer written.

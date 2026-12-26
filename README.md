@@ -1,47 +1,276 @@
 # Anisotropic Parton Evolution (APE)
-Anisotropic parton evolution in hydrodynamic QGP grids generated with the DukeQCD hic-eventgen package (https://github.com/Duke-QCD/hic-eventgen).
 
-### Dependencies
-#### External Python modules required:
+APE is a Monte Carlo event generator for jets in the quark-gluon plasma of heavy-ion collisions. It makes hard scatterings with Pythia, showers and
+scatters their partons in a hydrodynamic medium, including the anisotropic effects of its flow, and hadronizes the result. Every event comes with its
+own pp reference, and the output is HepMC3.
 
-* scipy
-* numpy
-* cython
-* h5py
-* pandas
-* xarray
-* py-yaml
-* hic
-* tkinter (For plasma inspector only)
-* matplotlib (For plotting only)
-* jupyter (For sample scripts only)
+This branch, `tauf_shower`, contains the **formation-time ordered shower**: vacuum and medium-induced radiation come from the same kind of calculation, a
+single emitter at first order in opacity (GLV), and are ordered by the same clock, the formation time of the gluons.
 
-#### Trento & OSU-Hydro dependencies
+**Status:** research code under active development. The radiation is validated against analytic GLV in a brick. The strength of the coupling to the medium
+(`ALPHA_MAX`) has only a preliminary fit, and there is no large production with the current code yet. Open points are listed in section 5 of
+[`claude_docs/tauf_hybrid_summary.md`](claude_docs/tauf_hybrid_summary.md).
 
-* Python 3.5+ with numpy, scipy, cython, and h5py
-* C, C++, and Fortran compilers
-* CMake 3.4+
-* Boost and HDF5 C++ libraries
+**Contents:** [Physics](#physics) · [Installation](#installation) · [Quick start](#quick-start) · [Configuration](#configuration) ·
+[Output](#output) · [Running on a cluster](#running-on-a-cluster) · [Analysis](#analysis) · [Tests and validation](#tests-and-validation) ·
+[Code layout](#code-layout) · [Documentation](#documentation) · [Citation](#citation)
 
-#### Requires LHAPDF 
+## Physics
 
-* Installed separately, e.g. as in the included install.sh script
-* Requires Python interface
+An event goes through these steps:
 
-#### Requires Pythia
+1. **Medium.** Trento initial conditions, freestreaming, viscous 2+1D hydrodynamics (osu-hydro), Cooper-Frye sampling (frzout) and UrQMD. A saved medium can be
+   used again for any number of hard events, and simple analytic media (e.g. a brick) are built in.
+2. **Hard scattering.** Pythia 8 makes a dijet or photon-jet event at a production point sampled from the medium.
+3. **Evolution in the medium.** Every parton moves through the medium in small time steps, and
+   - *radiates*. It carries a table of the gluons it is expected to emit, in cells of transverse momentum, azimuth and energy. The table holds
+     the vacuum spectrum $N_0$ and collects the medium-induced spectrum $N_1$ along the path, with corrections from the flow
+     ([arXiv:2406.14628](https://arxiv.org/abs/2406.14628)). A cell is turned into actual gluons only once they have had time to form, so that the two
+     spectra interfere as in GLV. Emitted partons are evolved in the same way.
+   - *scatters elastically* on the same static centres as in the radiation, with sampled momentum transfers and the drift caused by the flow.
+   - *thermalizes* once it is soft in the rest frame of the fluid. It then moves with the fluid to the end of the medium.
+4. **pp reference.** The same hard scattering goes through the same vacuum shower without a medium, so that errors of the shower model largely cancel in
+   ratios such as $R_{AA}$.
+5. **Hadronization** with Pythia's Lund strings. Fragmentation functions (LHAPDF) can be evaluated for each parton as well.
 
-* Installed separately, e.g. as in the included install.sh script
-* Requires Python interface
+One running coupling is used at every vertex. For scatterings on the medium it freezes at `ALPHA_MAX`, the free parameter of the model.
 
-### Usage
+The vacuum shower can be made in two ways:
 
-APE was built specifically for deployment on the Open Science Grid (OSG) via container distribution. Included is a container build script, an event running script, and a submission script in the "osg" folder. The workflow goes as follows:
+| Mode | Settings | Vacuum radiation |
+|---|---|---|
+| **Shells only** (as in `config.yml`) | `SHOWER: False`, `VACUUM: True`, `N0_SOFT: True` | APE makes the whole shower, from the hard process on, in the same soft approximation as $N_1$ |
+| **Hybrid with Pythia** | `SHOWER: True`, `FSR_TAUF_VETO: True`, `VACUUM: True`, `N0_SOFT: False` | Pythia makes what forms before the medium starts, APE the rest |
 
-1. Build the container with apptainer:
-    e.g.: apptainer build container.sif image.def
-2. Update the submission script with the location of the container image on the OSPool.
-3. Submit script. Make sure to edit config.yml, rename to user_config.yml, and pass as input file with submission script. No default configuration is provided.
-4. Collect result "*.pickle" files containing parton results
+The model aims for consistent physics from simple ingredients, not for agreement with Pythia: comparisons with Pythia and pp data are diagnostics, and
+nothing is tuned to them. [`claude_docs/tauf_shower_overview.md`](claude_docs/tauf_shower_overview.md) introduces the model and its limits. Where it differs
+from the summary linked above, the summary is newer.
 
-### Data & Analysis
-...
+## Installation
+
+The scripts in `local/` are written for Ubuntu. They install everything into a conda environment called `ape`.
+
+```bash
+git clone --recurse-submodules --branch tauf_shower https://github.com/Jopacabra/ape.git
+cd ape
+
+bash local/install_miniconda.sh      # only if you have no conda. Restart the terminal afterwards
+bash local/ubuntu_prereqs.sh         # compilers, CMake, Boost, HDF5 (asks for sudo)
+bash local/ubuntu_conda.sh           # the environment and the fragmentation functions. Can take more than an hour
+bash local/ubuntu_install_duke.sh    # builds the medium codes below into the environment
+conda activate ape
+```
+
+If you cloned without `--recurse-submodules`, run `git submodule update --init --recursive` before the last script.
+
+**The environment** has Python 3.12 with numpy, scipy, cython, h5py, pandas, pyyaml, pyarrow, matplotlib and jupyter, and Pythia 8, LHAPDF, FastJet and pyhepmc with
+their Python interfaces. The string hadronization does not need LHAPDF; `jet.hadronization.FRAG` uses its set `JAM20-SIDIS_FF_hadron_nlo`.
+
+**The medium codes** are submodules: [trento](https://github.com/Jopacabra/trento), [freestream](https://github.com/Duke-QCD/freestream),
+[osu-hydro](https://github.com/Jopacabra/osu-hydro), [frzout](https://github.com/Duke-QCD/frzout),
+[urqmd-afterburner](https://github.com/jbernhard/urqmd-afterburner) and [hic](https://github.com/Duke-QCD/hic). They need C, C++ and Fortran compilers. If CMake
+finds no Fortran compiler, install `gfortran`.
+
+## Quick start
+
+There is no default configuration: copy the template and edit the copy. Run everything from the root of the repository.
+
+```bash
+mkdir -p runs
+cp config.yml runs/brick.yml
+```
+
+For a first test, set these in `runs/brick.yml`:
+
+```yaml
+mode:
+      NUM_HARD: 5     # hard events
+      EVENT: brick    # a uniform, static medium: needs no hydro
+```
+
+The template's own `EVENT` is the path of a saved hydro event, which is not part of the repository. Then run:
+
+```bash
+conda activate ape
+python evolve_jet.py --config runs/brick.yml
+```
+
+The output is in `results/brick/`. Look into `results/brick/logs/task_0.log` for errors: an exception while a parton is evolved is logged and ends the
+evolution of that parton, but not the run.
+
+### With a hydrodynamic medium
+
+- **New medium:** `EVENT: Duke` makes one fluctuating event and `EVENT: Duke_avg` one with initial conditions averaged over many trento events. This is slow. The
+  collision system, impact parameter and transport coefficients are set in `soft_transport`. With `KEEP_EVENT: True` the medium is saved in
+  `stored_events/<Duke or Duke_avg>/event_<nn>/`. Don't use `KEEP_EVENT` in a job array: tasks can race for the same directory.
+- **Saved medium:** `EVENT: stored_events/Duke_avg/event_00/viscous_14_moments_evo.dat`. The other files in its directory (`observables.json`,
+  `particles_out.dat`) provide the properties and soft particles of the medium.
+- **More soft particles for a saved medium,** without running the hydro again: `python tools/resample_soft.py SOURCE_DIR OUT_DIR --samples 2000`.
+
+## Configuration
+
+[`config.yml`](config.yml) describes every option. It is only a template and never read. The configuration of a run is the first of:
+
+1. the file given with `--config`,
+2. the file named by the environment variable `APE_CONFIG`,
+3. `/srv/scratch/user_config.yml` (for containers),
+4. `user_config.yml` in the root of the repository.
+
+The options you are most likely to change:
+
+| Option | Meaning |
+|---|---|
+| `mode.EVENT` | The medium: path of a saved one, `Duke`, `Duke_avg`, or an analytic one (`brick`, `BI-brick`, `slab`, ..., see `media.ANALYTIC`) |
+| `mode.NUM_HARD` | Hard events per task |
+| `mode.SEED` | Seed of the run. Set it for productions |
+| `mode.MAX_WORKERS` | Worker processes. 0: as many as SLURM gives, else one per CPU. Allow about 0.5 GB of memory for each |
+| `mode.PARALLEL_EVENTS` | `True`: each worker evolves whole events. `False`: the partons of one event are evolved in parallel |
+| `jet.pythia.TYPE` | `dijet` or `gamma-jet` |
+| `jet.pythia.PTHATMIN`, `PTHATMAX`, `BIAS_POWER` | Range and bias of the hard scattering's $\hat{p}_T$. Events are weighted, see [Output](#output) |
+| `jet.pythia.SHOWER`, `jet.tauf.VACUUM`, `jet.tauf.N0_SOFT` | The mode of the vacuum shower, see [Physics](#physics) |
+| `jet.RAD_MODEL` | `tauf_aniso_nn`: the shower described here. `aniso_NN`: older model. `None`: no radiation. (Neither uses a neural network any more, despite the names) |
+| `jet.COL_MODEL` | `flow_sampled` (standard), `flow_sampled_exact` (all orders in $q/E$), `flow` (mean drift only) or `None` |
+| `jet.hadronization.REPEAT` | String hadronizations of each hard event |
+| `global_constants.ALPHA_MAX` | The coupling to the medium |
+| `global_constants.ROOT_S` | Collision energy per nucleon pair. Also change `soft_transport.trento.CROSS_SECTION` |
+
+Some blocks are optional, and their defaults in `config.py` can differ from the template. In particular, vacuum radiation in the shells is off if
+`jet.tauf.VACUUM` is missing. Start from a copy of the template.
+
+## Output
+
+A **run** is one configuration and a name, by default that of the configuration file (`--run-name` changes it, `--results-dir` the parent directory). Any number
+of **tasks** (`--task N`) add events to the same run, each with its own random numbers. A task with a different configuration refuses to start.
+
+```
+results/<run name>/
+    config.yml                  the configuration of the run
+    hepmc/m/<label>.dat         a hard event after the medium
+    hepmc/v/vac_<label>.dat     its pp reference
+    hepmc/s/<medium_id>.dat     the soft particles of the medium, shared by its hard events (hydrodynamic media only)
+    hepmc_<control>/            with jet.thermalization.CONTROLS: the same events with other directions of the thermalized partons
+    particle_dataset/           with mode.WRITE_DATAFRAME: the partons, as parquet
+    logs/task_<n>.log           the log of each task
+    tasks/task_<n>.jsonl        seeds, git commit and host of each task
+```
+
+- The files are HepMC3 and can be read alone with Rivet or pyhepmc. Each contains one event per hadronization, or per soft sample in `s/`. `event_output.py`
+  documents their attributes.
+- **Use the event weights.** Hard events are generated with a bias in $\hat{p}_T$, and the hadronizations of one hard event share its weight.
+- With a fixed `SEED`, running a task again makes the same hard scatterings and replaces its files. Other task numbers add new events.
+- `evolve_jet.py` exits with a non-zero status if a hard event failed or the task ended early. Events that cannot be hadronized (a few percent) are
+  only logged, and have no files.
+
+`combine_events.py` puts hard and soft particles together into whole collisions, for example for Rivet (installed separately), without storing them:
+
+```bash
+mkfifo /tmp/ape_aa.hepmc
+python combine_events.py results/<run name>/hepmc /tmp/ape_aa.hepmc --stream aa --centrality 40 &
+rivet -a ANALYSIS:cent=GEN /tmp/ape_aa.hepmc
+```
+
+Its other streams are `truth` (hard events only), `pp` and `soft`.
+
+## Running on a cluster
+
+`slurm/discovery_array.sbatch` runs one configuration as a SLURM job array, on the `normal` partition of NMSU's Discovery cluster:
+
+```bash
+sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch
+```
+
+Its header explains which settings to use, the limits of the partition, and how to estimate the size of the jobs. For another cluster, adapt the `#SBATCH`
+lines and the loading of conda.
+
+The files in `osg/`, for the Open Science Grid, are **out of date** and do not work with this version: they call a script that no longer exists.
+
+## Analysis
+
+The scripts in `analysis/` make jet and hadron observables from the HepMC files:
+
+| Script | Observable |
+|---|---|
+| `RAA_stage1.py`, `RAA_stage2.py` | $R_{AA}$ of hadrons |
+| `RAA_jet_stage1.py`, `RAA_jet_stage2.py` | $R_{AA}$ of jets |
+| `vn_chargedparticles_stage1.py`, `_stage2.py` | $v_n(p_T)$ of charged hadrons |
+| `intrajet_vn_stage1.py`, `_stage2.py` | Azimuthal anisotropy inside of jets |
+| `signed_delta_j_per_particle_stage1.py`, `_stage2.py` | Signed deflection of jet constituents relative to the event plane |
+| `signed_eec_stage1.py`, `_stage2.py` | Signed energy-energy correlator of jets |
+| `signed_aco_gammajet.py`, `signed_delta_j.py`, `jet_deltaphi_deltaeta.py`, `N_PID.py` | Photon-jet acoplanarity, jet deflection, jet shapes in $(\Delta\phi, \Delta\eta)$, particle content |
+
+There is no command line: edit the settings at the top of a script, in particular the directory of the HepMC files, and run it **from inside `analysis/`**.
+In the scripts with two stages, the first extracts features in parallel, and the second makes cuts, errors and plots:
+
+```bash
+cd analysis
+python RAA_stage1.py 6     # number of processes
+python RAA_stage2.py
+```
+
+Read [`claude_docs/production_analysis_notes.md`](claude_docs/production_analysis_notes.md) before a production or a comparison with data. It explains the statistics of
+weighted events, the treatment of the soft background, and where the model can be compared with data.
+
+`coupling_fit/` fits `ALPHA_MAX` to measured $R_{AA}$, from the generation of events to the plot. This takes hours and can be interrupted, see its
+[README](coupling_fit/README.md).
+
+## Tests and validation
+
+The unit tests take a few minutes:
+
+```bash
+python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler \
+    tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output \
+    tests.test_run_setup tests.test_brick_suite
+```
+
+`tests/test_parton_propagation.py` is not in the list because it uses an old interface and fails.
+
+These scripts check the physics. Their docstrings explain the options:
+
+| Script | Compares |
+|---|---|
+| `tests/validate_tauf_glv_brick.py` | The radiation of a fixed emitter in a brick with analytic GLV |
+| `tests/brick_suite.py` | The full shower in a brick with GLV, with effects switched on one by one ([results](claude_docs/brick_suite.md)) |
+| `tests/validate_emission_position.py` | Where the gluons appear ([derivation](claude_docs/emission_position.md)) |
+| `tests/validate_fsr_veto_pp.py` | The vacuum shower with Pythia's |
+| `tests/validate_pp_data.py` | pp events with data at 5.02 TeV ([results](claude_docs/pp_comparison.md)) |
+
+## Code layout
+
+| File | Content |
+|---|---|
+| `evolve_jet.py`, `run_setup.py` | The driver; its command line, output directory and random seeds |
+| `event_pipeline.py` | The steps of one hard event as functions. Use these to call APE from your own code, not `evolve_jet.py`, which is a script |
+| `config.py` | Reads the configuration |
+| `media.py`, `collision.py`, `plasma.py` | Making, loading and interpolating the medium |
+| `pythia.py`, `hard_particles.py` | Hard scattering, string hadronization, the event record |
+| `parton_evolution.py` | Evolution of one parton through the medium |
+| `plasma_interaction.py` | Elastic scattering, and the cells that collect and release radiation |
+| `radiation.py`, `vacuum_shower.py` | The spectra $N_1$ and $N_0$ |
+| `coupling.py`, `formation.py` | The running coupling; the formation time at the seam with Pythia's shower |
+| `fragmentation.py` | Fragmentation functions |
+| `event_output.py`, `event_dataset.py`, `combine_events.py` | HepMC and parquet output; combining hard and soft events |
+| `observables.py`, `jet_background.py`, `plotting.py` | Tools for the analysis |
+
+Inside the code, partons live in Cartesian lab coordinates $(t, x, y, z)$, and the medium is queried in Milne coordinates $(\tau, x, y, \eta_s)$. Positions are in fm, momenta
+and temperatures in GeV. Positions in the HepMC files are in mm.
+
+## Documentation
+
+| Document in `claude_docs/` | Content |
+|---|---|
+| [`tauf_shower_overview.md`](claude_docs/tauf_shower_overview.md) | Introduction to the model, its relation to GLV, and its limits |
+| [`tauf_hybrid_summary.md`](claude_docs/tauf_hybrid_summary.md) | Current state: design decisions and open points |
+| [`HANDOFF_tauf_hybrid.md`](claude_docs/HANDOFF_tauf_hybrid.md), [`tauf_vacuum_shower.md`](claude_docs/tauf_vacuum_shower.md) | Details of the medium radiation and elastic scattering; of the vacuum radiation and the seam with Pythia |
+| [`running_coupling.md`](claude_docs/running_coupling.md) | Scales of the coupling, `ALPHA_MAX` and its fits |
+| [`recoil_schemes.md`](claude_docs/recoil_schemes.md), [`turning_emitter.md`](claude_docs/turning_emitter.md), [`emission_position.md`](claude_docs/emission_position.md) | Recoil, radiation of a parton that turns, where gluons appear |
+| [`subeikonal_terms_and_frames.md`](claude_docs/subeikonal_terms_and_frames.md), [`coherence_and_angular_ordering.md`](claude_docs/coherence_and_angular_ordering.md) | Kinematic cuts and frames; colour coherence |
+| [`thermal_direction.md`](claude_docs/thermal_direction.md) | The flow that thermalized partons pick up |
+| [`signed_delta_j.md`](claude_docs/signed_delta_j.md), [`signed_eec.md`](claude_docs/signed_eec.md) | Two analyses and their background subtraction |
+| [`event_storage.md`](claude_docs/event_storage.md), [`production_analysis_notes.md`](claude_docs/production_analysis_notes.md) | Open points of the output; advice for productions and analyses |
+
+## Citation
+
+If you use APE, please cite it with the metadata in [`citation.cff`](citation.cff). Please also cite the codes it is built on: Pythia 8, LHAPDF and the fragmentation
+functions, FastJet, and the medium codes [listed above](#installation), which follow Duke's
+[hic-eventgen](https://github.com/Duke-QCD/hic-eventgen).
