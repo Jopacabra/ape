@@ -33,20 +33,41 @@ versions. An event whose hadronization fails in one version is dropped in all of
 `hepmc/`, so `combine_events.py` and the analysis scripts read it like `hepmc/`. With `WRITE_DATAFRAME`, only the flow version is
 stored, with `thermalized` and `p_unthermalized`, from which the others follow.
 
-## First numbers (parton level)
+## First numbers (2026-12-26)
 
-134 hard events, unweighted, pTHat 50 - 200 GeV, 30-50% PbPb (averaged), shells only, `ALPHA_MAX` 0.36, `flow_sampled`. 15 partons
-thermalize per event; their summed pT goes from 21 to 7 GeV per event, with a mean of 0.45 GeV after. "Own jet": the hard parton nearest to the
-parton before it thermalized. Asymmetry: (N+ - N-) / (N+ + N-) of the signed deflection (`signed_delta_j.md`), fence 0.4.
+Hard events, unweighted, pTHat 50 - 200 GeV, 30-50% PbPb (averaged), shells only, `ALPHA_MAX` 0.36, `flow_sampled`. 15 partons
+thermalize per event; their summed pT goes from 21 to 7 GeV per event, with a mean of 0.45 GeV after. "Jet": the nearest hard parton (as it
+was produced), for a thermalized parton the one nearest before it thermalized. No jet finding. A = (N+ - N-) / (N+ + N-) of the signed azimuthal deflection
+(`signed_delta_j.md`) within R < 1, jets within 0.2 of an axis left out. Errors from a bootstrap over events.
 
-| | <cos dphi> to own jet | within R < 1 | asymmetry, R < 1 |
+**Thermalized partons**, 426 events. `keep` has the direction before thermalization, so it is the reference:
+
+| | A | N+ - N- per event | within R < 1 (292 events) | <cos dphi> (292 events) |
+|---|---|---|---|---|
+| keep | +0.111 +- 0.020 | +0.79 +- 0.15 | 0.65 | 0.79 |
+| flow | +0.105 +- 0.026 | +0.38 +- 0.10 | 0.33 | 0.25 |
+| uniform (mean of 200 draws) | -0.002 +- 0.002 | 0 | 0.22 | 0 |
+| flow - keep | -0.007 +- 0.031 | -0.42 +- 0.16 | | |
+
+The partons that thermalize lean towards the event plane before they do, and the flow does not add to it measurably. It takes half of
+them out of the cone. Not separated: flow drift, geometry, and the threshold in p.u, which selects partons that move with the flow.
+
+**All partons and hadrons**, 293 events, 4 hadronizations each, paired differences of A within R < 1:
+
+| | A flow | flow - keep | flow - uniform |
 |---|---|---|---|
-| before | 0.80 | 0.67 | +0.12 +- 0.04 |
-| flow | 0.30 | 0.34 | +0.15 +- 0.05 |
-| uniform | 0 | 0.21 | 0 |
+| all partons | +0.004 +- 0.010 | -0.022 +- 0.008 | +0.002 +- 0.007 |
+| hadrons, pT < 1 GeV | +0.016 +- 0.006 | +0.015 +- 0.006 | +0.014 +- 0.006 |
+| hadrons, 1 - 2 GeV | +0.004 +- 0.010 | -0.010 +- 0.009 | +0.006 +- 0.009 |
+| hadrons, > 2 GeV | -0.002 +- 0.018 | -0.006 +- 0.007 | +0.003 +- 0.007 |
 
-The partons that thermalize lean towards the event plane before they do. Not separated: flow drift, geometry, and the threshold in
-p.u, which selects partons that move with the flow.
+Differences of 2.5 sigma among many comparisons, with opposite signs for partons and soft hadrons: hints, not results.
+
+**Along the beam** (293 events): the signed asymmetry in eta is zero in every version (all partons, flow: -0.009 +- 0.009), as it has to be (Limits). The
+widths differ: flow - keep of <deta^2> within R < 1 is -0.0099 +- 0.0015 for all partons (flow 0.134) and of <dphi^2> +0.001 +- 0.002. For
+hadrons below 1 GeV both widths grow, by 0.002 +- 0.001 and 0.005 +- 0.001.
+
+The number of hadrons below 1 GeV per event is 7% larger in uniform and 5% smaller in keep than in flow.
 
 ## Limits
 
