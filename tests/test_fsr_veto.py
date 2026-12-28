@@ -205,6 +205,38 @@ class TestInPythia(unittest.TestCase):
         self.assertEqual(kinds(isr=False, mpi=False), (False, False, hard))
         self.assertEqual(kinds(do_shower=False), (False, False, hard))
 
+    def test_fixed_axis(self):
+        """
+        phi_axis turns the event of the same seed as a whole about the beam, birth points included, by at most pi / 2: the
+        hard partons are on the axis, and either of them is at either end.
+        """
+        ends = set()
+        for do_shower in (True, False):
+            kw = dict(self.KW, do_shower=do_shower, fsr_tauf_veto=True, tau0=0.37)
+            for phi_axis in (0.0, 3.14 / 2, -2.5, 7.0):  # any angle, also beyond pi
+                for seed in range(1, 9):
+                    ref, ref_weight = pythia.scattering(seed=seed, **kw)
+                    ev, weight = pythia.scattering(seed=seed, phi_axis=phi_axis, **kw)
+                    hard, ref_hard = ([p for p in e.particles if abs(p.status) == 23] for e in (ev, ref))
+                    self.assertEqual(len(hard), 2)
+                    for p in hard:
+                        self.assertAlmostEqual((p.px * np.sin(phi_axis) - p.py * np.cos(phi_axis)) / p.pT, 0.0, places=9)
+                    ends.add((phi_axis, hard[0].px * np.cos(phi_axis) + hard[0].py * np.sin(phi_axis) > 0.0))
+                    turn = complex(hard[0].px, hard[0].py) / complex(ref_hard[0].px, ref_hard[0].py)
+                    self.assertGreaterEqual(turn.real, -1e-9)  # at most pi / 2
+                    self.assertEqual(weight, ref_weight)
+                    self.assertEqual(len(ev.particles), len(ref.particles))
+                    for p, q in zip(ev.particles, ref.particles):
+                        self.assertEqual((p.id, p.status, p.col, p.acol, p.mother1, p.t, p.z, p.kt_max),
+                                         (q.id, q.status, q.col, q.acol, q.mother1, q.t, q.z, q.kt_max))
+                        for a, b in ((complex(p.px, p.py), complex(q.px, q.py)),
+                                     (complex(p.x - 1.0, p.y + 2.0), complex(q.x - 1.0, q.y + 2.0)),
+                                     (complex(*p.source_frame[:2]), complex(*q.source_frame[:2]))):
+                            self.assertAlmostEqual(abs(a - turn * b), 0.0, places=7)
+                        self.assertAlmostEqual(p.pz, q.pz, places=9)
+                        self.assertAlmostEqual(p.xi_max, q.xi_max, places=7)
+        self.assertEqual(len(ends), 8)
+
     def test_reused_pythia_gives_the_same_events(self):
         """Pythia is initialized once. An event depends on its seed, not on the events before it."""
         seeds, kw = (8, 9, 10, 8), dict(self.KW, fsr_tauf_veto=True, tau0=0.37)

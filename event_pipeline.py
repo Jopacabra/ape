@@ -25,7 +25,7 @@ import pythia
 import utilities
 
 
-def make_hard_event(medium, pythia_seed, vary_point=True, restart_rng=None):
+def make_hard_event(medium, pythia_seed, vary_point=True, restart_rng=None, phi_axis=None):
     """
     A hard scattering at proper time jet.TAU_PROD, with Pythia's shower up to the medium's tau0. Returns (record, weight).
     The record holds Pythia's partons, with the colors of proximity_color if the string hadronization needs them, and no live
@@ -35,6 +35,7 @@ def make_hard_event(medium, pythia_seed, vary_point=True, restart_rng=None):
     pythia_seed: 0 goes on with the random numbers of the last event.
     restart_rng: if given, utilities.rng is first set to its state, which makes the production point and the colors of
         later radiated gluons reproducible.
+    phi_axis: azimuth [rad] of the axis of the hard scattering (mode.HARD_AXIS), None for a random one. See pythia.scattering.
     """
     if restart_rng is not None:
         utilities.rng.bit_generator.state = restart_rng.bit_generator.state
@@ -44,7 +45,7 @@ def make_hard_event(medium, pythia_seed, vary_point=True, restart_rng=None):
         x, y = 0, 0
     logging.info(f"Embedding hard scattering at ({config.jet.TAU_PROD}, {x}, {y}, 0.0)")
     record, weight = pythia.scattering(t=config.jet.TAU_PROD, x=x, y=y, z=0.0, seed=pythia_seed, quiet=True,
-                                       tau0=medium.tau0)
+                                       tau0=medium.tau0, phi_axis=phi_axis)
     if config.jet.hadronization.STRING and not config.jet.hadronization.COLOR_FLOW:
         logging.debug('Color flow disabled, using proximity-based color reconnection.')
         record.proximity_color()

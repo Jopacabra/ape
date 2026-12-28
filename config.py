@@ -1,3 +1,6 @@
+import ast
+import math
+import operator
 import yaml
 import os
 import logging
@@ -38,6 +41,36 @@ except:
         raise StopConfiguring("No config file. Please provide user_config.yml. Ending run...")
 
 
+def angle(value):
+    """
+    An angle [rad] of the config file: a number, or an arithmetic expression of numbers and pi such as 3.14/2 or -3*pi/4, which
+    YAML reads as a string. None (or "None") stays None. Raises ValueError for anything else.
+    """
+    if value is None or value == 'None':
+        return None
+    operators = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+                 ast.UAdd: operator.pos, ast.USub: operator.neg}
+
+    def evaluate(node):
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return node.value
+        if isinstance(node, ast.Name) and node.id == 'pi':
+            return math.pi
+        if isinstance(node, ast.BinOp) and type(node.op) in operators:
+            return operators[type(node.op)](evaluate(node.left), evaluate(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in operators:
+            return operators[type(node.op)](evaluate(node.operand))
+        raise ValueError("not a number, pi, or + - * / of them")
+
+    try:
+        result = float(evaluate(ast.parse(str(value).strip(), mode='eval').body))
+        if not math.isfinite(result):
+            raise ValueError("not finite")
+    except (ValueError, SyntaxError, ArithmeticError) as error:
+        raise ValueError(f"{value!r} is not an angle in radians. Use a number or an expression such as 3.14/2 or pi/4.") from error
+    return result
+
+
 # Mode configuration
 class mode:
     try:
@@ -50,6 +83,7 @@ class mode:
         SEED_SET = False  # evolve_jet.py then takes the seed of a SLURM job array, see run_setup.run_seed
 
     VARY_POINT = bool(cfg['mode']['VARY_POINT'])
+    HARD_AXIS = angle(cfg['mode'].get('HARD_AXIS', None))  # Optional. [rad] Azimuth of the hard scattering's axis in the lab. None: random
     KEEP_EVENT = bool(cfg['mode']['KEEP_EVENT'])
     WRITE_DATAFRAME = bool(cfg['mode']['WRITE_DATAFRAME'])
     EVENT = str(cfg['mode']['EVENT'])

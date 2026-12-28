@@ -1,6 +1,7 @@
 mode:  # Operation mode flags
       SEED: None  # Seed of the run; each task (--task) derives its own from it, see run_setup.py. None: from the SLURM array job id, else random. Set it for production.
       VARY_POINT: True  # Determines if we vary the prod point or set it to (0,0)
+      HARD_AXIS: null  # Optional. [rad] Fixes the azimuth of the hard scattering's axis in the lab frame, from the +x axis of the medium, for any EVENT: a number or an expression, e.g. 0.3, 3.14/2 or -pi/4. The two hard partons go opposite ways along the axis, either one each way equally often, so an angle and the angle + pi are the same. null: random azimuth.
       NUM_HARD: 100      # Number of hard jet production processes to run in each event, per task of a run (see run_setup.py)
       KEEP_EVENT: False  # Keep plasma data for future analysis
       WRITE_DATAFRAME: True  # Whether to write a dataframe with initial and final parton properties

@@ -226,7 +226,8 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
     ##################
     # Jet Production #
     ##################
-    hard_event, event_weight = event_pipeline.make_hard_event(medium, pythia_seed=seeds.pythia_seed(i), vary_point=config.mode.VARY_POINT)
+    hard_event, event_weight = event_pipeline.make_hard_event(medium, pythia_seed=seeds.pythia_seed(i), vary_point=config.mode.VARY_POINT,
+                                                              phi_axis=config.mode.HARD_AXIS)
     logging.info('Hard scattering done.')
 
     # pp reference: with jet.tauf.VACUUM showered in vacuum by the same shells. See event_pipeline.pp_reference.

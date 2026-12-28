@@ -37,7 +37,7 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (227 tests, ~2-4 min)
+# Maintained tests (231 tests, ~2-4 min)
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_brick_suite -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
@@ -84,7 +84,7 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 - A new option needs an entry in `config.py` and `config.yml`. The `jet.tauf` and `jet.elastic` blocks are optional in the user's file, with defaults in `config.py`.
 - `evolve_jet.py --config FILE` sets `APE_CONFIG` before `config` is imported (`run_setup.py` must not import `config`). A run is one config and a name: all its tasks write to `results/<run name>/` (`config.yml`, `hepmc/{m,v,s}/`, `logs/task_<n>.log`, `tasks/task_<n>.jsonl`, one line per start with seeds and git commit, `tasks/diff_<hash>.diff` if the checkout was dirty), and a task whose config differs in content from the run's `config.yml` refuses to start. `mode.NUM_HARD` is per task.
 - Many function defaults bind `config` values at definition time, so changing `config` afterwards does not affect them.
-- `mode.EVENT` picks the medium: a path to a saved hydro file (`stored_events/.../viscous_14_moments_evo.dat`), `Duke` / `Duke_avg` (generates a new hydro event, slow), or an analytic medium (`brick`, `BI-brick`, `slab`, ...) with its parameters in `media.ANALYTIC`. `media.make_medium` builds it.
+- `mode.EVENT` picks the medium: a path to a saved hydro file (`stored_events/.../viscous_14_moments_evo.dat`), `Duke` / `Duke_avg` (generates a new hydro event, slow), or an analytic medium (`brick`, `BI-brick`, `slab`, ...) with its parameters in `media.ANALYTIC`. `media.make_medium` builds it. `mode.HARD_AXIS` fixes the azimuth of the hard scattering's axis in the lab frame, in any medium: radians, as a number or an expression such as `3.14/2` or `pi/4` (`config.angle`).
 
 ## Architecture
 

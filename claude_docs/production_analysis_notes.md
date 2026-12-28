@@ -50,6 +50,15 @@ format itself and its open points are in `event_storage.md`. Update this file wh
 - **Rapidity window of the hard process.** `RAP_MAX` / `BOOST_MAX` of 0.1 generate hard scatterings near midrapidity
   only. Ratios (R_AA, v_n of hard particles) are hardly affected, but the absolute hard yield per collision in |eta| < 1
   is underestimated, and with it N_hard below (the soft term of R_AA is then too large).
+- **Fixed axis of the hard scattering (`mode.HARD_AXIS`, 2026-12-28).** An azimuth in the lab frame, in radians from the +x axis
+  of the medium's grid, for any medium. +x is the direction of the flow in the slabs and `brick`, of the impact parameter in a
+  trento event, and of the participant planes in `Duke_avg`. In a single hydro event the event plane is not at 0: the angle to
+  it is `HARD_AXIS` - `medium_psi_2`. Pythia's event is turned as a whole about the beam, with the pp reference, so weights and
+  vacuum physics do not change, and the same Pythia seed gives the same hard scattering for every axis. The axis is that of the
+  two hard partons before initial-state radiation and primordial k_T, which spread the partons around it: the leading parton
+  before final-state radiation is off by 0.10 rad in the median (90% within 0.31) at pThat 10-20 GeV, and by 0.05 (0.20) at
+  100-120 GeV. Both ends are populated equally: with 0 in a slab, half of the leading partons go against the flow, so separate
+  the two by azimuth, or a signed effect averages out. v_n and other observables that need a uniform azimuth have no meaning with it.
 
 ## Production plan (2026-12-18, not yet run)
 

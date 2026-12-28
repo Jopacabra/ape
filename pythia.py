@@ -417,6 +417,27 @@ def ape_partons(record, hooks, origin):
     return particles
 
 
+def rotate_to_axis(process, record, hooks, phi_axis):
+    """
+    Rotate a whole event about the beam, in place, so that the axis of its hard scattering has the azimuth phi_axis: record, the
+    event record that is used, and the birth points in hooks. Returns the angle of the rotation.
+
+    The axis is that of the two outgoing partons of the hard process, which are back to back: before recoil from initial-state
+    radiation, primordial k_T and the shower, so later partons and jets are spread around it. Its two ends are equivalent, and the
+    rotation is the smaller of the two that are possible, at most pi / 2. So Pythia's random azimuth still decides which parton
+    goes which way, and neither is preferred.
+    """
+    outgoing = next(i for i in range(process.size()) if process[i].isFinal())
+    angle = float(np.remainder(phi_axis - process[outgoing].phi() + np.pi / 2, np.pi) - np.pi / 2)
+    record.rot(0.0, angle)
+    cos, sin = np.cos(angle), np.sin(angle)
+    _, x0, y0, _ = hooks.origin
+    for i, (t, x, y, z) in hooks.births.items():
+        dx, dy = x - x0, y - y0
+        hooks.births[i] = (t, float(x0 + cos * dx - sin * dy), float(y0 + sin * dx + cos * dy), z)
+    return angle
+
+
 @lru_cache(maxsize=None)
 def _initialized_hard_pythia(hook_settings, **settings):
     """
@@ -437,10 +458,14 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
                boost_min=config.jet.pythia.BOOST_MIN, boost_max=config.jet.pythia.BOOST_MAX,
                pythia_event=False, quiet=True,
                seed=0, tau0=None, isr=config.jet.pythia.ISR, mpi=config.jet.pythia.MPI,
-               fsr_tauf_veto=config.jet.pythia.FSR_TAUF_VETO, fsr_tauf_c1=config.jet.tauf.C1):
+               fsr_tauf_veto=config.jet.pythia.FSR_TAUF_VETO, fsr_tauf_c1=config.jet.tauf.C1,
+               phi_axis=None):
     """
     With fsr_tauf_veto, FSR that forms later than the medium's initial proper time tau0 [fm] is vetoed, and each parton
     starts at its own birth point instead of the hard vertex (t, x, y, z). See ApeUserHooks.
+
+    phi_axis: azimuth [rad] of the axis of the hard scattering, in the lab. The event of the same seed is rotated as a whole, see
+    rotate_to_axis. None: as Pythia made it, with a random azimuth.
     """
     hook_settings = dict(y_min=y_min, y_max=y_max, boost_min=boost_min, boost_max=boost_max,
                          fsr_mode="veto" if fsr_tauf_veto else None, tau0=tau0, c1=fsr_tauf_c1)
@@ -494,6 +519,9 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
     # Shut down if we failed to produce any particles
     if record.size() == 0:
         raise Exception("No particles found in event!")
+
+    if phi_axis is not None:
+        rotate_to_axis(pythia_process.process, record, hooks, phi_axis)
 
     # Create a list of ape hard_particles.Particle objects
     output_particles = ape_partons(record, hooks, origin=(t, x, y, z))

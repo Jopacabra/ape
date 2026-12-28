@@ -5,7 +5,9 @@ Run from the project root (needs user_config.yml and pythia8):
     python -m unittest tests.test_event_pipeline -v
 """
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -32,6 +34,44 @@ def dijet(acol=None, **record):
 
 def momenta(event):
     return [(event[i].id(), event[i].px(), event[i].py(), event[i].pz()) for i in range(event.size())]
+
+
+class TestHardAxis(unittest.TestCase):
+    def test_angle(self):
+        """Any angle in radians, as a number or as an expression, which YAML reads as a string."""
+        for value, expected in ((0, 0.0), (0.3, 0.3), (-7, -7.0), ("3.14/2", 3.14 / 2), ("pi/4", np.pi / 4), ("-3*pi/4", -3 * np.pi / 4),
+                                (" 2*(pi - 1.5e-1) ", 2 * (np.pi - 0.15)), (None, None), ("None", None)):
+            with self.subTest(value=value):
+                self.assertEqual(config.angle(value), expected)
+        for value in ("along", "", "1/0", "3.14/", "2**3", "abs(1)", "1e999", True, [1.0], float("nan")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                config.angle(value)
+
+    def test_from_the_config_file(self):
+        """mode.HARD_AXIS of a file as a user writes it. Without the line: None, a random azimuth."""
+        with open(config.CONFIG_PATH) as f:
+            lines = [line for line in f if not line.lstrip().startswith("HARD_AXIS")]
+        first = next(i for i, line in enumerate(lines) if line.startswith("mode:")) + 1
+        indent = lines[first][:len(lines[first]) - len(lines[first].lstrip())]
+        for text, expected in (("HARD_AXIS: 3.14/2  # comment", 3.14 / 2), ("HARD_AXIS: -0.3", -0.3), ("HARD_AXIS: null", None), ("", None)):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "test.yml")
+                with open(path, "w") as f:
+                    f.writelines(lines[:first] + [indent + text + "\n"] + lines[first:])
+                out = subprocess.run([sys.executable, "-c", "import config; print(repr(config.mode.HARD_AXIS))"], check=True, text=True,
+                                     cwd=os.path.dirname(os.path.abspath(config.__file__)), env=dict(os.environ, APE_CONFIG=path),
+                                     stdout=subprocess.PIPE).stdout
+                self.assertEqual(out.split()[-1], repr(expected))
+
+    def test_reaches_pythia(self):
+        medium = mock.Mock(tau0=0.37)
+        medium.temp.return_value = np.array([0.3])
+        for phi_axis in (3.14 / 2, 0.3):
+            record, _ = event_pipeline.make_hard_event(medium, pythia_seed=3, vary_point=False, phi_axis=phi_axis)
+            hard = [p for p in record.particles if abs(p.status) == 23]
+            self.assertEqual(len(hard), 2)
+            for p in hard:
+                self.assertAlmostEqual((p.px * np.sin(phi_axis) - p.py * np.cos(phi_axis)) / p.pT, 0.0, places=9)
 
 
 class TestHadronization(unittest.TestCase):
