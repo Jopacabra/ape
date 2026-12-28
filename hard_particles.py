@@ -160,7 +160,7 @@ class Particle:
     m0: float = field(init=False)  # Pythia m0 mass, e.g. constituent quark mass
     name: str = field(init=False)
 
-    # Emission info (lab-frame time of last emission)
+    # Lab-frame time of the parton's birth, where its radiation starts: t_0, nothing changes it
     t_em: float = field(init=False)
 
     # per-step state history (each entry is (t, x, y, z, px, py, pz, t_em))

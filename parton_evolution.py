@@ -225,36 +225,10 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 # Compute simple GLV energy loss
                 try:
                     rad_t0 = time.time()
-                    if rad_model == "aniso_NN":
-                        # Sample emissions from this step's spectrum
-                        emission_momenta = pi.aniso_nn(particle=particle, plasma_object=plasma_object, dt=dt)
-
-                        # Find the total momentum of the emitted particles
-                        n = len(emission_momenta)
-                        if n == 0:
-                            # No emission, so set radiation momentum to zero
-                            total_k = np.array([0, 0, 0])
-                        else:
-                            # Sum emission momenta from this step
-                            total_k = np.sum(emission_momenta, axis=0)
-
-                            # Append momenta and coords to complete evolution list
-                            for i in np.arange(len(emission_momenta)):
-                                emission_momenta_total.append(emission_momenta[i])
-
-                        # Create particle delta opposite to the total emitted gluon momentum in the lab coord. system
-                        rad_delta = hard_particles.ParticleDelta(dpx=-total_k[0], dpy=-total_k[1], dpz=-total_k[2])
-
-
-                    elif rad_model == "tauf_aniso_nn":
+                    if rad_model == "tauf_aniso_nn":
                         # Accumulate this step's spectrum into the shells. Release happens after propagation.
                         shells.accumulate(particle=particle, medium=plasma_object, dt=dt)
-                        emission_momenta = []
-                        rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
-
-                    elif rad_model == "None":
-                        rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
-                    else:
+                    elif rad_model != "None":
                         raise ValueError(f"Unknown RAD_MODEL '{rad_model}'.")
                 except pi.HadronGas:
                     logging.debug("Particle escaped plasma.")
@@ -265,7 +239,6 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 except Exception as e:
                     logging.debug("Exception occurred at time {}".format(particle.t))
                     logging.exception(e)
-                    rad_delta = hard_particles.ParticleDelta(dpx=0, dpy=0, dpz=0)
                     break
 
                 rad_dt = time.time() - rad_t0
@@ -312,14 +285,6 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
 
                 # Add interaction momentum
                 particle.apply_deltap(coll_delta)
-                particle.apply_deltap(rad_delta)
-
-                # Set emission coordinates for this step to the position AFTER propagation, right where momentum changes
-                try:
-                    for i in np.arange(len(emission_momenta)):
-                        emission_coords_total.append(particle.coords_cart)
-                except:
-                    pass
 
                 # Formation-time ordered release of every shell whose window closed during this step
                 if shells is not None:

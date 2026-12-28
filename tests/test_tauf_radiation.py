@@ -737,17 +737,6 @@ class TestEvolveWithShells(unittest.TestCase):
                 n += particle.el_n_scatter
         self.assertGreater(n, 20)
 
-    def test_aniso_nn_leaves_energy(self):
-        """The emissions of one step leave the parent at least sqrt(2) mu."""
-        mu, rng = pi.mu_DeBye(0.35), np.random.default_rng(9)
-        for E in (3.0, 6.0):
-            for _ in range(30):
-                particle = make_gluon(E=E, t=3.0)
-                with mock.patch.object(pi, "rng", rng, create=True):
-                    momenta = pi.aniso_nn(particle, BrickMedium(u=(0.0, 0.1, 0.0)), dt=1.0)
-                boost = 1 / np.sqrt(1 - 0.1 ** 2)
-                self.assertLessEqual(sum(np.linalg.norm(k) for k in momenta), E - np.sqrt(2.0) * mu / boost + 1e-9)
-
     def test_radiation_resumes_above_threshold(self):
         """Where p . u is too small for any radiation the spectrum is zero, but the shells keep working."""
         particle = make_gluon(E=2.0)

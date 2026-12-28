@@ -94,8 +94,7 @@ radiation physics gives **`ALPHA_MAX` = 0.40** (`running_coupling.md` section 7)
 ## Code
 
 - **`tests/validate_elastic_overlap_brick.py`** exists only in the user's checkout, not in git. The numbers of the double count of the first elastic kick come from it (`HANDOFF_tauf_hybrid.md` section 3).
-- **Remove `aniso_NN`** (user, 2026-12-28).
-- **`== np.nan` is always false:** `plasma_interaction.py:887` (in `aniso_nn`), `observables.py:398`, `487`, `593`.
+- **`== np.nan` is always false:** `observables.py:398`, `487`, `593`.
 - **`osg/`** calls `ebe_ape.py`, which no longer exists.
 - **`tests/test_parton_propagation.py`** uses the old interface and fails.
 - **`tests.test_radiation...test_nodes_are_enough`** fails with the template's `ALPHA_MAX` 0.40 (error of the integral 0.030, allowed 0.023), passes at 0.36.

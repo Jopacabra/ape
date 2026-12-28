@@ -210,11 +210,11 @@ class jet:
             warnings.warn("jet.thermalization.EMIN and MED were removed and are ignored. See config.yml for the new options.")
     RAD_MODEL = str(cfg['jet']['RAD_MODEL'])
     COL_MODEL = str(cfg['jet']['COL_MODEL'])
-    for _name, _model, _known in (("RAD_MODEL", RAD_MODEL, ("tauf_aniso_nn", "aniso_NN", "None")),
+    for _name, _model, _known in (("RAD_MODEL", RAD_MODEL, ("tauf_aniso_nn", "None")),
                                   ("COL_MODEL", COL_MODEL, ("flow_sampled", "flow_sampled_exact", "flow", "None"))):
         if _model not in _known:
             raise ValueError(f"Unknown jet.{_name} '{_model}'. Use one of {', '.join(_known)}. "
-                             "('iso_analytic' and 'flow_lla' were removed on 2026-12-23.)")
+                             "('iso_analytic' and 'flow_lla' were removed on 2026-12-23, 'aniso_NN' on 2026-12-28.)")
     # Generations that radiate: partons of generation < RAD_GENS radiate (the partons of the hard event are generation 0, what
     # they emit generation 1, ...). Later generations still scatter elastically (COL_MODEL). null: no limit.
     RAD_GENS = cfg['jet']['RAD_GENS']

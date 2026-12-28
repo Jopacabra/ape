@@ -147,7 +147,7 @@ The options you are most likely to change:
 | `jet.pythia.TYPE` | `dijet` or `gamma-jet` sets the hardQCD processes available to Pythia for the hard scattering. |
 | `jet.pythia.PTHATMIN`, `PTHATMAX`, `BIAS_POWER` | Range and bias of the hard scattering's $\hat{p}_T$. Events are weighted, see [Output](#output) |
 | `jet.pythia.SHOWER`, `jet.tauf.VACUUM`, `jet.tauf.N0_SOFT` | The mode of the vacuum shower, see [Physics](#physics) |
-| `jet.RAD_MODEL` | `tauf_aniso_nn`: the shower described here. `aniso_NN`: older model, to be removed. `None`: no radiation. (Neither uses a neural network any more, despite the names) |
+| `jet.RAD_MODEL` | `tauf_aniso_nn`: the shower described here (no neural network, despite the name). `None`: no radiation |
 | `jet.COL_MODEL` | `flow_sampled` (standard), `flow_sampled_exact` (all orders in $q/E$), `flow` (mean drift only) or `None` |
 | `jet.hadronization.REPEAT` | String hadronizations of each hard event |
 | `global_constants.ALPHA_MAX` | The coupling to the medium |
