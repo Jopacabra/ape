@@ -316,8 +316,21 @@ effect was small, since it stayed within the shell: 0.05 of 7.2 N_1 gluons per e
 
 Two approximations are left (for later review):
 
-- *The density is that of the filling.* Dropping corrects the region, but the spectrum inside keeps x = omega / E of the filling, not of the emission. Keeping an emission
-  with the ratio of the two densities would correct this too.
+- *The density is that of the filling.* Dropping corrects the region, but the spectrum inside keeps x = omega / E of the filling, not of the emission. **Negligible with `N0_SOFT`**
+  (checked 2026-12-28), because at fixed omega the soft spectra hardly depend on E. In N_0, (2 C_R / x) dx = 2 C_R d omega / omega: E cancels. In N_1, x and E appear as x E = omega,
+  and only the cutoff of the momentum transfer, Q^2 = `Q_FACTOR` (p.u) mu, still contains E. Largest change of the density at fixed omega and k_perp, when the energy of the emitter
+  falls from 100 GeV:
+
+  | Spectrum | to 50 GeV | to 30 GeV |
+  |---|---|---|
+  | N_0, soft | 0 | 0 |
+  | N_1, T = 0.3 GeV, 4 fm, omega = 2, 5, 10 GeV, k_perp = 0.8 - 3 GeV, u_perp = 0 and 0.5 (`ALPHA_MAX` 0.40, two loops) | 2% | 3.5% |
+  | N_0, full splitting function, omega = 10 GeV: quark | -9% | -20% |
+  | the same: gluon | -4% | -1% |
+
+  It matters with the full splitting functions (`N0_SOFT: False`), which Pythia's shower needs, mainly for quarks: too many hard gluons from partons that have lost much of their energy.
+  Not measured in events. The correction would be to keep an emission with the ratio of the two densities, at the emission and at the filling. Where the ratio can exceed 1, as for
+  hard splittings of a gluon, the shells have to be filled with an upper bound first.
 - *Shells release at different times.* An emission is checked against the momenta held from its emission to its release. These can contain the recoil of one that
   forms later but was released earlier.
 
