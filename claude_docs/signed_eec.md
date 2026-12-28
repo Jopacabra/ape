@@ -79,7 +79,7 @@ fluctuations). A jet with more soft in its cone thus gets a smaller weight, whic
 pairs: the subtraction is exact for pair sums, not for pair sums each divided by a quantity correlated with them. With
 a fixed pT_jet for all jets (a scratch test), the residual at R_L 0.2-0.36 / 0.36-0.6 / 0.6-1 drops from -0.047 /
 -0.125 / -0.139 to -0.009 ± 0.006 / -0.025 ± 0.012 / -0.068 ± 0.023. What is left is probably the selection of jets
-on the embedded event. Kept as is (decided 2026-12-19): the per-jet 1/pT_jet² is the convention.
+on the embedded event. Kept as is for now: the per-jet 1/pT_jet² is the convention. The normalization is open (`open_points.md`).
 
 Untried alternatives that would make the subtraction exact apart from selection: the ratio of sums Σ_jets Σ_pairs
 pT_i pT_j / Σ_jets pT_jet² (a flat pT-scale factor remains, the same in all R_L bins), or a fixed pT per jet pT bin.
@@ -109,6 +109,8 @@ and φ within each jet) and the background cones separately. Stage 2 takes ~1.5 
 sample (R = 1 dominates); for quick checks restrict the hard labels.
 
 ## Open points
+
+The list of all open points is `open_points.md`; this section has the details.
 
 - **Weighted results.** The weighted embedded A± and ratio bands are noise (N_eff ~ 100): e.g. A± = +0.28 ± 0.06 for
   R = 1 medium jets against -0.01 in truth, and ratio bands of ±600 where a replicate of the subtracted pp spectrum is

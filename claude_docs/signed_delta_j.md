@@ -154,6 +154,8 @@ There are no committed scripts; this is the procedure.
 
 ## Open points
 
+The list of all open points is `open_points.md`; this section has the details.
+
 - **Jet input threshold.** Stage 1 clusters the CS event with `pTmin_jet_finder = 1` GeV applied after CS. That puts
   the CS jet pT ~9% below the truth jet's (median; `signed_eec.md`, "Jet pT after CS"), so the jet pT window selects
   different jets in truth and embedded mode. The counts are per particle and A± is a ratio, so the effect is through the

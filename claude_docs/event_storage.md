@@ -1,7 +1,7 @@
 # HepMC event storage: open points
 
 The layout and the attributes of the HepMC output are described in the docstrings of `event_output.py` and
-`combine_events.py`. This file lists what is still open.
+`combine_events.py`. This file has the details of what is still open; the list of all open points is `open_points.md`.
 
 ## Open points
 
@@ -28,8 +28,9 @@ The layout and the attributes of the HepMC output are described in the docstring
   of the generated kind (pTHat and rapidity window of `jet.pythia`; ≈ 4 for the 30-50% run in `ape/results`), but
   `combine_events.py --stream aa` adds one soft event per hard event, i.e. N_hard = 1. That is right for observables
   conditioned on a hard event (jets, intrajet), but not for inclusive yields: `analysis/RAA_stage2.py` adds the soft
-  spectrum with 1 / N_hard instead. Below ~6 GeV that R_AA is still not comparable with data: the pp reference holds
-  only the generated hard scatterings, not the full pp yield per inelastic collision (no soft or MPI pp, no scattering
+  spectrum with 1 / N_hard instead. *Wanted (user, 2026-12-28):* put a random number of hard events into every soft event, from a Poisson distribution with mean N_hard; it includes collisions
+  without any. The hard events have weights, so either they are drawn in proportion to them, or the combined event needs a rule for its weight. Not implemented. Below ~6 GeV that R_AA is still not comparable with data: the pp reference holds
+  only the generated hard scatterings, not the full pp yield per inelastic collision (no soft or, with shells only, MPI pp, no scattering
   outside the rapidity window), so the soft term is far too large there (≈ +20 at 1-2.4 GeV).
 
 - **`--pairing all` with many soft oversamples.** `combine_events.py` reads a hard event's file again for every soft
@@ -38,8 +39,12 @@ The layout and the attributes of the HepMC output are described in the docstring
   pairing with a fixed number of oversamples per hadronization.
 
 - **Pythia's cross section is slightly too large.** `sigmaGen`, stored as the GenCrossSection of the hard events, also
-  counts the events that `pythia.scattering` rejects for disallowed particles. It matters only for an absolute
-  normalisation. To be settled by the cross-section pre-run of each batch (`production_analysis_notes.md`).
+  counts the events that `pythia.scattering` rejects for disallowed particles: since 2026-12-28 all with heavy quarks, 5 - 8% of
+  the cross section with shells only (|y| < 0.1). By pTHat: 4.7 +- 1.0% (10 - 20 GeV), 5.2 +- 1.1% (20 - 50), 8.4 +- 1.0% (50 - 100), 6.5 +- 0.7% (100 - 200), 6.9 +- 0.5% (200 - 360).
+  It matters only for an absolute normalisation, and so for N_hard, but not for R_AA of the hard events. To be settled by the cross-section pre-run of each batch (`production_analysis_notes.md`).
+
+- **Hadronization failures.** In events with beam remnants, MPI or ISR, 2.6 - 4% of the hard events cannot be hadronized and have no files; all that were examined contain a diquark. With shells only
+  there are none (0 of 10080 and of 14950 in the last fits). Probably no problem any more, as events with diquarks are rejected since 2026-12-28.
 
 - **`medium_*` attributes from few oversamples.** `medium_psi_n` and `medium_v_n` are copied from the medium's
   `observables.json`, i.e. from as many oversamples as it had (one for `stored_events/Duke_avg/pbpb_30_50_cent_10k`:

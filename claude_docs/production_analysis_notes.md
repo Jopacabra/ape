@@ -1,14 +1,21 @@
 # Production and analysis notes
 
 What matters when producing events for an analysis, and what the analysis scripts in `analysis/` assume. The HepMC
-format itself and its open points are in `event_storage.md`. Update this file when a point is settled or found.
+format itself and its open points are in `event_storage.md`, the list of all open points is `open_points.md`. Update this file when a point is settled or found.
+
+**The numbers of 2026-12-18 to 20 are from earlier versions of the shower,** with Pythia's shower and a fixed coupling. The advice holds, the numbers should be measured again in pilot runs.
 
 ## Production
 
 - **Skipped hard events (2026-12-20).** A hard event that raises is skipped (`evolve_jet.py`, logged as "failed and is
-  skipped"), as are those whose hadronization fails (~2.6%). If the failures depend on the event (pTHat, flavour, a
+  skipped"), as are those whose hadronization fails (~2.6% with Pythia's shower, none with shells only). If the failures depend on the event (pTHat, flavour, a
   rare medium region), the sample is biased by them: count them per run from the logs before an analysis, and look at
   what the failed events have in common if they are more than a few per mille.
+- **No heavy quarks (2026-12-28).** Events with c, b or t quarks, or with diquarks, are rejected and drawn again. In the baseline that is 5 - 8% of the cross section, those with a heavy quark from the
+  proton. pp and medium lack them alike, but a sample of jets has no heavy-flavour jets, and the stored cross section still counts them (`event_storage.md`).
+- **Dijets do not balance exactly.** Each jet takes up its vacuum recoil locally: A_J is about a third larger than with a global rebuild, in pp and in the medium (`recoil_schemes.md`). State it with
+  dijet asymmetry, photon-jet and hadron-jet balance, and acoplanarity.
+- **Thermalized partons.** For every observable, check what the treatment of soft partons does to it, by varying `PU_OVER_MU` and with `jet.thermalization.CONTROLS`. That variation is noise of the model.
 - **Effective sample size of weighted hard events.** Pythia's hard events are generated with a pTHat bias
   (`jet.pythia.BIAS_POWER`) and carry weights. With `PTHATMIN: 1` and `BIAS_POWER: 4`, a few low-pTHat events get
   enormous weights: in the 30-50% run of `ape/results` (2026-12), 5221 hard events have a Kish effective size
@@ -117,10 +124,10 @@ from the same model), combined by weight x sigma_run / sum w over the run:
 process (`_initialized_hard_pythia`), and `info.sigmaGen()` is that instance's running Monte Carlo estimate over all its
 events so far: what each hard event stores as GenCrossSection is a snapshot (1.25 - 3.7 mb between events in
 `ape/results`). The rapidity window is a process-level veto, which Pythia's estimate accounts for. The rejections for
-disallowed particles in `scattering` happen after the shower, and Pythia counts those events as accepted (the open issue
+disallowed particles in `scattering` happen after Pythia has made the event, and Pythia counts those events as accepted (the open issue
 in `event_storage.md`).
 
-Decided (2026-12-18): every batch starts with one large Pythia-only run that estimates the cross section, before any
+Decided (2026-12-18, confirmed 2026-12-28): every batch starts with one large Pythia-only run that estimates the cross section, before any
 event is made, and the hard events store that value. It is cheap (no medium, no hadronization) and more precise than
 the snapshots of the production itself. Requirements:
 - the same Pythia settings and hooks as the production: `pythia.scattering` itself with the batch's arguments (process,
@@ -131,9 +138,8 @@ the snapshots of the production itself. Requirements:
 - enough events for the precision wanted, from Pythia's sigmaErr (with biased weights its error is larger than
   1 / sqrt(N)); ~0.1 - 0.3% should take minutes;
 - stored with the batch (e.g. as each hard event's GenCrossSection, or a file next to the HepMC output), with its error
-  and the number of events, so that runs can be combined by weight x sigma_run / sum w.
-Not implemented yet. The earlier idea, the last snapshot of each Pythia instance with a count of its rejections, is
-not needed then.
+  and the number of events, so that runs, also with different pTHat windows or bias, can be combined by weight x sigma_run / sum w.
+Not implemented yet.
 
 ## Analysis conventions
 
@@ -148,8 +154,9 @@ not needed then.
   (`RAA_stage2.py`, `vn_chargedparticles_stage2.py`). Observables conditioned on a hard event (jets, intrajet) need the
   events combined one to one, as `combine_events.py --stream aa` does (N_hard = 1). sigma_NN is a setting of stage 2:
   10 x trento's `CROSS_SECTION` [fm^2] of the run.
-- **Low pT is not comparable with data for R_AA.** The pp reference holds only the generated hard scatterings (no soft
-  or MPI pp, nothing outside the pTHat and rapidity windows), about 2% of the real pp yield at 1 - 2 GeV. So both R_AA
+- **Low pT is not comparable with data for R_AA,** and how to judge it below about 6 GeV is open: partons from MPI would be quenched too, soft particles come from the hydro, and pp lacks its
+  normalization. The pp reference holds only the generated hard scatterings (no soft
+  pp, no MPI with shells only, nothing outside the pTHat and rapidity windows), about 2% of the real pp yield at 1 - 2 GeV. So both R_AA
   curves are cross-hatched below `pT_comparable_min` (6 GeV). For v_n, the curve with soft particles is comparable at all
   pT (the soft bulk dominates the yield there), the hard-only one only above 6 GeV.
 - **Jet R_AA (2026-12-21).** `RAA_jet_stage1.py` / `_stage2.py`: truth level only, because the data are corrected for the
@@ -168,7 +175,7 @@ not needed then.
 
 ## Jet observables with the soft background (2026-12-19)
 
-**Status (2026-12-19).** The background subtraction of the jet analyses (cone minus mean soft for Δj, cone minus
+**Status.** The background subtraction of the jet analyses (cone minus mean soft for Δj, cone minus
 background pairs for the EEC) is a placeholder for a more detailed look, not a settled method. Open choices, such as the
 jet input threshold of Δj and the EEC normalization, are deferred to it.
 
