@@ -1,5 +1,5 @@
 r"""
-Validate RAD_MODEL "tauf_aniso_nn" against explicit evaluation of the first-order-in-opacity spectrum.
+Validate RAD_MODEL "tauf_aniso" against explicit evaluation of the first-order-in-opacity spectrum.
 
 Setup: a single parton born at z = 0 inside a static, uniform brick (temperature T, length L) with no flow.
 No collisional transfer, no drift (zero at u = 0), and only the first radiation generation (only the parent is
@@ -313,7 +313,7 @@ def run_events(s, args, E, pid, medium, rng):
     cfg = s.config.jet
     saved = (cfg.RAD_MODEL, cfg.COL_MODEL, cfg.tauf.VACUUM)
     cfg.tauf.VACUUM = False  # The target is the medium-induced spectrum alone
-    cfg.RAD_MODEL, cfg.COL_MODEL = "tauf_aniso_nn", "None"
+    cfg.RAD_MODEL, cfg.COL_MODEL = "tauf_aniso", "None"
     orig_recoil = s.pi.ShellAccumulator._recoil
     if not args.recoil:
         s.pi.ShellAccumulator._recoil = lambda self, particle, t, change: None

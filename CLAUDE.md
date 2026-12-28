@@ -87,7 +87,7 @@ sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch
 python coupling_fit/run.py
 ```
 
-**Test status** (2026-12-28, branch `claude/species-list` with `config.yml`). These are not regressions of a new change:
+**Test status** (2026-12-28, branch `claude/remove-aniso-nn` with `config.yml`). These are not regressions of a new change:
 - `test_radiation.TestSpectrum.test_nodes_are_enough` fails with `ALPHA_MAX` 0.40 (0.030, allowed 0.023) and passes at 0.36.
 - `tests/test_parton_propagation.py` fails with `TypeError`: it still uses the old Milne API (`Particle(tau=...)`, `prop(dtau=...)`).
 
@@ -113,7 +113,7 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 
 `evolve_particle` dispatches on two config strings, implemented in `plasma_interaction.py`:
 
-- `RAD_MODEL`: `tauf_aniso_nn` (per-parton `ShellAccumulator` releases gluons after their formation time; with `jet.tauf.VACUUM` and `jet.pythia.FSR_TAUF_VETO` it also makes the late part of the vacuum shower), `None`. Despite its name, `tauf_aniso_nn` uses no network: `radiation.py` integrates the spectrum directly.
+- `RAD_MODEL`: `tauf_aniso` (per-parton `ShellAccumulator` releases gluons after their formation time; with `jet.tauf.VACUUM` and `jet.pythia.FSR_TAUF_VETO` it also makes the late part of the vacuum shower), `None`. `radiation.py` integrates the spectrum directly.
 - `COL_MODEL`: `flow_sampled` (sampled kicks, first order in q/E), `flow_sampled_exact` (all orders), `flow` (exact mean moments), `None`. Its momentum-transfer cutoff is the one of the radiation (`momentum_transfer_cutoff`): never change one alone.
 
 `analysis/` scripts are standalone, configured by editing the settings block at the top, and must be run from inside `analysis/` (they use `../` paths and import `observables.py`). Newer ones are split: `*_stage1` extracts features from HepMC in parallel (`python X_stage1.py [nproc]`) and later stages cut, bootstrap and plot, so `feature_dir` and cuts must be compatible with stage 1. `*_bak*` files are old copies.

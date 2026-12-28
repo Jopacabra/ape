@@ -205,7 +205,7 @@ class Particle:
     fragz : float = None
     fragz0 : float = None
 
-    # Radiation diagnostics, filled only by RAD_MODEL "tauf_aniso_nn" (see plasma_interaction.ShellAccumulator)
+    # Radiation diagnostics, filled only by RAD_MODEL "tauf_aniso" (see plasma_interaction.ShellAccumulator)
     rad_N_released: float = 0.0   # expected gluon number released (positive part) inside the medium
     rad_N_exit: float = 0.0       # expected gluon number released (positive part) when flushed at medium exit
     rad_N_discarded: float = 0.0  # positive probability left unreleased when the parton thermalized

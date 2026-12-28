@@ -621,7 +621,7 @@ def aniso_rad_dist(E: float, temp:float, t: float, uperp: float, uz: float,
 
 
 #####################################################
-# Formation-time ordered radiation: "tauf_aniso_nn" #
+# Formation-time ordered radiation: "tauf_aniso"    #
 #####################################################
 r"""
 Shell accumulator for formation-time ordered sampling of the first-order-in-opacity spectrum.
@@ -1934,7 +1934,7 @@ class LabShellAccumulator(ShellAccumulator):
 
 
 def radiation_shells(particle, **kw):
-    """The shells of a parton for RAD_MODEL "tauf_aniso_nn", as jet.tauf.FRAME says."""
+    """The shells of a parton for RAD_MODEL "tauf_aniso", as jet.tauf.FRAME says."""
     kinds = {"birth": LabShellAccumulator, "current": ShellAccumulator}
     if config.jet.tauf.FRAME not in kinds:
         raise ValueError(f"Unknown jet.tauf.FRAME '{config.jet.tauf.FRAME}'. Use 'birth' or 'current'.")

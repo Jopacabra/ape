@@ -76,7 +76,7 @@ jet:
     thermalization:
         ENABLED: False
         PU_OVER_MU: 3.0
-    RAD_MODEL: "tauf_aniso_nn"
+    RAD_MODEL: "tauf_aniso"
     tauf:
         RELEASE_PHASE: 6.283185307179586
         C1: 0.6

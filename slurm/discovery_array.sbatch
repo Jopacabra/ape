@@ -26,7 +26,7 @@
 # queued) of which 10 run; walltime at most 7-01:00:00, default 1 minute. A CPU is a hyperthread, 2 per core. Its nodes
 # have 28 to 124 CPUs and 49 GB or more; GPU nodes are in normal too, and no feature excludes them.
 #
-# Sizing, measured 2026-12-20 on a laptop (pbpb_30_50_cent_10k, tauf_aniso_nn with VACUUM, flow_sampled, PTHATMIN 1, 60
+# Sizing, measured 2026-12-20 on a laptop (pbpb_30_50_cent_10k, tauf_aniso with VACUUM, flow_sampled, PTHATMIN 1, 60
 # events): 3.4 s per hard event per worker, at most 0.51 GB per process. Workers are forked and share the medium at first
 # (0.69 GB for all 3 then), but shared pages become private as they are touched: plan ~0.5 GB per worker, plus the main
 # process. On a hyperthread of an older node expect ~2x the time per event, so ~10k events per hour for 24 CPUs. Time the

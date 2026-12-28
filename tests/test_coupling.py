@@ -150,6 +150,7 @@ class TestConfig(unittest.TestCase):
                                 (lambda c: c["global_constants"].pop("ALPHA_S") and c["jet"]["tauf"].update(N0_KT_MIN=0.5), "must be at least 0.65"),
                                 (lambda c: c["jet"].update(RAD_MODEL="iso_analytic"), "Unknown jet.RAD_MODEL"),
                                 (lambda c: c["jet"].update(RAD_MODEL="aniso_NN"), "Unknown jet.RAD_MODEL"),
+                                (lambda c: c["jet"].update(RAD_MODEL="tauf_aniso_nn"), "renamed to 'tauf_aniso'"),
                                 (lambda c: c["jet"].update(COL_MODEL="flow_lla"), "Unknown jet.COL_MODEL")):
             done = load(change, "import config")
             self.assertNotEqual(done.returncode, 0)

@@ -210,11 +210,11 @@ class jet:
             warnings.warn("jet.thermalization.EMIN and MED were removed and are ignored. See config.yml for the new options.")
     RAD_MODEL = str(cfg['jet']['RAD_MODEL'])
     COL_MODEL = str(cfg['jet']['COL_MODEL'])
-    for _name, _model, _known in (("RAD_MODEL", RAD_MODEL, ("tauf_aniso_nn", "None")),
+    for _name, _model, _known in (("RAD_MODEL", RAD_MODEL, ("tauf_aniso", "None")),
                                   ("COL_MODEL", COL_MODEL, ("flow_sampled", "flow_sampled_exact", "flow", "None"))):
         if _model not in _known:
             raise ValueError(f"Unknown jet.{_name} '{_model}'. Use one of {', '.join(_known)}. "
-                             "('iso_analytic' and 'flow_lla' were removed on 2026-12-23, 'aniso_NN' on 2026-12-28.)")
+                             "('iso_analytic' and 'flow_lla' were removed on 2026-12-23, 'aniso_NN' on 2026-12-28, when 'tauf_aniso_nn' was renamed to 'tauf_aniso'.)")
     # Generations that radiate: partons of generation < RAD_GENS radiate (the partons of the hard event are generation 0, what
     # they emit generation 1, ...). Later generations still scatter elastically (COL_MODEL). null: no limit.
     RAD_GENS = cfg['jet']['RAD_GENS']
@@ -237,7 +237,7 @@ class jet:
     if COL_MODEL == "flow_sampled" and not thermalization.ENABLED:
         warnings.warn("COL_MODEL 'flow_sampled' without jet.thermalization.ENABLED: its expansion in q / E heats partons below ~3 mu.")
     class tauf:
-        # Settings for RAD_MODEL "tauf_aniso_nn". Optional block -- defaults apply if absent from user_config.yml.
+        # Settings for RAD_MODEL "tauf_aniso". Optional block -- defaults apply if absent from user_config.yml.
         _c = cfg['jet'].get('tauf', None) or {}
         RELEASE_PHASE = float(_c.get('RELEASE_PHASE', 6.283185307179586))  # release window in units of tau_f
         # Gluons form C1 * tau_f after their source. The only c_1: also that of the veto of Pythia's emissions, their position, and the seam of the shells
@@ -272,9 +272,9 @@ class jet:
         if 'N0_KAPPA' in _c:
             warnings.warn("jet.tauf.N0_KAPPA was removed and is ignored: N_0 of a daughter has no virtuality ceiling any more.")
     # Without SHOWER, the veto has nothing to do but still hands over the scale of the hard process, below which the shells radiate
-    if tauf.VACUUM and not (pythia.FSR_TAUF_VETO and RAD_MODEL == "tauf_aniso_nn"):
+    if tauf.VACUUM and not (pythia.FSR_TAUF_VETO and RAD_MODEL == "tauf_aniso"):
         raise ValueError("jet.tauf.VACUUM needs jet.pythia.FSR_TAUF_VETO (else radiation is double-counted), "
-                         "and RAD_MODEL 'tauf_aniso_nn'.")
+                         "and RAD_MODEL 'tauf_aniso'.")
     if tauf.N0_SOFT and tauf.VACUUM and pythia.SHOWER:
         raise ValueError("jet.tauf.N0_SOFT needs jet.pythia.SHOWER False: Pythia's shower has the full splitting functions, so the radiation before "
                          "tau0 would be another approximation than the one after it.")

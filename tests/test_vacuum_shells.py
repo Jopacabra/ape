@@ -49,7 +49,7 @@ class VacuumCase(unittest.TestCase):
     def setUp(self):
         self._saved = {k: getattr(config.jet.tauf, k) for k in TAUF_DEFAULTS}
         self._models = (config.jet.RAD_MODEL, config.jet.COL_MODEL)
-        config.jet.RAD_MODEL, config.jet.COL_MODEL = "tauf_aniso_nn", "None"
+        config.jet.RAD_MODEL, config.jet.COL_MODEL = "tauf_aniso", "None"
         config.jet.tauf.N0_KT_MIN = max(0.5, config.constants.N0_KT_FLOOR)
         config.jet.tauf.N0_ANGULAR_ORDERING, config.jet.tauf.N0_GTOQQ, config.jet.tauf.N0_SOFT = False, True, False
 

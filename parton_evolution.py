@@ -141,7 +141,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
         # Without Pythia's shower, the shells start at birth: they radiate in vacuum until the medium starts. Shells whose
         # window is still open then collect medium-induced radiation too.
         shells = None
-        if (rad_model == "tauf_aniso_nn" and config.jet.tauf.VACUUM and not config.jet.pythia.SHOWER
+        if (rad_model == "tauf_aniso" and config.jet.tauf.VACUUM and not config.jet.pythia.SHOWER
                 and (particle.isq or particle.isg) and particle.tau < plasma_object.tau0):
             shells = pi.radiation_shells(particle, rng=rng, vacuum=True, tau0=seam_tau0(plasma_object.tau0))
 
@@ -178,7 +178,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
             total_energy = 0  # Counter for storing expected energy of emissions
 
             # Formation-time ordered radiation keeps a per-parton shell accumulator for the whole evolution
-            if rad_model == "tauf_aniso_nn" and shells is None:
+            if rad_model == "tauf_aniso" and shells is None:
                 shells = pi.radiation_shells(particle, rng=rng, vacuum=config.jet.tauf.VACUUM, tau0=seam_tau0(plasma_object.tau0))
             # With vacuum radiation in the shells, the parton may end in g -> q qbar
             record = _record_vacuum_released if shells is not None and shells.vacuum else _record_released
@@ -225,7 +225,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 # Compute simple GLV energy loss
                 try:
                     rad_t0 = time.time()
-                    if rad_model == "tauf_aniso_nn":
+                    if rad_model == "tauf_aniso":
                         # Accumulate this step's spectrum into the shells. Release happens after propagation.
                         shells.accumulate(particle=particle, medium=plasma_object, dt=dt)
                     elif rad_model != "None":

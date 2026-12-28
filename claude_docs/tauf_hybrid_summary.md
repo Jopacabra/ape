@@ -38,7 +38,7 @@ is a known difference between the models, it is acceptable. Do not add or choose
 
 | Part | Where | Evidence |
 |---|---|---|
-| Formation-time ordered radiation, `tauf_aniso_nn` | `plasma_interaction.ShellAccumulator`, `LabShellAccumulator` (`FRAME` "birth") | N=1 GLV in a brick, shell by shell, where L >~ pi tau_f |
+| Formation-time ordered radiation, `tauf_aniso` | `plasma_interaction.ShellAccumulator`, `LabShellAccumulator` (`FRAME` "birth") | N=1 GLV in a brick, shell by shell, where L >~ pi tau_f |
 | Spectrum N_1 of one step by direct integration | `radiation.py` | `tests/test_radiation.py`, against 2D integration over q |
 | Its inputs in the frame with u_z = 0, limits at p.u | `plasma_interaction.aniso_rad_dist` | boost-invariance and rapidity tests |
 | Running coupling of every vertex, `ALPHA_MAX` | `coupling.py` | `tests/test_coupling.py`, `tests/test_radiation.py`, `tests/test_elastic_sampler.py` |

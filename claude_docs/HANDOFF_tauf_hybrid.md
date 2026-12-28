@@ -1,6 +1,6 @@
 # Medium-induced radiation and elastic scattering: reference
 
-How N_1 and the elastic scattering are implemented in `tauf_aniso_nn`, and why. Current state, 2026-12-28. The name of the file is historical. Overview, criteria for success and decisions:
+How N_1 and the elastic scattering are implemented in `tauf_aniso`, and why. Current state, 2026-12-28. The name of the file is historical. Overview, criteria for success and decisions:
 `tauf_hybrid_summary.md`. What is open: `open_points.md`.
 
 ## 1. Where to look
@@ -17,7 +17,7 @@ How N_1 and the elastic scattering are implemented in `tauf_aniso_nn`, and why. 
 
 Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.py --nsub 32 --events 300` (~3.5 min).
 
-## 2. Radiation: `tauf_aniso_nn`
+## 2. Radiation: `tauf_aniso`
 
 **Shells**
 - Each parton carries a cumulative first-order-opacity spectrum in shells of (k_perp, phi, omega). omega = x E (not x), so recoil does not move shells.

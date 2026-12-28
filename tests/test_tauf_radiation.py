@@ -1,5 +1,5 @@
 """
-Tests for the formation-time ordered radiation model (RAD_MODEL "tauf_aniso_nn").
+Tests for the formation-time ordered radiation model (RAD_MODEL "tauf_aniso").
 
 Most of them replace the spectrum of radiation.py by a simple analytic one and use a uniform "brick" medium. The spectrum itself
 is tested in tests/test_radiation.py.
@@ -669,7 +669,7 @@ class TestEvolveWithShells(unittest.TestCase):
         use_spectrum(self, stub_spectrum)
         self._saved = (config.jet.RAD_MODEL, config.jet.COL_MODEL, config.jet.tauf.VACUUM)
         config.jet.tauf.VACUUM = False
-        config.jet.RAD_MODEL = "tauf_aniso_nn"
+        config.jet.RAD_MODEL = "tauf_aniso"
         config.jet.COL_MODEL = "None"
 
     def tearDown(self):

@@ -26,7 +26,7 @@ jet:
     pythia:
         SHOWER: False
         FSR_TAUF_VETO: True
-    RAD_MODEL: "tauf_aniso_nn"
+    RAD_MODEL: "tauf_aniso"
     tauf:
         VACUUM: True
         N0_SOFT: True
