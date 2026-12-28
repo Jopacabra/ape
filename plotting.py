@@ -328,7 +328,7 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
                 levels = np.linspace(t_switch, temp_max, num_levels)
                 pcm = axis.contourf(
                     xs_t, ys_t, temp_masked,
-                    levels=levels,
+                    levels=levels, extend="max",  # rounding can put the maximum above the last level
                     cmap=base_cmap,
                     norm=mcolors.Normalize(vmin=t_switch, vmax=temp_max),
                     alpha=hydro_alpha, zorder=0,
@@ -478,7 +478,7 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
                     phi_array = np.append(phi_array, np.mod(p.phi(), 2*np.pi))
                     weight_array = np.append(weight_array, p.pT())
 
-        phi_bins = np.linspace(0.0, 2 * np.pi, N, endpoint=False)
+        phi_bins = np.linspace(0.0, 2 * np.pi, N + 1)
         counts, _ = np.histogram(phi_array, bins=phi_bins, weights=weight_array)
         max_counts = np.amax(counts)
         if max_counts > 0:

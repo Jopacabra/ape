@@ -119,6 +119,12 @@ class TestPartonHadron(unittest.TestCase):
         self.assertAlmostEqual(min(bar.get_y() for bar in polar.patches), rings[1])
         self.assertLess(max(tops), polar.get_rmax())
 
+    def test_calorimeter_covers_all_angles(self):
+        fig = plotting.plot_parton_hadron(self.event, Hadrons(np.linspace(0.01, 2 * np.pi - 0.01, 400)), rap_max=1.5)
+        bars = fig.axes[0].patches
+        self.assertAlmostEqual(sum(bar.get_width() for bar in bars), 2 * np.pi)
+        self.assertGreater(min(bar.get_height() for bar in bars), 0.0)
+
     def test_medium_at_the_time_of_the_partons(self):
         """The medium at z = 0 and t = distance from the hard scattering, within its lifetime."""
         points = []
