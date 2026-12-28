@@ -1,10 +1,10 @@
 # Recoil schemes: who pays for an emission
 
 Why an emission of on-shell partons cannot conserve energy and momentum by itself, which schemes exist, and what was decided for N_0 and N_1
-(2026-12-23). The shower itself is described in `tauf_hybrid_summary.md`, the recoil of N_1 alone in `HANDOFF_tauf_hybrid.md` section 2.
+(user, 2026-12-23). The shower itself is described in `tauf_hybrid_summary.md`, the recoil of N_1 alone in `HANDOFF_tauf_hybrid.md` section 2.
 
-**Status: implemented** (2026-12-23, branch `claude/recoil-schemes`). Section 7 has the rules for N_0 and N_1 together, section 8 the code, what was tested, and
-what is left for later review.
+**Status: implemented.** Section 7 has the rules for N_0 and N_1 together, section 8 the code, the tests, and what is left for later review. "Before" and scheme A mean the code until 2026-12-23.
+The numbers are from one loop, full splitting functions and the virtuality ceiling of that time.
 
 In short:
 
@@ -100,7 +100,7 @@ Partons in a shower *are* off shell. This does not remove the choice, for five r
 5. **The final partons have to be on shell,** for the hadronization and as physical states of a jet. Energy and momentum are counted there. An intermediate
    virtuality does not change the sum.
 
-What we do keep of the off-shellness: tau_f. The virtuality ceiling of the daughters was removed on 2026-12-24 (`tauf_vacuum_shower.md` section 4).
+What we do keep of the off-shellness: tau_f.
 
 ## 4. The schemes
 
@@ -311,10 +311,9 @@ not happen". It is the veto algorithm of every parton shower.
 **Drawing again is not.** It keeps the number at lambda and squeezes it into O, which raises the spectrum there by lambda / lambda_o. A toy with recoil: exact 4.121
 +- 0.008 gluons, dropping 4.122, drawing again 4.866. It would be right only with lambda_o as the mean, which is not known when the number is drawn.
 
-**N_1 now remembers the energy it was filled at** (`filled_E`, the mean over the window) and draws from that region. Before, it drew from what was left of the shell. The
-effect was small, since it stayed within the shell: 0.05 of 7.2 N_1 gluons per event in the 4 fm brick.
+N_1 remembers the energy it was filled at and draws from that region.
 
-Two approximations are left (for later review):
+So emissions are not lost unduly. Two approximations are left:
 
 - *The density is that of the filling.* Dropping corrects the region, but the spectrum inside keeps x = omega / E of the filling, not of the emission. **Negligible with `N0_SOFT`**
   (checked 2026-12-28), because at fixed omega the soft spectra hardly depend on E. In N_0, (2 C_R / x) dx = 2 C_R d omega / omega: E cancels. In N_1, x and E appear as x E = omega,
@@ -331,23 +330,22 @@ Two approximations are left (for later review):
   It matters with the full splitting functions (`N0_SOFT: False`), which Pythia's shower needs, mainly for quarks: too many hard gluons from partons that have lost much of their energy.
   Not measured in events. The correction would be to keep an emission with the ratio of the two densities, at the emission and at the filling. Where the ratio can exceed 1, as for
   hard splittings of a gluon, the shells have to be filled with an upper bound first.
-- *Shells release at different times.* An emission is checked against the momenta held from its emission to its release. These can contain the recoil of one that
-  forms later but was released earlier.
+- *Shells release at different times* (open). An emission is checked against the momenta held from its emission to its release. These can contain the recoil of one that
+  forms later but was released earlier. Within a formation time the order of two emissions is not sharp anyway, so this may be no more than a local uncertainty of energy and momentum.
 
 ### Emission time
 
-Since 2026-12-24: `emission_position.md`. Until then: c_1 tau_f after the window opened, with the tau_f of the emission's own omega and k_perp and the kinematics of the recoil (`formation.daughters`), for N_0 and N_1.
-Before, N_1 used the tau_f of the centre of its shell. Without vacuum radiation, emissions released together are now applied in order of time as well.
+The same rule for both, `emission_position.md`. Emissions released together are applied in order of time.
 
 ### Where the label still matters
 
 | Step | N_0 | N_1 | Comment |
 |---|---|---|---|
-| Axis | emitter's direction at the emission | that of every step that contributed (`FRAME` "birth", default since 2026-12-24) | `turning_emitter.md`. "current": the same as N_0 |
-| Lower limit of k_perp, energy left | `N0_KT_MIN`, limits at p_T | max(Debye mass, `N0_KT_MIN`), limits at p.u, at least sqrt(2) times that | shared in the medium since 2026-12-24 (`tauf_vacuum_shower.md` section 4). The frames differ |
+| Axis | emitter's direction when the gluon formed | that of every step that contributed (`FRAME` "birth") | `turning_emitter.md` |
+| Lower limit of k_perp, energy left | `N0_KT_MIN`, limits at p_T | max(Debye mass, `N0_KT_MIN`), limits at p.u, at least sqrt(2) times that | shared in the medium (`tauf_vacuum_shower.md` section 4). The frames differ |
 | Distribution within a shell | alpha_s(k_perp^2) P(x) / k_perp^2 | flat in k_perp^2 and ln(omega) | resolution of the grid |
-| Splitting function | full | soft limit | the option "soft form everywhere" in `tauf_hybrid_summary.md` section 5 |
-| g -> q qbar | yes | no | GLV has no N_1 for it |
+| Splitting function | soft limit (`N0_SOFT`); full with Pythia's shower | soft limit | the same in the baseline |
+| g -> q qbar | only with the full splitting functions | no | GLV has no N_1 for it |
 
 The settled ones: recoil, emissions that cannot be afforded, emission time.
 
@@ -376,7 +374,7 @@ seam against its criterion, with masses and moving frames; N_0 independent of ra
 **For later review:**
 
 - B' (recoil exactly along the emitter) for N_0 and N_1 together (section 4).
-- The two approximations of dropping (section 7). The two infrared cutoffs were settled on 2026-12-24.
+- The order of releases (section 7).
 
 **What it changes** (single cascades in vacuum, partons, anti-kT R = 0.4, production code before and after, 700 - 2100 cascades per entry):
 
@@ -412,4 +410,3 @@ seam against its criterion, with masses and moving frames; N_0 independent of ra
 - Binning the jets in sqrt(p_T^2 + m^2) removes only a small part (1.12 / 1.08 / 1.09): emissions outside the cone matter too.
 - It is there in pp and in the medium alike, and does not exist without Pythia's shower.
 
-**Not tested yet:** a hydro medium, hadron level, R_AA.

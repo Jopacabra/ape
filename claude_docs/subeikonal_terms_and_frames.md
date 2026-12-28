@@ -4,9 +4,6 @@ How the energy enters the N = 1 spectrum (arXiv:2406.14628, Eq. 56), which energ
 depends on the frame. The cuts on k_perp and x live in `radiation.py` (`cut_energy`,
 `kinematic_domain`), the one on q in `plasma_interaction.momentum_transfer_cutoff`.
 
-This replaces an earlier version, which argued that the sub-eikonal terms should contain p·u instead of E'. That was wrong, see
-section 4.
-
 ## 1. One frame for everything
 
 The formula is derived in the frame where the fluid has no velocity along the parton. Primed quantities belong to it:
@@ -42,11 +39,7 @@ y = 2. N_1 was 23 - 30% too small at y = 2. The k_perp and x window causes most 
 The k_perp cut is invariant only on average over φ. The exact boosted edge depends on φ through **k**·**u**'/(xE'), which is not small
 near k_perp ~ xE'. The small-angle formula is not reliable there anyway.
 
-## 3. Training data
-
-Removed: the spectrum is integrated directly since 2026-12-17, so there is nothing to train (`HANDOFF_tauf_hybrid.md`, section 2).
-
-## 4. Frame dependence of the formula itself
+## 3. Frame dependence of the formula itself
 
 A uniformly flowing medium is a boosted static one. The complete result at u' therefore has to be the boost of the complete static
 result (Eq. 58, including its sine terms), though not of the standard GLV term alone. This can be tested for the average over φ: per
@@ -61,11 +54,10 @@ scattering centre, the sine terms at u' have to be √(1 − u'²) times those a
 T3 and the (1 − u'²) part of T4 transform correctly **with E'**. The GLV part of T1 does so exactly, and the flow terms average to zero.
 The remaining (**k**·**u**')² part of T4 has no counterpart in the static result.
 
-The earlier version saw only the sum, which is off by 1.03, 1.19 and 1.60 at u' = 0.3, 0.6 and 0.8, and corrected it by replacing
-E' with p·u in the sub-eikonal terms. That compensates this one term by accident, and makes the flow-induced cos φ part too small.
+Replacing E' by p·u in the sub-eikonal terms would hide this in the sum (1.03, 1.19 and 1.60 times too large at u' = 0.3, 0.6 and 0.8), but only by accident, and it would make the flow-induced cos φ part too small.
 
-**Effect on N_1**, largest change between y = 0 and y = 2 in a boost-invariant medium (T = 0.3 GeV, transverse flow 0 and ±0.5, from the
-network used at that time):
+**Effect on N_1**, largest change between y = 0 and y = 2 in a boost-invariant medium (T = 0.3 GeV, transverse flow 0 and ±0.5; computed
+with a neural-network fit of the spectrum that was used before the direct integration):
 
 | | p_T = 10 GeV | p_T = 50 GeV |
 |---|---|---|
@@ -75,10 +67,10 @@ network used at that time):
 
 The last row was computed for transverse flow 0 and -0.5 at 10 GeV, and -0.5 at 50 GeV.
 
-## 5. Open
+## 4. Open
 
 - **The (k·u')² part of T4 (to be checked in the derivation).** It is the only part that does not transform correctly on average, and it
   gives a cos 2φ term that a boosted isotropic spectrum does not have at this order. It may cancel against a term (ε·u)² of
   another diagram. This is a guess. The code follows the paper.
-- **The size of the cos φ term** has not been tested against a boost. This needs care: a transverse boost tilts the planes of constant z,
+- **The size of the cos φ term:** does it agree with a boost? Not tested. This needs care: a transverse boost tilts the planes of constant z,
   which shifts the point where a displaced gluon meets a centre, at the same order in 1/(xE') as the term itself.

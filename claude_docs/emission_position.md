@@ -17,14 +17,9 @@ marked otherwise comes from `tests/validate_emission_position.py` (~20 s).
 
 The number and the momentum of the gluons do not change: they come from the whole window.
 
-**With Pythia's shower** (`SHOWER: True`), the same `jet.tauf.C1` sets the veto, the fill, and the positions of Pythia's kept emissions and of the shells' gluons (user, 2026-12-25). Until then the seam had its own
-`FSR_TAUF_C1` = 1. Veto and fill have to agree, but nothing fixes the value at 1, and the seam asks what section 2 answers: how many gluons have formed by tau_0. With 0.6, Pythia keeps emissions up to
-tau_f = tau_0 / 0.6. tau_f is that of the full splitting functions there, 2 E x (1 - x) / k_perp^2 (`formation.py`), for veto, fill and positions. The windows and N_1 keep the soft one: an inconsistency of combining Pythia's
-shower with soft GLV. **The seam has not been validated with c_1 = 0.6:** the pp results in `tauf_vacuum_shower.md` and HANDOFF have c_1 = 1. Left for later, since shells only is the primary mode,
-together with the question whether the seam should use the soft tau_f too (`tauf_vacuum_shower.md` section 7, point 4).
-
-**Before** (2026-12-16 to 2026-12-24): c_1 = 1 after the opening for N_0 and N_1, with the tau_f of the seam also without a seam. At x = 1/2 its factor 1 - x put gluons twice as early as the clock of the windows
-says.
+**With Pythia's shower** (`SHOWER: True`), the same `jet.tauf.C1` sets the veto, the fill, and the positions of Pythia's kept emissions and of the shells' gluons. The seam asks what section 2 answers:
+how many gluons have formed by tau_0. The seam still uses the tau_f of the full splitting functions, 2 E x (1 - x) / k_perp^2 (`formation.py`), for veto, fill and positions; it is to use the soft one, like
+the windows and N_1 (user, 2026-12-28; `tauf_vacuum_shower.md` section 7, point 4). **The seam has not been validated with c_1 = 0.6:** its pp results have c_1 = 1.
 
 ## 2. N_0: where 0.6 comes from
 
@@ -74,7 +69,7 @@ T = 0.3 GeV, 4 fm, fixed coupling g = 2, no flow):
 | later | 0.13 | 3.14 | 3.24 | 3.17 | 16% |
 | cut off by the exit | 0.46 | 2.08 | 2.82 | 2.18 | 21% |
 
-With the old position, 85 - 95% of the new radiation of the full windows appeared before the scattering that made it. Path left to N_1 gluons in this brick, on average: 2.46 fm for c_1 = 1 after the opening, 1.52 fm
+Path left to N_1 gluons in this brick, on average: 1.52 fm
 with the rule, 1.07 fm if every gluon started at its own scattering.
 
 **Why the centre, and no sampling.** Drawing the position from what every step added, together with the momentum from the same steps, is the distribution of a local rate, up to the clipped negative parts. That was rejected
@@ -95,16 +90,20 @@ with the rule, 1.07 fm if every gluon started at its own scattering.
 | Centre instead of a distribution | **choice** to keep the window |
 | tau_f = 2 omega / k_perp^2 | consistent with the soft limit of the spectra. Not valid for x near 1 (a quark can emit up to there) |
 
-So 0.6 is a **matching coefficient, not a prediction**. GLV fixes it once the prescription is chosen, and neither data nor Pythia enter. To estimate the uncertainty, vary `C1` between 0.4 and 1.
+So 0.6 is a **matching coefficient, not a prediction**. GLV fixes it once the condition is chosen (the same number of gluons formed at every time), and neither data nor Pythia enter. Another condition gives another value, so this is part of the theory
+uncertainty of every result: vary `C1` between 0.4 and 1.
 
 **Known weaknesses:**
 - *Window 1 and the exit.* The signed mean of N_1 is later than the centre (4.6 against 3.1, and 2.8 against 2.1), so N_1 gluons still start too early there. Over all windows, their path in the medium is
-  1.4 times as long as if every gluon started at its own scattering; before the rule it was 2.3 times.
+  1.4 times as long as if every gluon started at its own scattering. *Would another c_1 remove this?* Not the difference between the windows: c_1 tau_f is added to the source in all of them alike. In the phase of k,
+  N_1 comes 1.5 later than the centre in window 1 and 0.1 - 0.2 later in the others (signed; new radiation alone: 0.6 against 0.0 - 0.1).
 - *Flow and a density that varies* are only in the weights of the centre, not in the weight 1 - cos.
 - *A daughter's own radiation* starts its clock at the same point. That it should is not derived: it needs the emission of two gluons.
 - *A turned parton:* a cell can hold N_0 and N_1 whose clocks started at different times. Then N_0 takes its own clock, N_1 the opening of the cell's window, and the two positions differ a little.
 
 ## 5. Effect
+
+"Old" is c_1 = 1 after the opening of the window, for N_0 and N_1, until 2026-12-24.
 
 - **Brick** (100 GeV gluon, 4 fm, T = 0.3 GeV, 210 events, old and new code): number and energy of the radiation do not change (`brick_suite.md`). Gluons moved to another k_perp shell by elastic scattering, per event:
   N_1 alone 3.63 -> 2.52; N_0 + N_1: vacuum gluons 2.37 -> 2.13, medium-induced ones 3.27 -> 2.84. The errors are about 0.1 - 0.2.
@@ -119,4 +118,4 @@ So 0.6 is a **matching coefficient, not a prediction**. GLV fixes it once the pr
 
   No gluon was placed later than its release inside the medium, and there were no errors in the log.
 - **The double count of the first elastic kick** (HANDOFF section 3) comes from N_0 gluons. c_1 = 0.6 makes it larger, the share s smaller. It was not measured again. It is no argument for a later c_1.
-- **R_AA is not measured, and `ALPHA_MAX` is not refitted.**
+- **`ALPHA_MAX`:** 0.403 +- 0.087 from hadrons with the rule and `FRAME` "birth", 0.468 +- 0.051 before both (`running_coupling.md` section 7).

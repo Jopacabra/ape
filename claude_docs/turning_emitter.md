@@ -20,8 +20,8 @@ was rejected, which assumption about N_0 is not derived, and a calculation that 
 
 For a parton that does not turn, all of this is identical to shells that move with the parton (tested to rounding: cells, windows, released, clipped and exit numbers).
 
-`FRAME` "current" keeps everything relative to the parton and emits around its direction at the emission. It is kept for comparison. Until 2026-12-24 "birth" was the
-name of something else: shells that move with the parton, but read as if they were around the birth axis. Old configs with "birth" now get the new meaning.
+`FRAME` "current" keeps everything relative to the parton and emits around its direction at the emission. It is kept for comparison. In configs and results from before 2026-12-24, "birth" means
+something else: shells that move with the parton, but read as if they were around the birth axis.
 
 ### Effect
 
@@ -125,4 +125,4 @@ adds int rho (1 - cos a - a sin a) da over a = k_perp^2 z / (2 omega). It is pos
 **Double count of the first scattering.** T1 with H = k / k^2 and C = (k - q) / (k - q)^2 contains two things, C^2 - H^2 and (H - C)^2.
 - C^2 - H^2 moves gluons that the vacuum has already radiated. The first elastic kick of an N_0 gluon is the same process. This is a real double count, but only of one scattering. It is the
   known overlap (HANDOFF section 3), it is *not* fixed here, and it does not depend on `FRAME`.
-- (H - C)^2 is new radiation. Nothing is counted twice. Placing it at the mean of the scattering centres lets single gluons scatter elastically for somewhat too long or too short (before 2026-12-24, at c_1 tau_f after the opening, nearly all for too long).
+- (H - C)^2 is new radiation. Nothing is counted twice. Placing it at the mean of the scattering centres lets single gluons scatter elastically for somewhat too long or too short.

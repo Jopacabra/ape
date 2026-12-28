@@ -13,6 +13,7 @@ In short:
 - The option limits the vacuum radiation N_0 of a parton to the angle of the branching that made it. N_1 is never limited.
 - A medium can destroy the coherence, and the switch does not know about that.
 - **Known problem:** hard-process partons that radiated in Pythia mostly get the wrong angle (section 4). Not fixed yet.
+- The option matters only for the default of N_0; the known problem only with Pythia's shower.
 - N_1 of several partons is added up without their interference. For narrow pairs this is expected to give too much radiation (section 5). Not measured.
 
 ## 1. Motivation: coherence in vacuum
