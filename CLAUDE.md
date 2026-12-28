@@ -4,11 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Rules
 
-- `claude_docs/tauf_hybrid_summary.md` summarizes the formation-time hybrid shower: goal, what is built, design decisions, open points. Use it for orientation on radiation or elastic physics. The detailed documents, `claude_docs/HANDOFF_tauf_hybrid.md` (radiation, elastic) and `claude_docs/tauf_vacuum_shower.md` (Pythia seam, vacuum radiation), are references: consult the relevant section when a change needs it. Update the summary when a decision changes.
+- `claude_docs/open_points.md` is the only list of open points, decided but unfinished work, and things left on purpose. Look there first. Remove an item when it is settled and record the result in its document; do not start other lists.
+- `claude_docs/tauf_hybrid_summary.md` summarizes the formation-time ordered shower: goal, what is built, design decisions. Use it for orientation on radiation or elastic physics. The detailed documents, `claude_docs/HANDOFF_tauf_hybrid.md` (medium radiation, elastic) and `claude_docs/tauf_vacuum_shower.md` (Pythia seam, vacuum radiation), are references: consult the relevant section when a change needs it. Update the summary when a decision changes.
 - The goal is the most principled shower procedure with simple ingredients. Judge it by physics consistency (correct limits, no double counting, conservation, frame independence), not by agreement with Pythia. The comparison with Pythia's vacuum shower is a diagnostic: explain differences, do not tune them away.
+- The baseline is shells only: `SHOWER: False`, `VACUUM: True`, `N0_SOFT: True`, as in `config.yml`. The hybrid with Pythia's shower comes later and is not usable at present (see the species list below).
 - `claude_docs/brick_suite.md` records what `tests/brick_suite.py` found: where the shower departs from the analytic brick, and why. Update it when an arm is
   added or the shower changes a number in it.
-- `claude_docs/event_storage.md` lists the open points of the HepMC output (`event_output.py`, `combine_events.py`). Update it when one is settled or found.
+- `claude_docs/event_storage.md` has the details of what is open in the HepMC output (`event_output.py`, `combine_events.py`). Update it when one is settled or found.
 - `claude_docs/production_analysis_notes.md` collects what production settings mean for an analysis and the conventions of the `analysis/` scripts (truth vs. soft background, comparability with data). Update it when one is settled or found.
 - `claude_docs/signed_delta_j.md` records the update of the signed per-particle Δj analysis and the background subtraction strategies tried for jet observables with the soft background (constituent subtraction, background cones, cone minus mean soft), with their closure numbers. Consult it before changing that analysis or `jet_background.py`.
 - `claude_docs/signed_eec.md` records the update of the signed jet EEC, its background subtraction for pairs (cone minus background pairs), and its closure numbers. Consult it before changing that analysis.
@@ -17,6 +19,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   made. The exchange vertices of N_1 and of the elastic scattering must have the same coupling, and the emission vertex of N_1 that of N_0. Never change one side alone.
 - `claude_docs/emission_position.md` records where gluons appear (`jet.tauf.C1` = 0.6, the scattering centres as the source of N_1): derivation, what is a choice, and how secure it is.
   Consult it before changing the placement, and never change c_1 or tau_f for N_0 or N_1 alone.
+- `claude_docs/recoil_schemes.md` (energy conservation in N_0 and N_1, how they share the recoil, what is dropped), `claude_docs/turning_emitter.md` (radiation of a parton that turns, `FRAME`),
+  `claude_docs/subeikonal_terms_and_frames.md` (kinematic cuts, T2 - T4) and `claude_docs/coherence_and_angular_ordering.md`: consult the one concerned before changing that part. The recoil has to treat N_0 and N_1 alike.
 - `claude_docs/thermal_direction.md` records the controls for the flow that thermalized partons pick up (`jet.thermalization.CONTROLS`): what each version of an event keeps, first numbers, and
   why a boost-invariant medium gives no signed asymmetry along the beam. Update it when a study with them gives a result.
 - The Pythia FSR veto and the vacuum fill of the shells must use the identical seam criterion (`formation.py`). Never change one side alone.
@@ -37,7 +41,7 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (244 tests, ~2-4 min)
+# Maintained tests (244 tests, ~2-4 min). test_fsr_veto hangs since 40f7142, see "Test status" below: leave it out and run its classes other than TestInPythia
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_brick_suite tests.test_plotting -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
@@ -76,7 +80,11 @@ sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch
 python coupling_fit/run.py
 ```
 
-`tests/test_parton_propagation.py` fails with `TypeError`: it still uses the old Milne API (`Particle(tau=...)`, `prop(dtau=...)`). This failure is not a regression.
+**Test status** (2026-12-28, code of 40f7142 with `config.yml`). These are not regressions of a new change:
+- `test_fsr_veto.TestInPythia.test_isr_and_mpi_switches` never ends, and `test_vacuum_shells.TestEvolution.test_event_record`, `TestGenerations.test_vacuum_cascade` and
+  `TestRelease.test_position_is_the_formation_point_of_the_seam` fail with "Unknown pid": the new species list (see "Conventions and pitfalls").
+- `test_radiation.TestSpectrum.test_nodes_are_enough` fails with `ALPHA_MAX` 0.40 (0.030, allowed 0.023) and passes at 0.36.
+- `tests/test_parton_propagation.py` fails with `TypeError`: it still uses the old Milne API (`Particle(tau=...)`, `prop(dtau=...)`).
 
 First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `local/ubuntu_install_duke.sh`, which builds the submodules (trento, freestream, osu-hydro, frzout, urqmd-afterburner, hic) into the env.
 
@@ -100,7 +108,7 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 
 `evolve_particle` dispatches on two config strings, implemented in `plasma_interaction.py`:
 
-- `RAD_MODEL`: `tauf_aniso_nn` (current; per-parton `ShellAccumulator` releases gluons after their formation time; with `jet.tauf.VACUUM` and `jet.pythia.FSR_TAUF_VETO` it also makes the late part of the vacuum shower), `aniso_NN`, `None`. Despite their names, `tauf_aniso_nn` and `aniso_NN` use no network: `radiation.py` integrates the spectrum directly.
+- `RAD_MODEL`: `tauf_aniso_nn` (current; per-parton `ShellAccumulator` releases gluons after their formation time; with `jet.tauf.VACUUM` and `jet.pythia.FSR_TAUF_VETO` it also makes the late part of the vacuum shower), `aniso_NN` (older, to be removed), `None`. Despite their names, `tauf_aniso_nn` and `aniso_NN` use no network: `radiation.py` integrates the spectrum directly.
 - `COL_MODEL`: `flow_sampled` (sampled kicks, first order in q/E), `flow_sampled_exact` (all orders), `flow` (exact mean moments), `None`. Its momentum-transfer cutoff is the one of the radiation (`momentum_transfer_cutoff`): never change one alone.
 
 `analysis/` scripts are standalone, configured by editing the settings block at the top, and must be run from inside `analysis/` (they use `../` paths and import `observables.py`). Newer ones are split: `*_stage1` extracts features from HepMC in parallel (`python X_stage1.py [nproc]`) and later stages cut, bootstrap and plot, so `feature_dir` and cuts must be compatible with stage 1. `*_bak*` files are old copies.
@@ -108,12 +116,15 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 ## Conventions and pitfalls
 
 - Partons are stored and stepped in lab-frame Cartesian coordinates (t, x, y, z; `DT` is lab time). The medium is queried in Milne coordinates (tau, x, y, eta_s): pass `particle.coords_milne`, not `coords_cart`. Positions are in fm, momenta and temperature in GeV.
+- **Species list.** `hard_particles._PARTICLE_SPECIES` has only light quarks, gluons, photons and hadrons since 40f7142: no heavy quarks and no diquarks. `pythia.scattering` rejects events with others and draws again;
+  a `Particle` of another species raises `ValueError`. With shells only this removes the 5 - 8% of the cross section with heavy quarks. With `SHOWER: True` the beam remnants contain diquarks: without MPI,
+  `pythia.scattering` then never returns, with MPI 95% of the events are rejected. The shower arms of `validate_fsr_veto_pp.py` and `validate_pp_data.py` are affected too. g -> q qbar in the shells (`N0_SOFT: False`) can still make c and b, and fails.
 - Errors inside `evolve_particle` are logged and end that parton's evolution rather than raising. After changing the physics, check `results/<run>/logs/task_<n>.log` for tracebacks: a "successful" run may have done no evolution.
 - An exception in a hard event (outside `evolve_particle`) is logged and the event skipped, with no files; at least 10 failed events that are more than 10% of those finished end the task (`run_setup.EventFailures`), and so does a dead worker (`BrokenProcessPool`, e.g. out of memory). `evolve_jet.py` exits with status 1 if any event failed or the task ended early (130 on Ctrl-C), so SLURM marks it FAILED: look for "failed and is skipped" in the log. Hadronization failures are drops, not failures.
 - Every random number of task n comes from `SeedSequence(mode.SEED, spawn_key=(n,))` (`run_setup.TaskSeeds`): tasks of a run differ, and a task run again makes the same Pythia hard scatterings under the same labels, so it replaces its earlier files instead of duplicating them. The rest is not reproducible: which worker gets which parton or event depends on timing, and the medium evolution draws from `utilities.rng` too, which then moves the production points and pp references of later events. Pythia seeds are `SEED + n * NUM_HARD + i`, distinct within a run up to 9e8 events; a generated medium gets `SEED + n`. With `SEED` unset (`mode.SEED_SET` false), the tasks of a SLURM job array share a seed hashed from `SLURM_ARRAY_JOB_ID` (`run_setup.run_seed`); resubmitting then makes new events instead of replacing, so set `SEED` for production.
 - Hard event labels are random integers in [1e9, 1e18), unique within a run in practice (about 0.005 expected collisions at 1e8 events); analysis features store them as i8 or str.
 - `--show-plots`, `--save-plots` and `--max-plots` each replace their option of `mode.PLOTS` (`SHOW`, `SAVE`, `MAX_SAVED`, 100 images by default). The limit counts the images in the run's `plots/`, so all
   tasks and restarts share it. Showing turns `mode.PARALLEL_EVENTS` off, and stops the task at once without a display. An error in a plot is logged and does not fail the event.
-- About 2.6% of hard events fail the pp hadronization ("pp event hadronization failure", 480 of 18593 in one production log) and are dropped with no files; this predates the run setup.
+- Hard events whose hadronization fails ("pp event hadronization failure") are dropped with no files. With beam remnants, ISR or MPI that was 2.6 - 4%, all examined ones with a diquark; with shells only there are none.
 - `mode.KEEP_EVENT` with a generated medium (`Duke`, `Duke_avg`) stores it in `<repo>/stored_events/<event>/event_<nn>`, the lowest free of 00-99 (`media.new_stored_event_dir`): concurrent tasks can race for one, and it stops at 100. Not for job arrays until fixed (e.g. a directory named by run and task).
 - The OSG path is out of date: `osg/ebe_ape.sh` calls `ebe_ape.py`, which no longer exists (the driver is now `evolve_jet.py`), and collects `.pickle` files, which are no longer written.
