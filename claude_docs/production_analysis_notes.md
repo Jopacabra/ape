@@ -11,7 +11,7 @@ format itself and its open points are in `event_storage.md`, the list of all ope
   skipped"), as are those whose hadronization fails (~2.6% with Pythia's shower, none with shells only). If the failures depend on the event (pTHat, flavour, a
   rare medium region), the sample is biased by them: count them per run from the logs before an analysis, and look at
   what the failed events have in common if they are more than a few per mille.
-- **No heavy quarks (2026-12-28).** Events with c, b or t quarks, or with diquarks, are rejected and drawn again. In the baseline that is 5 - 8% of the cross section, those with a heavy quark from the
+- **No heavy quarks (2026-12-28).** Events with c, b or t quarks are rejected and drawn again. In the baseline that is 5 - 8% of the cross section, those with a heavy quark from the
   proton. pp and medium lack them alike, but a sample of jets has no heavy-flavour jets, and the stored cross section still counts them (`event_storage.md`).
 - **Dijets do not balance exactly.** Each jet takes up its vacuum recoil locally: A_J is about a third larger than with a global rebuild, in pp and in the medium (`recoil_schemes.md`). State it with
   dijet asymmetry, photon-jet and hadron-jet balance, and acoplanarity.

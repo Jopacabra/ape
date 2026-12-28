@@ -1,6 +1,6 @@
 # Formation-time shower: summary
 
-Short reference for the project: goal, criteria, what exists, what was decided and why. Brought up to date with the code of 40f7142 on 2026-12-28.
+Short reference for the project: goal, criteria, what exists, what was decided and why. Brought up to date on 2026-12-28 (branch `claude/species-list`).
 
 - **What is open:** `open_points.md`, the only list.
 - **Details:** `HANDOFF_tauf_hybrid.md` (N_1, elastic scattering), `tauf_vacuum_shower.md` (N_0, seam with Pythia), and the documents named below.
@@ -34,7 +34,7 @@ is a known difference between the models, it is acceptable. Do not add or choose
 | Mode | Settings | State |
 |---|---|---|
 | **Shells only, the baseline** | `SHOWER: False`, `FSR_TAUF_VETO: True`, `VACUUM: True`, `N0_SOFT: True` (as in `config.yml`) | in use |
-| Hybrid with Pythia's shower | `SHOWER: True`, `FSR_TAUF_VETO: True`, `VACUUM: True`, `N0_SOFT: False` | **not usable since 40f7142**, see `open_points.md`, "First" |
+| Hybrid with Pythia's shower | `SHOWER: True`, `FSR_TAUF_VETO: True`, `VACUUM: True`, `N0_SOFT: False` | runs, not validated with the present settings, see `open_points.md` |
 
 | Part | Where | Evidence |
 |---|---|---|
@@ -53,8 +53,11 @@ is a known difference between the models, it is acceptable. Do not add or choose
 
 **Hard process**
 - Dijets or photon-jet from Pythia, with weights. Without `SHOWER` there is no ISR, MPI or beam remnant.
-- **Light quarks, gluons and photons only** (user, 2026-12-28). An event with a heavy quark or a diquark is rejected and drawn again, because the kernels are massless. In the baseline this
+- **Light quarks, gluons and photons only** (user, 2026-12-28), because the kernels are massless. An event with a heavy quark anywhere in Pythia's record is rejected and drawn again. In the baseline this
   removes 5 - 8% of the hard scatterings, nearly independent of pT-hat (measured at |y| < 0.1): those with a c or b from the sea of the proton. This changes the chemistry of the jets. Diquarks do not occur there.
+  - *With Pythia's shower* (Claude's choices, 2026-12-28, to be confirmed by the user): diquarks are accepted as beam remnants, and only as such (`hard_particles.allowed_in_event`). They are not evolved, and
+    the strings need them. The showers of Pythia have three flavours (`tauf_vacuum_shower.md` section 3), so that what is rejected is nearly only heavy quarks of the hard process, 6.5%, and with MPI also
+    2.8% for heavy pairs (1.6%) and quarkonia (1.0%) made there and lepton pairs. (p_T-hat 50 - 200 GeV, |y| < 1, 5000 - 10000 events per setting, 2026-12-28.)
 - A fixed `mode.SEED` gives the same hard scatterings again. Pythia is initialized once per run and reseeded for every event.
 
 **Medium radiation**

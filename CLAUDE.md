@@ -14,7 +14,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - `python -m unittest tests.test_docs` (1 s) checks references between documents and the quoted baseline. It cannot check whether the text is true.
 - `claude_docs/tauf_hybrid_summary.md` summarizes the formation-time ordered shower: goal, what is built, design decisions. Use it for orientation on radiation or elastic physics. The detailed documents, `claude_docs/HANDOFF_tauf_hybrid.md` (medium radiation, elastic) and `claude_docs/tauf_vacuum_shower.md` (Pythia seam, vacuum radiation), are references: consult the relevant section when a change needs it. Update the summary when a decision changes.
 - The goal is the most principled shower procedure with simple ingredients. Judge it by physics consistency (correct limits, no double counting, conservation, frame independence), not by agreement with Pythia. The comparison with Pythia's vacuum shower is a diagnostic: explain differences, do not tune them away.
-- The baseline is shells only: `SHOWER: False`, `VACUUM: True`, `N0_SOFT: True`, as in `config.yml`. The hybrid with Pythia's shower comes later and is not usable at present (see the species list below).
+- The baseline is shells only: `SHOWER: False`, `VACUUM: True`, `N0_SOFT: True`, as in `config.yml`. The hybrid with Pythia's shower comes later: it runs, but its results have not been repeated with the present settings.
 - `claude_docs/brick_suite.md` records what `tests/brick_suite.py` found: where the shower departs from the analytic brick, and why. Update it when an arm is
   added or the shower changes a number in it.
 - `claude_docs/event_storage.md` has the details of what is open in the HepMC output (`event_output.py`, `combine_events.py`). Update it when one is settled or found.
@@ -48,7 +48,7 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (249 tests, ~2-4 min). test_fsr_veto hangs since 40f7142, see "Test status" below: leave it out and run its classes other than TestInPythia
+# Maintained tests (252 tests, ~2-4 min)
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_brick_suite tests.test_plotting tests.test_docs -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
@@ -87,9 +87,7 @@ sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch
 python coupling_fit/run.py
 ```
 
-**Test status** (2026-12-28, code of 40f7142 with `config.yml`). These are not regressions of a new change:
-- `test_fsr_veto.TestInPythia.test_isr_and_mpi_switches` never ends, and `test_vacuum_shells.TestEvolution.test_event_record`, `TestGenerations.test_vacuum_cascade` and
-  `TestRelease.test_position_is_the_formation_point_of_the_seam` fail with "Unknown pid": the new species list (see "Conventions and pitfalls").
+**Test status** (2026-12-28, branch `claude/species-list` with `config.yml`). These are not regressions of a new change:
 - `test_radiation.TestSpectrum.test_nodes_are_enough` fails with `ALPHA_MAX` 0.40 (0.030, allowed 0.023) and passes at 0.36.
 - `tests/test_parton_propagation.py` fails with `TypeError`: it still uses the old Milne API (`Particle(tau=...)`, `prop(dtau=...)`).
 
@@ -123,9 +121,9 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 ## Conventions and pitfalls
 
 - Partons are stored and stepped in lab-frame Cartesian coordinates (t, x, y, z; `DT` is lab time). The medium is queried in Milne coordinates (tau, x, y, eta_s): pass `particle.coords_milne`, not `coords_cart`. Positions are in fm, momenta and temperature in GeV.
-- **Species list.** `hard_particles._PARTICLE_SPECIES` has only light quarks, gluons, photons and hadrons since 40f7142: no heavy quarks and no diquarks. `pythia.scattering` rejects events with others and draws again;
-  a `Particle` of another species raises `ValueError`. With shells only this removes the 5 - 8% of the cross section with heavy quarks. With `SHOWER: True` the beam remnants contain diquarks: without MPI,
-  `pythia.scattering` then never returns, with MPI 95% of the events are rejected. The shower arms of `validate_fsr_veto_pp.py` and `validate_pp_data.py` are affected too. g -> q qbar in the shells (`N0_SOFT: False`) can still make c and b, and fails.
+- **Species list.** Heavy quarks are not allowed: `pythia.scattering` rejects events with an entry, of any status, for which `hard_particles.allowed_in_event` is false, and draws again; a `Particle` of an unknown
+  species raises `ValueError`. With shells only this removes the 5 - 8% of the cross section with heavy quarks. Diquarks are allowed only as beam remnants (`SHOWER: True`) and are never evolved.
+  `vacuum_shower.FLAVOURS` (u, d, s) sets g -> q qbar in the shells and in Pythia's showers (`make_hard_pythia`): never change one side alone.
 - Errors inside `evolve_particle` are logged and end that parton's evolution rather than raising. After changing the physics, check `results/<run>/logs/task_<n>.log` for tracebacks: a "successful" run may have done no evolution.
 - An exception in a hard event (outside `evolve_particle`) is logged and the event skipped, with no files; at least 10 failed events that are more than 10% of those finished end the task (`run_setup.EventFailures`), and so does a dead worker (`BrokenProcessPool`, e.g. out of memory). `evolve_jet.py` exits with status 1 if any event failed or the task ended early (130 on Ctrl-C), so SLURM marks it FAILED: look for "failed and is skipped" in the log. Hadronization failures are drops, not failures.
 - Every random number of task n comes from `SeedSequence(mode.SEED, spawn_key=(n,))` (`run_setup.TaskSeeds`): tasks of a run differ, and a task run again makes the same Pythia hard scatterings under the same labels, so it replaces its earlier files instead of duplicating them. The rest is not reproducible: which worker gets which parton or event depends on timing, and the medium evolution draws from `utilities.rng` too, which then moves the production points and pp references of later events. Pythia seeds are `SEED + n * NUM_HARD + i`, distinct within a run up to 9e8 events; a generated medium gets `SEED + n`. With `SEED` unset (`mode.SEED_SET` false), the tasks of a SLURM job array share a seed hashed from `SLURM_ARRAY_JOB_ID` (`run_setup.run_seed`); resubmitting then makes new events instead of replacing, so set `SEED` for production.

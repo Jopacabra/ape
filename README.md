@@ -38,8 +38,13 @@ The vacuum shower can be made in two ways:
 
 | Mode | Settings | Vacuum radiation |
 |---|---|---|
+<<<<<<< HEAD
 | **"GLV" Shower** (as in `config.yml`) | `SHOWER: False`, `VACUUM: True`, `N0_SOFT: True` | APE makes the whole shower, from the hard process on, in the same soft approximation as $N_1$. |
 | **"GLV"/Pythia hybrid shower** | `SHOWER: True`, `FSR_TAUF_VETO: True`, `VACUUM: True`, `N0_SOFT: False` | Pythia makes what forms before the medium starts, APE does the rest, but does not employ the soft approximation for $N_0$ for consistency with Pythia's shower. |
+=======
+| **Shells only** (as in `config.yml`) | `SHOWER: False`, `VACUUM: True`, `N0_SOFT: True` | APE makes the whole shower, from the hard process on, in the same soft approximation as $N_1$ |
+| **Hybrid with Pythia** | `SHOWER: True`, `FSR_TAUF_VETO: True`, `VACUUM: True`, `N0_SOFT: False` | Pythia makes what forms before the medium starts, APE the rest. It runs, but has not been validated with the present settings |
+>>>>>>> ccf7440 (docs: the hybrid with Pythia's shower runs again; species and flavours.)
 
 The model aims for consistent physics from simple ingredients, not for agreement with Pythia: comparisons with Pythia and pp data are diagnostics, and
 nothing is tuned to them. [`claude_docs/tauf_shower_overview.md`](claude_docs/tauf_shower_overview.md) introduces the model and its limits.
@@ -230,12 +235,11 @@ The unit tests take about 5 minutes. They read the configuration as well, here t
 ```bash
 export APE_CONFIG=$PWD/config.yml
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler \
-    tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output \
+    tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output \
     tests.test_run_setup tests.test_brick_suite tests.test_plotting tests.test_docs
 ```
 
-**Known failures.** `tests.test_fsr_veto` is not in the list because one of its tests does not end since heavy quarks and diquarks are not allowed; three tests in `tests.test_vacuum_shells` fail for the same reason.
-`tests/test_parton_propagation.py` is not in the list because it uses an old interface and fails. With the template's `ALPHA_MAX: 0.40`, `test_nodes_are_enough` in
+**Known failures.** `tests/test_parton_propagation.py` is not in the list because it uses an old interface and fails. With the template's `ALPHA_MAX: 0.40`, `test_nodes_are_enough` in
 `tests/test_radiation.py` also fails: the error of a numerical integral is slightly above the test's tolerance. It passes at 0.36.
 
 These scripts check the physics. Their docstrings explain the options:
@@ -245,8 +249,13 @@ These scripts check the physics. Their docstrings explain the options:
 | `tests/validate_tauf_glv_brick.py` | The radiation of a fixed emitter in a brick with analytic GLV |
 | `tests/brick_suite.py` | The full shower in a brick with GLV, with effects switched on one by one ([results](claude_docs/brick_suite.md)) |
 | `tests/validate_emission_position.py` | Where the gluons appear ([derivation](claude_docs/emission_position.md)) |
+<<<<<<< HEAD
 | `tests/validate_fsr_veto_pp.py` | The vacuum shower with Pythia's |
 | `tests/validate_pp_data.py` | pp events with data at 5.02 TeV ([results](claude_docs/pp_comparison.md)) |
+=======
+| `tests/validate_fsr_veto_pp.py` | The vacuum shower with Pythia's, for the hybrid mode |
+| `tests/validate_pp_data.py` | pp events with data at 5.02 TeV; only the arms without Pythia's shower work at the moment ([results](claude_docs/pp_comparison.md)) |
+>>>>>>> ccf7440 (docs: the hybrid with Pythia's shower runs again; species and flavours.)
 
 ## Code layout
 

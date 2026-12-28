@@ -5,7 +5,8 @@ It is a diagnostic, and nothing was tuned. The choice of shells only with 0.118 
 
 **The next section is close to the baseline: its arm "soft, 0.65 GeV" has the present vacuum shower** (`N0_SOFT`, two loops, daughters as full emitters; vacuum radiation does not depend on the positions of the
 gluons). "Full kernel" arms have the splitting functions that are used with Pythia's shower. Everything after that section was made with the virtuality ceiling, which was removed on 2026-12-24, and is kept for the
-arms with Pythia's shower. Those cannot be repeated at present (`open_points.md`, "First"). All results contain hard scatterings with heavy quarks, which are rejected since 2026-12-28.
+arms with Pythia's shower. All results contain hard scatterings with heavy quarks, which are rejected since 2026-12-28, and Pythia's showers had five flavours, now three (`tauf_vacuum_shower.md` section 3). That also applies to the
+showers of the plain Pythia arms, whose hard processes and MPI still have heavy quarks. Nothing was repeated since.
 
 ## Daughters as full emitters, and the infrared cutoff (2026-12-24)
 Shells only, alpha_s(M_Z) = 0.118, code of f079006, 5,000 events per arm, the same hard scatterings and analysis as below. `N0_KT_MIN` = 0.65 GeV is the lowest value possible with

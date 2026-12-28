@@ -104,7 +104,7 @@ x^\mu_{\rm form} = x^\mu_{\rm birth} + \frac{2\hbar c\,p^\mu}{Q^2},
 $$
 
 with $p^\mu$ and $Q^2$ the momentum and virtuality of the branching pair. The cut is made in proper time, so it does not depend on
-rapidity. Pythia's veto and our fill use the same code, because any difference would count emissions twice or leave a gap. The mode is not usable at the moment (`open_points.md`).
+rapidity. Pythia's veto and our fill use the same code, because any difference would count emissions twice or leave a gap. The mode has not been validated with the present settings (`open_points.md`).
 
 ### 3.5 Elastic scattering
 

@@ -8,13 +8,6 @@ radiation physics gives **`ALPHA_MAX` = 0.40** (`running_coupling.md` section 7)
 
 ## First
 
-- **The species list and Pythia's shower** (found 2026-12-28). `hard_particles._PARTICLE_SPECIES` has no heavy quarks and diquarks since 40f7142, and `pythia.scattering` rejects events that contain
-  them. The baseline works. With `SHOWER: True` it does not:
-  - Beam remnants contain diquarks. Without MPI every event is rejected and `pythia.scattering` never returns; with ISR and MPI 95% are rejected, by a criterion that has nothing to do with the jets.
-  - With `N0_SOFT: False` and `N0_GTOQQ: True` the shells still make c and b in g -> q qbar (`vacuum_shower.FLAVOURS`), which now raises "Unknown pid".
-  - Tests: three fail and one hangs, see `CLAUDE.md`.
-  - *To decide:* reject only what the evolution sees (outgoing partons of the scatterings), not the remnants, and take c and b out of `FLAVOURS`. The veto then has to leave late g -> c cbar, b bbar
-    in Pythia, or the event has to be rejected: veto and fill must agree.
 - **`N0_KT_MIN`: confirm and justify.** 0.65 GeV was chosen because alpha_s at two loops breaks down below (pole at 0.38 GeV; Pythia refuses 0.60). It has no other physical meaning, but wide-angle
   radiation and the pp jet rate depend on it (`tauf_vacuum_shower.md` section 4). Settle the value and the range to vary.
 
@@ -50,7 +43,9 @@ radiation physics gives **`ALPHA_MAX` = 0.40** (`running_coupling.md` section 7)
 
 ## Hybrid with Pythia's shower (after shells only)
 
-- **Seam comparison with c_1 = 0.6.** All results have c_1 = 1 (`tauf_vacuum_shower.md` section 6).
+- **Confirm the species with Pythia's shower** (Claude's choices, 2026-12-28): diquarks only as beam remnants, and three flavours in Pythia's showers as in the shells (`tauf_hybrid_summary.md` section 3,
+  `tauf_vacuum_shower.md` section 3).
+- **Seam comparison with c_1 = 0.6.** All results have c_1 = 1, and five flavours in g -> q qbar (`tauf_vacuum_shower.md` section 6).
 - **Soft formation time in the veto,** instead of the full one, to be consistent with the shells (user, 2026-12-28). Not implemented (`tauf_vacuum_shower.md` section 7).
 - **Release time of Pythia's kept emissions:** the same rule as in the shells (user, 2026-12-28). c_1 is shared already; tau_f follows with the point above.
 - **Quark masses:** Pythia has them, the shells do not. Heavy quarks are therefore not allowed.

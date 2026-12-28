@@ -44,7 +44,8 @@ The layout and the attributes of the HepMC output are described in the docstring
   It matters only for an absolute normalisation, and so for N_hard, but not for R_AA of the hard events. To be settled by the cross-section pre-run of each batch (`production_analysis_notes.md`).
 
 - **Hadronization failures.** In events with beam remnants, MPI or ISR, 2.6 - 4% of the hard events cannot be hadronized and have no files; all that were examined contain a diquark. With shells only
-  there are none (0 of 10080 and of 14950 in the last fits). Probably no problem any more, as events with diquarks are rejected since 2026-12-28.
+  there are none (0 of 10080 and of 14950 in the last fits). With Pythia's shower and the present species, pp at p_T-hat 50 - 200 GeV (2026-12-28, up to 20 attempts): 4 of 171 with ISR and MPI, 0 of 299 with
+  ISR only, 0 of 454 without either.
 
 - **`medium_*` attributes from few oversamples.** `medium_psi_n` and `medium_v_n` are copied from the medium's
   `observables.json`, i.e. from as many oversamples as it had (one for `stored_events/Duke_avg/pbpb_30_50_cent_10k`:

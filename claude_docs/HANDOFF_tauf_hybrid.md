@@ -180,4 +180,4 @@ gluons where 0.14 were found (wide angles and the release of whole shells explai
 
 ## 4. Hybrid with Pythia's shower
 
-In `tauf_vacuum_shower.md`: the idea and the switches in section 1, the seam in section 2, what the veto takes out and the shells refill in section 6. The mode is not usable at present, see `open_points.md`.
+In `tauf_vacuum_shower.md`: the idea and the switches in section 1, the seam in section 2, what the veto takes out and the shells refill in section 6. The mode has not been validated with the present settings, see `open_points.md`.
