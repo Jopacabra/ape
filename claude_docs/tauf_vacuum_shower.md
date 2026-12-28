@@ -1,16 +1,17 @@
 # Vacuum radiation in the formation-time shells
 
-How APE splits the vacuum shower between Pythia and its own radiation shells, every design decision behind it, and why.
+How APE makes vacuum radiation in its own shells, how it can share the vacuum shower with Pythia, and the reasons for every design decision.
 Background on the shells themselves and on the elastic model is in `HANDOFF_tauf_hybrid.md`. Overview and criteria for
-success: `tauf_hybrid_summary.md`.
+success: `tauf_hybrid_summary.md`. What is open: `open_points.md`.
 
-**Status:** implemented and tested in pp at parton level. Off by default. Not yet used in a full event generation.
+**Status (2026-12-28).** *Shells only* is the baseline and in use: Pythia gives the hard process, the shells make all radiation. *The hybrid with Pythia's shower* was tested in pp at parton level, with c_1 = 1 and
+the virtuality ceiling, both gone since. It is not usable at the moment, because the list of allowed particles rejects events with beam remnants (`open_points.md`, "First").
 
 ## 1. The idea
 
-Radiation that forms before the medium exists (proper time below tau_0) is made by Pythia. Radiation that forms later is
-made by APE's shells, where the vacuum spectrum N_0 and the medium-induced spectrum N_1 share the same shells. They
-interfere: where the medium suppresses radiation (N_1 < 0), it removes real vacuum emissions instead of being clipped.
+APE's shells hold the vacuum spectrum N_0 and the medium-induced spectrum N_1 together. They
+interfere: where the medium suppresses radiation (N_1 < 0), it removes real vacuum emissions instead of being clipped. In the baseline the shells make all radiation, from the hard process on. In the
+hybrid, Pythia makes what forms before the medium exists (proper time below tau_0), and the shells the rest.
 
 The aim is the most principled shower that can be built from simple ingredients: single-emitter GLV spectra, ordered in
 formation time. It is judged by physics consistency and is **not** meant to reproduce Pythia. Differences from Pythia are
@@ -18,28 +19,30 @@ acceptable where they follow from the model, but their origin should be known (s
 
 ### Using it
 
-In `user_config.yml`, both switches are needed (`config.py` raises an error for `VACUUM` without the veto):
+The baseline, as in `config.yml`. The veto and `VACUUM` are both needed, also without Pythia's shower (`config.py` raises an error for `VACUUM` without the veto):
 
 ```yaml
 jet:
     pythia:
+        SHOWER: False
         FSR_TAUF_VETO: True
     RAD_MODEL: "tauf_aniso_nn"
     tauf:
         VACUUM: True
+        N0_SOFT: True
 ```
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `jet.tauf.C1` | 0.6 | c_1: where gluons appear (`emission_position.md`), and with Pythia's shower also the seam, for the veto and the fill. Replaces `jet.pythia.FSR_TAUF_C1` (1 until 2026-12-25) |
-| `jet.tauf.N0_KT_MIN` | 0.5 GeV | infrared cutoff of N_0, and of N_1 next to it where mu is lower. Equal to Pythia's `TimeShower:pTmin`. With `ALPHA_S` "two_loop" 0.65 GeV, also the lowest allowed |
+| `jet.tauf.C1` | 0.6 | c_1: where gluons appear (`emission_position.md`), and with Pythia's shower also the seam, for the veto and the fill |
+| `jet.tauf.N0_KT_MIN` | 0.65 GeV | infrared cutoff of N_0, and of N_1 next to it where mu is lower. The lowest allowed at two loops, because alpha_s breaks down below. With `ALPHA_S` "one_loop" 0.5 GeV. Pythia's `TimeShower:pTmin` is set to the same |
 | `jet.tauf.N0_ANGULAR_ORDERING` | off | soft-gluon coherence for N_0 |
-| `jet.tauf.N0_GTOQQ` | on | g -> q qbar in N_0 |
+| `jet.tauf.N0_GTOQQ` | on | g -> q qbar in N_0. No effect with `N0_SOFT` |
 | `jet.tauf.N0_SOFT` | on in `config.yml` and the coupling fit, off if the entry is missing | soft limit of the splitting functions, as in N_1, and no g -> q qbar. Needs `SHOWER: False` |
 
-### Hard process only (2026-12-21)
+### Shells only: the baseline
 
-With `jet.pythia.SHOWER: False` (and the two switches above), Pythia gives only the partons of the hard process, and the shells make the
+With `jet.pythia.SHOWER: False`, Pythia gives only the partons of the hard process, and the shells make the
 whole shower.
 
 - **The seam is at proper time 0** instead of tau_0 (`parton_evolution.seam_tau0`), and the hard scale is the upper limit of k_perp (`kt_max`).
@@ -47,9 +50,7 @@ whole shower.
   others collect N_1 from tau_0 on and release N_0 + N_1. Starting them at tau_0, as with Pythia's shower, would place early gluons too late.
 - **For a comparison with Pythia's shower** use `jet.pythia.ISR: False` and `MPI: False` there: without `SHOWER` neither exists. The hard process of
   a seed is then the same in both (200 of 200 events).
-- **Recoil:** the hardest branchings are now in the shells, so the recoil scheme matters most here (`recoil_schemes.md`). Until 2026-12-23, N_0 conserved
-  momentum, not energy, and dijets of pT-hat 100 - 150 GeV gained 7.7 +- 0.4% energy in vacuum (200 events). Now the energy is conserved, and the jets of
-  a dijet do not balance exactly.
+- **Recoil:** the hardest branchings are now in the shells, so the recoil scheme matters most here (`recoil_schemes.md`). The energy is conserved, and the jets of a dijet do not balance exactly.
 - With `STRING`, `proximity_color` adds artificial beam remnants (status 1, |p_z| = 50 GeV). They do not radiate.
 
 ### Where the code is
@@ -64,12 +65,12 @@ whole shower.
 ## 2. The seam between Pythia and the shells
 
 **An emission a -> b c forms at** x_birth^mu + 2 c_1 hbar c p_a^mu / Q^2, with p_a = p_b + p_c and Q^2 = p_a^2 from the
-daughters' lab four-momenta. It belongs to Pythia if that point has proper time below tau_0, and to the shells otherwise.
+daughters' lab four-momenta. (Decided, not implemented: the soft formation time instead, section 7.) It belongs to Pythia if that point has proper time below tau_0, and to the shells otherwise.
 
 - *Why actual four-momenta:* Pythia's evolution variables live in the dipole frame, and the recoiler absorbs momentum.
 - *Why proper time:* it is the medium's clock, and the cut is then boost invariant.
 - *Why one shared implementation:* any difference between the two sides double-counts or leaves a hole. In the shells the
-  criterion is solved for k_perp with the shells' own recoil, including Pythia's quark masses. Since 2026-12-23 this neglects a small tilt of the pair: the proper
+  criterion is solved for k_perp with the shells' own recoil, including Pythia's quark masses. This neglects a small tilt of the pair: the proper
   time at the edge is right to 0.1% (median), and to a few percent at worst for soft partons (`recoil_schemes.md` section 8).
 
 **Pythia's veto** covers every flavour, g -> q qbar, photons and showers of MPI partons. Pythia continues below a vetoed
@@ -80,27 +81,23 @@ emissions (about 0.005 per event) are not refilled.
 q -> q g, the more energetic gluon in g -> g g. Both quarks of g -> q qbar are new. This is a modelling choice, made
 because emission does not reset the parent's clock in the shells either.
 
-**c_1, separate from the release phase.** It is 0.6 since 2026-12-25, the step that forms the right number of gluons by tau_0 (`emission_position.md`), and was 1 before, also in all pp results
-of this document. Raising c_1 hands Pythia's share to the shells: of all FSR
-emissions, Pythia keeps 28% at c_1 = 1, 14% at 2.33, 11% at pi and 6% at 2 pi (p_T-hat 60-100 GeV, MPI off). Pythia should
-keep the early, hard splittings it describes well. The shells' gluons appear at the same c_1 tau_f as Pythia's, so there is
-no jump at the seam. c_1 = pi would be too late for N_0
-(`emission_position.md`) and would leave Pythia 11%. For N_1, the centre of the window is the source from which c_1 counts. To estimate the uncertainty, vary c_1 for both together.
+**c_1, separate from the release phase.** It is 0.6 (`emission_position.md`), and was 1 until 2026-12-25, also in all pp results of the hybrid in this document. Raising c_1 hands Pythia's share to the
+shells: of all FSR emissions, Pythia keeps 28% at c_1 = 1 and 6% at 2 pi (p_T-hat 60-100 GeV, MPI off). The shells' gluons appear at the same c_1 tau_f as Pythia's, so there is
+no jump at the seam. To estimate the uncertainty, vary c_1 for both together.
 
 ## 3. The vacuum spectrum N_0
 
 dN_0 / (dx dk_perp^2) = alpha_s(k_perp^2) / (2 pi) P(x) / k_perp^2
 
-- **Full leading-order kernels** with Pythia's shower, which reduce to the GLV vacuum term 2 C_R / x for soft gluons.
-- **`N0_SOFT: True` uses that soft limit itself** (the baseline for shells only since 2026-12-24), so that N_0 and N_1 are the same approximation: N_1 moves gluons of N_0 with the weight 2 C_R / x, which with
+- **The soft limit, P(x) = 2 C_R / x** (`N0_SOFT: True`), is the baseline, so that N_0 and N_1 are the same approximation: N_1 moves gluons of N_0 with the weight 2 C_R / x, which with
   the full kernel is not what N_0 filled in. The prefactors are then identical, alpha_s C_R / (pi^2 x k_perp^2) per dx d^2k.
   - *Range in x:* that of N_1, up to 1/2 off a gluon and up to the kinematic edge off a quark. The quark is where the soft form is least valid: N_0 of a 100 GeV quark
     has 90 GeV instead of 59 GeV (`N0_KT_MIN` = 0.65 GeV, two loops), 41 GeV of it in gluons above E / 2. For a gluon it is 101 instead of 95 GeV.
   - *g -> q qbar is off,* whatever `N0_GTOQQ` says. Its P(x) goes to the constant T_R for x -> 0, a full power of x below 2 C_A / x, so at the order that the soft limit keeps it is
     zero. Medium-induced g -> q qbar exists only in calculations at full x.
-  - *Only with `SHOWER: False`* (else an error): Pythia's shower has the full splitting functions.
+  - *With Pythia's shower, the full leading-order kernels* are needed (`N0_SOFT: False`; else an error), because Pythia has them. They reduce to 2 C_R / x for soft gluons.
   - *Check:* the brick arms `n0n1_fixed_soft` and `n0n1_fixed_soft_quark` (`brick_suite.md`). Effect in pp: `pp_comparison.md`.
-- **g -> g g ends at x = 1/2, in N_0 and N_1 alike** (N_1 since 2026-12-22). The two gluons are identical, so the full range of x counts every
+- **g -> g g ends at x = 1/2, in N_0 and N_1 alike.** The two gluons are identical, so the full range of x counts every
   branching twice. There are two equivalent ways out: a symmetry factor 1/2, or counting only x < 1/2. They differ only in which of the
   two gluons is called the emitter. The shower goes on tracking the emitter as the same particle, with the same clock, so the emitter has to be the
   harder gluon: we truncate at x = 1/2. With the factor 1/2, half of the branchings would hand the clock to the softer gluon.
@@ -108,15 +105,14 @@ dN_0 / (dx dk_perp^2) = alpha_s(k_perp^2) / (2 pi) P(x) / k_perp^2
     soft-gluon limit, 2 C_A / x in vacuum, which is already the folded kernel to leading order in x. So N_1 is truncated without
     a change of its normalization. A factor 1/2 on it would halve the soft radiation.
   - q -> q g keeps the full range: the quark is distinguishable, and is followed also when it is the softer one.
-  - Before, N_1 went on to x = 1, where a gluon has no N_0. Its negative part there had nothing to act on and was clipped: 8% too much
-    radiated energy in a 4 fm brick. Now it is 0, as for quarks (`tauf_shower_overview.md`, section 4.5).
-- **g -> q qbar** is vacuum-only (no N_1). It refills what the veto removes. It ends the gluon: whatever was left in its
+  - With N_1 up to x = 1, its negative part above 1/2 would have no N_0 to act on and be clipped: 8% too much radiated energy in a 4 fm brick.
+- **g -> q qbar** exists only with the full kernels, in vacuum only (no N_1). It refills what the veto removes. It ends the gluon: whatever was left in its
   shells is dropped and recorded in `rad_N_discarded`.
-  - `N0_GTOQQ: False` leaves it out (2026-12-22), for comparisons with GLV: it ends the emitter, and no analytic result for the brick has it.
+  - **Problem since 40f7142:** `vacuum_shower.FLAVOURS` still contains c and b, which are not allowed as particles any more, so this channel raises an error (`open_points.md`).
+  - `N0_GTOQQ: False` leaves it out, for comparisons with GLV: it ends the emitter, and no analytic result for the brick has it.
     The veto does not change, so with Pythia's shower its late g -> q qbar are removed and not refilled: a hole, by choice, in the medium and
     the pp reference alike. Early ones stay in Pythia.
-- **Running coupling** like Pythia's: one loop, alpha_s(M_Z) = 0.1365, thresholds at m_c and m_b; with `global_constants.ALPHA_S` "two_loop", 0.118 at two loops in both. N_0 is then continuous
-  with Pythia at the seam. N_1 keeps its fixed medium coupling; the mismatch is accepted.
+- **Running coupling:** alpha_s(k_perp^2) at two loops, 0.118 (`running_coupling.md`), the same as at the emission vertex of N_1. Pythia's final-state shower gets the same one, so N_0 is continuous with it at the seam.
 - **Kinematic window:** the same one as for N_1, k_perp^2 < min(x, 1 - x)^2 E^2 - k_min^2, with k_min = `N0_KT_MIN`. In the medium the two share a lower limit, see below.
 - **Filled once, at birth, into the same shells as N_1.** The k_perp integral, including every limit, is exact. The omega
   integral uses 8 points per shell and is good to about 0.1%.
@@ -128,19 +124,17 @@ momentum. It inherits nothing from the branching that made it. What limits N_0 i
 angular ordering. All are upper limits on k_perp, combined in `vacuum_kt2_max`.
 
 The kinematic edge itself, k_perp < min(x, 1 - x) E, keeps emissions in the forward hemisphere, which depends on the frame. It
-is taken where the parton has rapidity 0: k_perp < min(x, 1 - x) p_T and x > sqrt(2) k_min / p_T. With the lab energy, used until
-2026-12-16, a 10 GeV p_T gluon radiated 35% more at y = 2.4 than at y = 0. Now N_0 is the same at every rapidity (to 0.5%), if the hard process moves along;
-omega and k_perp are defined in its rest frame since 2026-12-23. Cutting at 90 degrees stays a choice. The fluid's rest frame is no option, as the pp reference has no fluid.
-The numbers in section 6 are from before this change.
+is taken where the parton has rapidity 0: k_perp < min(x, 1 - x) p_T and x > sqrt(2) k_min / p_T. With the lab energy, a 10 GeV p_T gluon would radiate 35% more at y = 2.4 than at y = 0. N_0 is the same at every rapidity (to 0.5%), if the hard process moves along;
+omega and k_perp are defined in its rest frame. Cutting at 90 degrees is a choice. The fluid's rest frame is no option, as the pp reference has no fluid.
 
 ### Known limitation: the daughter's own formation time
 
 GLV assumes an emitter that is created at one sharp point. The hard process is one (about 1 / (2 p_T)). A daughter is created over the formation time tau_1 of its
 branching, so for its emissions with tau_2 << tau_1 the assumption is poor. We accept this as the limit of iterating a single-emitter calculation:
 
-- **Consistency decides.** Until 2026-12-24 a virtuality ceiling, tau_2 >= tau_1 / kappa (`N0_KAPPA`), and for a few hours a smooth factor (tau_2 / (tau_1 + tau_2))^2 (0d7c10a) reduced
+- **Consistency decides.** A virtuality ceiling, tau_2 >= tau_1 / kappa (used until 2026-12-24), or a smooth factor (tau_2 / (tau_1 + tau_2))^2 would reduce
   the daughter's N_0, but not its N_1. N_1 moves gluons of N_0, so the two did not belong together. An extended creation point changes every term of N_1, the flow
-  corrections, and how scatterings of the parent within tau_1 enter. Without all of that, none of it is used.
+  corrections, and how scatterings of the parent within tau_1 enter. Without all of that, none of it is used. The two are in the tables below for comparison (full kernels).
 - **The placement does not depend on it.** Shells release every 2 pi tau_f since the birth, and gluons appear c_1 tau_f after their source (`emission_position.md`). Both follow from the phase of a single emitter
   that is created at a sharp point, up to the choice of c_1.
 
@@ -190,11 +184,6 @@ what forms faster has had its turn.
   vertex, so their virtualities cannot be compared anyway.
 - This holds for soft gluons, without colour correlations between them. Recoil is treated separately (section 5).
 
-Until 2026-12-22, every release also lowered the parton's own ceiling, Q2_max = min(old, kappa (1 - x) Q2_split). This applied the same rule twice, and the two versions
-agreed only roughly, because the shells order emissions by the centre of the shell and the energy at birth. It cut near-ties: 95% of
-what it removed had tau_2 > tau_1 / 2, and in a medium half of it came *before* the emission that removed it. With a fixed emitter in vacuum, 8.1 of 9.5
-gluons were left. Now all of them are, and a fixed emitter reproduces N_0 + N_1 (`brick_suite.md`).
-
 ### Handover from Pythia: the scale where the parton's shower *started*
 
 Partons from Pythia get the constant limit k_perp <= `kt_max`: the pT of the branching that made the parton, or its
@@ -219,13 +208,13 @@ the parent's colour factor. With the switch on, k_perp <= x (1 - x) E theta_max:
   none (for a gluon, the wider of its two).
 - *Why optional:* this is interference between several gluons, which first-order GLV does not contain.
 
-### One lower limit of k_perp, and screening (2026-12-24)
+### One lower limit of k_perp, and screening
 
 N_1 moves gluons of N_0, so both have to end at the same k_perp. What it is depends on where the gluon is (user, 2026-12-24):
 
 - **In the medium: max(mu(T), `N0_KT_MIN`)**, for N_0 and N_1. **Outside: `N0_KT_MIN`.**
 - *Without vacuum radiation* (`VACUUM: False`) N_1 ends at mu alone, as before. There is no N_0 to agree with, and it is what GLV is compared with.
-- *Before,* N_1 went down to mu everywhere. mu exceeds 0.65 GeV only above T ~ 0.28 GeV (ALPHA_MAX = 0.36), so in most of the medium N_1 added and removed gluons where N_0 has none.
+- *Not mu alone in the medium:* mu exceeds 0.65 GeV only above T ~ 0.28 GeV (ALPHA_MAX = 0.36), so in most of the medium N_1 would add and remove gluons where N_0 has none.
   The opposite choice, N_0 down to mu in the cool medium, would let the medium create vacuum radiation that pp does not have.
 
 **What the limit is physically.** The plasma has no propagating gluons below its plasmon frequency, mu / sqrt(3), but that limits omega, not k_perp, and N_0 starts far above it
@@ -237,7 +226,14 @@ N_1 moves gluons of N_0, so both have to end at the same k_perp. What it is depe
 
 Far below m the first vanishes and the second is the full vacuum amplitude, with a phase that starts at the exit. So the gluon is emitted, with its clock restarted. The opposite limit, no
 emission, holds if the medium fades slowly compared with tau_f; the screened gluons are the ones with long tau_f. The literature calls the two parts Ter-Mikayelian effect and transition
-radiation (from memory, not read yet).
+radiation.
+
+*To check* (`open_points.md`). The picture is from memory; nothing below has been compared with the papers. Of these two, only summaries were seen (2026-12-28): Djordjevic, Gyulassy, nucl-th/0305062
+(the mass lowers the zeroth-order loss of charm by about 30%), and Djordjevic, nucl-th/0512089 (with the boundary of the medium 15 - 20%).
+- *k_perp near m.* The rule is a switch, exact only for k_perp << m. With r = k_perp^2 / (k_perp^2 + m^2), the formula gives r^2 + (1 - r)^2 + 2 r (1 - r) cos phi of the vacuum radiation: only half of it
+  at k_perp = m, when the phase averages out. We keep all of it, so probably too much.
+- *Which mass:* the rule compares with mu. The thermal mass of an energetic gluon is mu / sqrt(2).
+- *A medium that fades* instead of ending at an edge.
 
 - *Rule:* the clock of a shell stops if mu is above its k_perp before its gluons have formed, c_1 tau_f after it started. It starts again, from zero, when mu(T) has fallen below that k_perp, or when
   the parton leaves the medium. What has formed before is left alone. So screening does not change the number of
@@ -247,15 +243,14 @@ radiation (from memory, not read yet).
   the birth: it belongs to l = k - q, not to k.
 - *Resolution:* the mask goes shell by shell, at the centre of the part above `N0_KT_MIN`. The limit of N_1 is exact. At T = 0.3 GeV, mu = 0.69 GeV lies in the lowest shell, below its centre, and nothing waits.
 - **Known double count** (left as it is, user, 2026-12-24): N_1 at k_perp above the limit still contains gluons that were scattered up from l = k - q below it. They are not taken out of N_0,
-  which still holds them, waiting. So a screened gluon can be emitted twice: by N_1 after the scattering, and by N_0 when the mask lifts. The overlap is not new: before the shared limit, N_0
-  between `N0_KT_MIN` and mu had it too. Its size is not measured. Two ways out, neither tried:
+  which still holds them, waiting. So a screened gluon can be emitted twice: by N_1 after the scattering, and by N_0 when the mask lifts. Its size is not measured. Two ways out, neither tried:
   - Only l above the limit in N_1. This cuts the C^2 and C.H terms of T1; what it means for the flow term and T2 - T4 is not worked out.
   - The gluon mass in every propagator and phase of GLV. Not in some of them only.
 - `rad_n0_screened` records the expected number of vacuum branchings that had to wait.
 
 **Size.** Expected gluons of a 100 GeV gluon in a 4 fm brick, one generation, no recoil, `N0_KT_MIN` = 0.65 GeV, soft N_0 (6.45 gluons):
 
-| T [GeV] | mu [GeV] | N_1 down to mu | now | negative part clipped | N_0 that waits |
+| T [GeV] | mu [GeV] | N_1 down to mu | with the limit | negative part clipped | N_0 that waits |
 |---|---|---|---|---|---|
 | 0.45 | 0.94 | 20.19 | 20.19 | 0.000 | 2.66 |
 | 0.3 | 0.69 | 15.04 | 15.04 | 0.000 | 0 |
@@ -287,44 +282,33 @@ without angular ordering there is none.
 
 **The first window closes at 2 pi tau_f, like all others,** and releases N_0 + N_1 together. At leading log, the accumulated
 N_1 in a shell follows F(a) = a (1 + cos a) - 2 sin a with a = L / tau_f. It is most negative at a = 2.33 and only rises from
-there to 2 pi, so nothing negative is left behind. Until 2026-12-16, N_0 was released at pi tau_f, only so that gluons did not
-appear later than necessary. The release no longer sets where they appear, and this phase (`N0_RELEASE_PHASE`) is gone.
+there to 2 pi, so nothing negative is left behind. The release does not set where gluons appear.
 
 **Gluons appear c_1 tau_f after their source** (`emission_position.md`). With a seam, this is the formation time of the seam, computed by `formation.py` from the actual momenta. Everything
 from N_0 therefore appears after tau_0 (up to a small offset, section 8), and before the medium ends if it forms before. See `HANDOFF_tauf_hybrid.md` section 2
 for later windows and for the history between emission and release.
 
-*In practice the choice hardly matters for clipping.* (The numbers here are from before the N_1 normalization fix of
-2026-12-16. With it, N_1 removes about 1% of N_0 in the same brick, so the conclusion stands.) The kernel in use has
-almost no negative part: 0.3% of N_1 for a 100 GeV gluon in a 4 fm brick at T = 0.3 GeV (exact kernel), because its T3
-and T4 terms cancel most of the negative region of T1. Adding N_0 reduces what is left from 0.014 to at most 0.003
-gluons, for every phase from 1 to 2 pi.
-
-*Measured again on 2026-12-21* with the present N_1 (`brick_suite.md`): in this brick the negative part is 2.9% of the N_1 gluons, not 0.3%, and
-14% of their energy. With N_0 it was nearly all above E / 2, where a gluon has no N_0, and is gone since N_1 ends there too. The
-comparison of the phases was not repeated.
+In a 4 fm brick at T = 0.3 GeV, the negative part of N_1 for a 100 GeV gluon is 2.9% of its gluons and 14% of their energy (fixed coupling). With N_0 nothing of it is left (`brick_suite.md`).
 
 - **Emissions released together are applied one by one, in order of emission time,** each with the recoil left by
   the last. An emission has to be affordable when it happens, and still now, after what was released before.
 - **g -> q qbar is released after it happened.** The gluon's later emissions are dropped (`rad_n_after_split`), and the quarks
   start with the momentum the gluon had at the splitting. Otherwise the gluon and its quarks would both radiate.
-- **Recoil** (2026-12-23, `recoil_schemes.md`). Every emission conserves the energy in the rest frame of what takes up the momentum: the hard process and the scattering
+- **Recoil** (`recoil_schemes.md`). Every emission conserves the energy in the rest frame of what takes up the momentum: the hard process and the scattering
   centres together, in proportion to N_0 : N_1 in the shell. In vacuum it is the hard process alone. It does not matter from which spectrum the emission was
-  drawn. Before, a vacuum emission left its parent p - k.
-- **What recoil closes is removed,** for N_0 and, since 2026-12-23, N_1. The number of emissions is set by the region allowed at birth (N_1: in every step). If recoil
-  has closed the part where an emission falls, the emission is dropped. *This differs from the first
-  specification,* which sampled again inside the remaining window. That keeps the number fixed while the region shrinks,
-  and gave 5-10% too many partons compared with an unbinned reference.
+  drawn.
+- **What recoil closes is removed,** for N_0 and N_1. The number of emissions is set by the region allowed at birth (N_1: in every step). If recoil
+  has closed the part where an emission falls, the emission is dropped. Sampling again
+  inside the remaining window would keep the number fixed while the region shrinks, and gives 5-10% too many partons.
 - **N_0 is emitted around the parent's direction at the emission,** whatever `FRAME` is. Its k_perp sets the virtuality of
   the branching, and an axis from before the last recoil would spoil that. With "birth", N_0 is summed with N_1 around the direction in
   which it formed (`turning_emitter.md`).
 - **At medium exit** everything is released in order of emission time, and placed by the same rule, inside or outside the
   medium. Partons born outside the medium, or beyond `RAP_MAX_EVOLVE`, still shower in vacuum.
-- **`RAD_GENS`** (2026-12-20) limits the generations that radiate at all, N_0 and N_1 alike: the partons handed over by Pythia
+- **`RAD_GENS`** limits the generations that radiate at all, N_0 and N_1 alike: the partons handed over by Pythia
   are generation 0, an emission is one more than its emitter. In g -> q qbar the sampled quark is the emission and the other
   continues the gluon's generation, as the emitter does in g -> g g. Later generations still scatter (`COL_MODEL`). `null`, the
-  default, sets no limit; the vacuum shower then ends at its own cutoff. Before, it thermalized medium-induced radiation of later
-  rounds, and without `VACUUM` dropped or thermalized it (`SPAWN_THERMAL`, removed).
+  default, sets no limit; the vacuum shower then ends at its own cutoff.
 
 **pp reference.** With `VACUUM` on, `evolve_jet.py` sends a copy of the same handed-over partons through the same shells,
 without N_1 and without elastic scattering. Errors of the shower model then largely cancel in medium / vacuum ratios.
@@ -333,9 +317,11 @@ still uses each parton's initial momentum, not this reference.
 
 ## 6. Validation
 
-Switch off: `evolve_particle` and `scattering` give bit-identical results to the code before this change.
+The baseline is compared with GLV in `brick_suite.md`, and with pp data in `pp_comparison.md`. This section is about the hybrid.
 
-### Diagnostic: comparison with plain Pythia
+### Diagnostic: comparison of the hybrid with plain Pythia
+
+**All numbers here are from an earlier version:** c_1 = 1, one loop, and the virtuality ceiling (section 4 has some without it). To be repeated with c_1 = 0.6.
 
 This is not a pass/fail test. It helps to find holes, double counting and bugs, and shows the effect of model choices.
 
@@ -358,19 +344,9 @@ This is not a pass/fail test. It helps to find holes, double counting and bugs, 
   errors 0.02 - 0.03; old recoil, same events: 1.25 / 1.25 / 1.30 and 1.25 / 1.22 / 1.19). The jet rate depends more on tau_0 than before, because the
   recoils on the two sides of the seam differ (`recoil_schemes.md` section 8).
 - MPI on (4000 events) gives the same picture: multiplicity 1.17 / 1.18 / 1.24, or 0.98 / 1.03 / 1.02 with angular ordering.
-- The kappa band is wide. These rows, and all numbers of this section, are from the virtuality ceiling. Section 4 has the first ones without it.
-- *These numbers are from when a parton's own emissions still lowered its ceiling.* Without that (2026-12-22; 4000 events, tau_0 = 0.37 fm, MPI off, same hard
-  processes) the shells release 4% more gluons, the multiplicity goes from 1.18 / 1.18 / 1.24 to 1.20 / 1.22 / 1.29, and the mean mass from 1.22 / 1.15 / 1.17 to
-  1.25 / 1.21 / 1.19 times Pythia's (errors 0.03, partly shared). kappa now acts on daughters only; its band was not repeated.
+- The band of kappa, the parameter of the ceiling, is wide.
 - Below k_t of about 0.5 GeV the Lund plane is underfilled. Pythia cuts on its own evolution pT, and 21-25% of its vetoed
   emissions have a lab k_perp below 0.5 GeV. This is part of the seam's ambiguity.
-
-**After the change of the emission point** (2026-12-16, 1400 events per arm, errors 0.03-0.06): shells give multiplicity
-1.15 / 1.12 / 1.23 and mean mass 1.20 / 1.13 / 1.17, compatible with the table. tau_0 = 0.1 and 0.6 fm agree within errors.
-
-**In the medium the change matters.** 12 dijets (p_T-hat 60-100 GeV) in the stored 30-50% event, old and new code with the same seeds:
-N_0 gluons born inside the medium 59% -> 90%, N_1 gluons 70% -> 100%; 9 +- 2 more partons thermalize per event, and 10 +- 3 fewer
-partons are left. The change of the leading jet's p_T ratio, -0.05 +- 0.06, is not resolved.
 
 ### Where the remaining excess comes from
 
@@ -400,23 +376,23 @@ changes the mass excess. Damping of beam recoil is not the cause either.
 independent quadrature, with and without angular ordering; daughters as full emitters; limits after every release; the shared lower limit and screening; suppression by negative N_1;
 stepping through a brick against a single flush; the shared recoil of N_0 and N_1; energy, flavour and colour conservation; limits handed over by Pythia; the generation limit `RAD_GENS`.
 
-## 7. Open decisions
+## 7. Decisions about the seam and coherence
 
-1. **Default for angular ordering,** to be decided on physics. That it brings the multiplicity close to Pythia's is not an
-   argument by itself. For: soft-gluon coherence is a QCD result, and without it a soft wide-angle gluon is radiated by both
+1. **Angular ordering:** off. The default is to be decided on physics; that it brings the multiplicity close to Pythia's is not an
+   argument. For: soft-gluon coherence is a QCD result, and without it a soft wide-angle gluon is radiated by both
    daughters instead of once by their parent. Against: it is interference between several gluons, which first-order GLV does
    not contain, the medium partly destroys it, and wide-angle radiation after g -> q qbar is lost (section 8).
-2. **Release time of Pythia's kept emissions** (c_1 tau_f after birth) is provisional.
-3. **`N0_KT_MIN`:** what it means, now that wide-angle radiation depends on it (section 4), and the range over which to vary it.
-4. **Soft formation time at the seam** (raised by the user 2026-12-25; to be studied with Pythia's shower, after the changes to the primary mode, shells only. Not implemented, not decided).
-   Should veto, fill and positions use tau_soft = 2 x E / k_perp^2, like the windows and N_1, instead of tau_full = 2 E / Q^2 = 2 x (1 - x) E / k_perp^2? No effect on shells only, which has no seam.
+2. **Release time of Pythia's kept emissions:** the same rule as for the shells (user, 2026-12-28). c_1 is shared already; tau_f will be with point 4.
+3. **`N0_KT_MIN`:** 0.65 GeV, because alpha_s at two loops breaks down below about 0.63 GeV. To be confirmed and justified, with a range to vary.
+4. **Soft formation time at the seam: decided (user, 2026-12-28), not implemented.** Veto, fill and positions use tau_soft = 2 x E / k_perp^2, like the windows and N_1, instead of
+   tau_full = 2 E / Q^2 = 2 x (1 - x) E / k_perp^2, for consistency. No effect on shells only, which has no seam. For the implementation:
    - *Allowed:* yes. The seam only divides the emissions in two sets, and Pythia's Sudakov factor is right for any region that it keeps, as long as veto and fill use the same rule. Pythia itself has no
      formation time: it orders in transverse momentum, and tau_full is ours, from the momenta after the branching.
    - *For:* one formation time for seam, positions, windows and LPM phase.
    - *Against:* tau_soft = tau_full / (1 - x), and where they differ, tau_full is the more accurate one. Hard splittings count as later than they are, so more of them move to the shells: refilled, but timed less
      accurately. Soft gluons: no difference. g -> g g: at most a factor 2. Gluon off a quark: no bound for x -> 1, a small part of phase space.
    - *Not solved by it:* the full splitting functions of N_0 next to the soft N_1.
-   - *Recommended assumptions, if it is done* (Claude, not tested):
+   - *Recommended assumptions* (Claude, not tested):
      - x is the energy fraction of the gluon in q -> q g, and of the softer gluon in g -> g g, as in the shells. In g -> q qbar, that of the softer quark: a convention, since this channel has no soft limit.
      - x is taken in the rest frame of the hard scattering (`source_frame`), as omega and k_perp of the shells. tau_full needs only four-momenta and is invariant under boosts along the beam, an energy
        fraction is not quite.
@@ -424,8 +400,7 @@ stepping through a brick against a single flush; the shared recoil of N_0 and N_
      - c_1 = 0.6 as everywhere. It follows from the spectrum in k_perp and does not depend on this choice.
    - *Work:* the fill has to be solved again. Its critical Q^2 depends only on the parent now (`_critical_deficit`), and would depend on x too. Then the tests of the seam (`TestSeam`: veto against fill, also with
      boosts), and that no N_0 forms before tau_0.
-   - *How to judge it:* the pp comparison that c_1 = 0.6 at the seam needs anyway: tau_full and tau_soft, each at several tau_0. The better choice is the one whose results depend less on tau_0, not the one closer to
-     Pythia. For scale, with c_1 = 1 and tau_full, tau_0 from 0.1 to 0.6 fm changed multiplicity and mass of jets by a few percent and the jet rate by about 11%.
+   - *How to judge it:* the pp comparison that c_1 = 0.6 at the seam needs anyway: tau_full and tau_soft, each at several tau_0. The dependence on tau_0 should not grow. For scale, with c_1 = 1 and tau_full, tau_0 from 0.1 to 0.6 fm changed multiplicity and mass of jets by a few percent and the jet rate by about 11%.
 
 **Decided: no dipole limit.** The soft radiation pattern of a colour dipole is a prediction of QCD, but cutting it sharply
 into two halves, and choosing the partner, are modelling choices. It also goes beyond a single GLV emitter. The remaining
@@ -433,16 +408,11 @@ excess over Pythia is accepted as a difference between the models.
 
 ## 8. Known limitations
 
-- The recoils treat quarks as massless. The seam uses Pythia's masses, to match the veto. Soft gluons off
-  heavy quarks therefore always look early and stay with Pythia (for b quarks below about 20 GeV, all of them).
+- The shells treat quarks as massless, the seam uses Pythia's masses, to match the veto. Soft gluons off heavy quarks would always look early and stay with Pythia; heavy quarks are not
+  allowed since 2026-12-28.
 - Vacuum branchings conserve the energy in the rest frame of the hard process, but not the momentum: that would need a global correction of both jets, which is not
-  local, or a recoiling partner, as in a dipole shower. The two jets of a dijet therefore do not balance exactly (`recoil_schemes.md` section 5). Until 2026-12-23
-  they conserved the momentum, and a cascade of a 10 / 50 / 200 GeV gluon (tau_0 = 0.37 fm) gained 5.1 / 2.0 / 0.7% energy.
+  local, or a recoiling partner, as in a dipole shower. The two jets of a dijet therefore do not balance exactly (`recoil_schemes.md` section 5).
 - Wide-angle radiation after g -> q qbar is lost with angular ordering on, because no parton stands in for the gluon.
 - The seam moves the formation point at the pair's velocity p / E, the shells place the gluon at the same time on the parent's
   light-like path. It is ahead by 2 c_1 hbar c / (E + p), at most hbar c / E. About 1% of the shells' gluons therefore appear just
   before tau_0 (down to 0.32 fm for 0.37 fm). Which side makes an emission is not affected.
-- The comparison with Pythia has not been made at hadron level. Parton level is more sensitive: hadronization hides most of
-  a missing soft shower.
-- An existing bug was fixed on the way: `EventRecord.spawn_radiation` reused colour tags already present in the event. This
-  changes string hadronization of medium events slightly, also with `VACUUM` off.
