@@ -61,7 +61,8 @@ them out of the cone. Not separated: flow drift, geometry, and the threshold in 
 | hadrons, 1 - 2 GeV | +0.004 +- 0.010 | -0.010 +- 0.009 | +0.006 +- 0.009 |
 | hadrons, > 2 GeV | -0.002 +- 0.018 | -0.006 +- 0.007 | +0.003 +- 0.007 |
 
-Differences of 2.5 sigma among many comparisons, with opposite signs for partons and soft hadrons: hints, not results.
+Differences of 2.5 sigma among many comparisons, with opposite signs for partons and soft hadrons: hints, not results. A comparison of the versions with high statistics has not been made. What
+they do to an observable is noise of the model, to be checked for each one.
 
 **Along the beam** (293 events): the signed asymmetry in eta is zero in every version (all partons, flow: -0.009 +- 0.009), as it has to be (Limits). The
 widths differ: flow - keep of <deta^2> within R < 1 is -0.0099 +- 0.0015 for all partons (flow 0.134) and of <dphi^2> +0.001 +- 0.002. For

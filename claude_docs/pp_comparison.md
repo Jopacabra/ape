@@ -3,7 +3,9 @@
 Made 2026-12-23 on `claude/recoil-schemes`, with the energy-conserving recoil. Script: `tests/validate_pp_data.py`. Output: `results/pp_data_comparison/`.
 It is a diagnostic, and nothing was tuned. The choice of shells only with 0.118 (user, 2026-12-23) was made on principle, not because of this comparison.
 
-**The next section is the current state. Everything after it was made with the virtuality ceiling, which was removed on 2026-12-24.**
+**The next section is close to the baseline: its arm "soft, 0.65 GeV" has the present vacuum shower** (`N0_SOFT`, two loops, daughters as full emitters; vacuum radiation does not depend on the positions of the
+gluons). "Full kernel" arms have the splitting functions that are used with Pythia's shower. Everything after that section was made with the virtuality ceiling, which was removed on 2026-12-24, and is kept for the
+arms with Pythia's shower. Those cannot be repeated at present (`open_points.md`, "First"). All results contain hard scatterings with heavy quarks, which are rejected since 2026-12-28.
 
 ## Daughters as full emitters, and the infrared cutoff (2026-12-24)
 Shells only, alpha_s(M_Z) = 0.118, code of f079006, 5,000 events per arm, the same hard scatterings and analysis as below. `N0_KT_MIN` = 0.65 GeV is the lowest value possible with
@@ -65,13 +67,13 @@ What follows for the medium: R_AA is relative to this pp reference, so it depend
 - 5,000 hard events per arm (20,000 for plain Pythia), pT-hat 20 - 600 GeV, 20 hadronizations per event (one for plain Pythia), hadron level.
 - Data: jets of ATLAS, CMS and ALICE (charged), charged hadrons of CMS, D(z) of ATLAS. The last two are from HEPData, in `tests/pp_data/`.
 - One normalization K = model / data per arm, from the ATLAS jets of 79 - 400 GeV. Jet and hadron spectra are divided by it. D(z) has no free factor.
-- "0.1365" is today's one-loop coupling. "0.118" is alpha_s(M_Z) = 0.118 at two loops, in the shells and in Pythia's final-state shower alike.
+- "0.1365" is the one-loop coupling of Pythia's shower. "0.118" is alpha_s(M_Z) = 0.118 at two loops, in the shells and in Pythia's final-state shower alike.
   In these runs it existed only inside the script. Since then it is the option `global_constants.ALPHA_S: "two_loop"`, which gives identical events (28 per arm
   compared). The shells-only arms and "no ISR, MPI" have neither ISR nor MPI.
 
 **The 0.118 arms also have a higher infrared cutoff:** 0.65 GeV instead of 0.5, in N_0 and in Pythia's shower. This was forced, not chosen. At two loops
 alpha_s is 4.9 at 0.5 GeV. Pythia reports a too low pTmin for 0.60 GeV and accepts 0.65. ape's hook rejects every event with that flag, so
-`pythia.scattering` would loop forever. The arms "cutoff 0.65 GeV" show what the cutoff does alone.
+`pythia.scattering` would loop forever (`config.py` now refuses such a cutoff). The arms "cutoff 0.65 GeV" show what the cutoff does alone.
 
 ## Results
 Model / data, mean of the bins with equal weights. Statistical errors of the simulation only.
@@ -93,7 +95,7 @@ Model / data, mean of the bins with equal weights. Statistical errors of the sim
    limit pT-hat < 600 GeV.
 2. **Without ISR and MPI, jets below about 80 GeV are missing**, most at large R: 0.65 - 0.8 of the ALICE R = 0.6 data at 30 - 60 GeV, after K.
    Plain Pythia without ISR and MPI misses the same, so this is not the shells. The lowest ALICE bin (20 - 30 GeV) is low in every arm, because of pT-hat > 20 GeV.
-3. **Today's coupling makes the shells fragment too softly**, with and without Pythia's shower: 45 - 65% too many soft hadrons in jets, 20 - 35% too few hard
+3. **The one-loop coupling makes the shells fragment too softly**, with and without Pythia's shower: 45 - 65% too many soft hadrons in jets, 20 - 35% too few hard
    ones, and high-pT hadrons at 0.7 of plain Pythia's yield relative to jets.
 4. **0.118 removes most of this.** Hadrons / jets is then the same as in plain Pythia. Shells only is closest to D(z): 18% too many soft hadrons.
 5. **Coupling and cutoff share the effect.** For D(z), the cutoff alone gives about half of the change. For hadrons / jets it gives nearly all of it in shells only
