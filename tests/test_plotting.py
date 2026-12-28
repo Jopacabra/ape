@@ -119,6 +119,14 @@ class TestPartonHadron(unittest.TestCase):
         self.assertAlmostEqual(min(bar.get_y() for bar in polar.patches), rings[1])
         self.assertLess(max(tops), polar.get_rmax())
 
+    def test_thermalized_parton(self):
+        """X where it thermalized, dotted from there to the end of the medium, and an x for its final direction on the ring."""
+        fig = plotting.plot_parton_hadron(self.event, None, rap_max=1.5)
+        lines = fig.axes[0].lines
+        path = {line.get_linestyle(): line.get_xdata().tolist() for line in lines if len(line.get_xdata()) > 1 and line.get_xdata()[-1] < 0}
+        self.assertEqual(path, {"-": [0.0, -1.0], ":": [-1.0, -2.0]})  # moves by -1 fm per step, the last one with the fluid
+        self.assertEqual(sorted(float(line.get_xdata()[0]) for line in lines if line.get_marker() == "x"), [-2.0, -1.0])
+
     def test_calorimeter_covers_all_angles(self):
         fig = plotting.plot_parton_hadron(self.event, Hadrons(np.linspace(0.01, 2 * np.pi - 0.01, 400)), rap_max=1.5)
         bars = fig.axes[0].patches

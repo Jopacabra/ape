@@ -70,6 +70,18 @@ def plot_event(hard_event, hadrons, plasma_object, title, show=(), save=None):
                 path.unlink()  # reserved, but the plot failed
 
 
+def plot_path(ax, particle, *coordinates, color, zorder=2):
+    """
+    Line along the recorded positions of a parton. If it thermalized, an X where it did, and from there on a dotted line to where the
+    medium ended: it moved with the fluid in between, and only the end of that is recorded (parton_evolution.thermalize).
+    """
+    n = len(coordinates[0]) - 1 if particle.thermalized else len(coordinates[0])
+    ax.plot(*(c[:n] for c in coordinates), lw=1.5, alpha=0.9, color=color, zorder=zorder)
+    if particle.thermalized:
+        ax.plot(*(c[n - 1:] for c in coordinates), lw=2.0, ls=":", alpha=1.0, color=color, zorder=zorder)
+        ax.plot(*(c[n - 1:n] for c in coordinates), lw=0, marker="x", markersize=8, alpha=0.9, color=color, zorder=zorder + 0.9)
+
+
 def plot_trajectories(hard_event : hard_particles.EventRecord, *, z_axis: str = "etas", color_by: str | None = "id", rap_max=1.0) -> plt.Figure:
     """
     2D or 3D line plot of all Particle trajectories in this EventRecord. Returns the figure, not shown yet.
@@ -163,16 +175,12 @@ def plot_trajectories(hard_event : hard_particles.EventRecord, *, z_axis: str = 
             color = None
 
         if z is None:
-            ax.plot(x, y, lw=1.5, alpha=0.9, color=color)
+            plot_path(ax, p, x, y, color=color)
         else:
-            ax.plot(x, y, z, lw=1.5, alpha=0.9, color=color)
+            plot_path(ax, p, x, y, z, color=color)
             ax.set_zlabel(z_label)
 
             ax.plot(x[0], y[0], z[0], lw=0, marker="o", markersize=4, alpha=0.9, color="k")
-
-            if p.thermalized:
-                # Plot thermalization mark
-                ax.plot(x[-1], y[-1], z[-1], "x", fillstyle="none", markersize=12, alpha=0.9, color=color)
         any_plotted = True
 
     ax.set_xlabel("x [fm]")
@@ -411,14 +419,10 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
             pid = getattr(p, "id", None)
             color = id_to_color.get(pid, None)
 
-            axis.plot(x, y, lw=1.5, alpha=0.9, color=color, zorder=2)
+            plot_path(axis, p, x, y, color=color)
             if np.hypot(x[0], y[0]) <= rmax:  # else it formed outside of the rings, and only its direction is shown
                 axis.plot(x[0], y[0], lw=0, marker="o", markersize=4, alpha=0.9, color="k", zorder=2)
             any_plotted = True
-
-            if p.thermalized:
-                # Plot thermalization mark
-                axis.plot(x[-1], y[-1], "x", fillstyle="none", markersize=12, alpha=0.9, color=color, zorder=2.9)
 
             # Get momentum info and compute azimuthal position of detector interaction
             px = p.px
@@ -427,8 +431,9 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
             det_x = rmax * np.cos(phi)
             det_y = rmax * np.sin(phi)
 
-            # Plot detector interaction
-            axis.plot(det_x, det_y, "o", fillstyle="none", markersize=8, alpha=0.9, color=color, zorder=2)
+            # Plot detector interaction: the final direction. A small x if it is that of a thermal momentum
+            marker, size = ("x", 5) if p.thermalized else ("o", 8)
+            axis.plot(det_x, det_y, marker, fillstyle="none", markersize=size, alpha=0.9, color=color, zorder=3.5 if p.thermalized else 2)
 
         if not any_plotted:
             axis.text(0, 0, "No trajectories to plot.", transform=axis.transAxes)
