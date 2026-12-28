@@ -8,8 +8,8 @@ This branch, `tauf_shower`, contains the **formation-time ordered shower**: vacu
 single emitter at first order in opacity (GLV), and are ordered by the same clock, the formation time of the gluons.
 
 **Status:** research code under active development. The radiation is validated against analytic GLV in a brick. The strength of the coupling to the medium
-(`ALPHA_MAX`) has only a preliminary fit, and there is no large production with the current code yet. Open points are listed in section 5 of
-[`claude_docs/tauf_hybrid_summary.md`](claude_docs/tauf_hybrid_summary.md).
+(`ALPHA_MAX`) has only a preliminary fit, 0.40 ± 0.09, and there is no large production with the current code yet. Open points are listed in
+[`claude_docs/open_points.md`](claude_docs/open_points.md).
 
 **Contents:** [Physics](#physics) · [Installation](#installation) · [Quick start](#quick-start) · [Configuration](#configuration) ·
 [Output](#output) · [Running on a cluster](#running-on-a-cluster) · [Analysis](#analysis) · [Tests and validation](#tests-and-validation) ·
@@ -21,7 +21,8 @@ An event goes through these steps:
 
 1. **Medium.** Trento initial conditions, freestreaming, viscous 2+1D hydrodynamics (osu-hydro), Cooper-Frye sampling (frzout) and UrQMD. A saved medium can be
    used again for any number of hard events, and simple analytic media (e.g. a brick) are built in.
-2. **Hard scattering.** Pythia 8 makes a dijet or photon-jet event at a production point sampled from the medium.
+2. **Hard scattering.** Pythia 8 makes a dijet or photon-jet event at a production point sampled from the medium. Only light quarks, gluons and photons are allowed: events with
+   heavy quarks are drawn again, because the radiation is massless.
 3. **Evolution in the medium.** Every parton moves through the medium in small time steps, and
    - *radiates*. It carries a table of the gluons it is expected to emit, in cells of transverse momentum, azimuth and energy. The table holds
      the vacuum spectrum $N_0$ and collects the medium-induced spectrum $N_1$ along the path, with corrections from the flow
@@ -40,11 +41,10 @@ The vacuum shower can be made in two ways:
 | Mode | Settings | Vacuum radiation |
 |---|---|---|
 | **Shells only** (as in `config.yml`) | `SHOWER: False`, `VACUUM: True`, `N0_SOFT: True` | APE makes the whole shower, from the hard process on, in the same soft approximation as $N_1$ |
-| **Hybrid with Pythia** | `SHOWER: True`, `FSR_TAUF_VETO: True`, `VACUUM: True`, `N0_SOFT: False` | Pythia makes what forms before the medium starts, APE the rest |
+| **Hybrid with Pythia** | `SHOWER: True`, `FSR_TAUF_VETO: True`, `VACUUM: True`, `N0_SOFT: False` | Pythia makes what forms before the medium starts, APE the rest. **Not usable at the moment:** the events contain diquarks from the beam remnants, which are not allowed, and the generation may never end |
 
 The model aims for consistent physics from simple ingredients, not for agreement with Pythia: comparisons with Pythia and pp data are diagnostics, and
-nothing is tuned to them. [`claude_docs/tauf_shower_overview.md`](claude_docs/tauf_shower_overview.md) introduces the model and its limits. Where it differs
-from the summary linked above, the summary is newer.
+nothing is tuned to them. [`claude_docs/tauf_shower_overview.md`](claude_docs/tauf_shower_overview.md) introduces the model and its limits.
 
 ## Installation
 
@@ -139,7 +139,7 @@ The options you are most likely to change:
 | `jet.pythia.TYPE` | `dijet` or `gamma-jet` |
 | `jet.pythia.PTHATMIN`, `PTHATMAX`, `BIAS_POWER` | Range and bias of the hard scattering's $\hat{p}_T$. Events are weighted, see [Output](#output) |
 | `jet.pythia.SHOWER`, `jet.tauf.VACUUM`, `jet.tauf.N0_SOFT` | The mode of the vacuum shower, see [Physics](#physics) |
-| `jet.RAD_MODEL` | `tauf_aniso_nn`: the shower described here. `aniso_NN`: older model. `None`: no radiation. (Neither uses a neural network any more, despite the names) |
+| `jet.RAD_MODEL` | `tauf_aniso_nn`: the shower described here. `aniso_NN`: older model, to be removed. `None`: no radiation. (Neither uses a neural network any more, despite the names) |
 | `jet.COL_MODEL` | `flow_sampled` (standard), `flow_sampled_exact` (all orders in $q/E$), `flow` (mean drift only) or `None` |
 | `jet.hadronization.REPEAT` | String hadronizations of each hard event |
 | `global_constants.ALPHA_MAX` | The coupling to the medium |
@@ -169,8 +169,8 @@ results/<run name>/
   documents their attributes.
 - **Use the event weights.** Hard events are generated with a bias in $\hat{p}_T$, and the hadronizations of one hard event share its weight.
 - With a fixed `SEED`, running a task again makes the same hard scatterings and replaces its files. Other task numbers add new events.
-- `evolve_jet.py` exits with a non-zero status if a hard event failed or the task ended early. Events that cannot be hadronized (a few percent) are
-  only logged, and have no files.
+- `evolve_jet.py` exits with a non-zero status if a hard event failed or the task ended early. Events that cannot be hadronized (none in the
+  standard mode so far) are only logged, and have no files.
 
 `combine_events.py` puts hard and soft particles together into whole collisions, for example for Rivet (installed separately), without storing them:
 
@@ -232,10 +232,11 @@ The unit tests take about 5 minutes. They read the configuration as well, here t
 ```bash
 export APE_CONFIG=$PWD/config.yml
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler \
-    tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output \
-    tests.test_run_setup tests.test_brick_suite
+    tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output \
+    tests.test_run_setup tests.test_brick_suite tests.test_plotting
 ```
 
+**Known failures.** `tests.test_fsr_veto` is not in the list because one of its tests does not end since heavy quarks and diquarks are not allowed; three tests in `tests.test_vacuum_shells` fail for the same reason.
 `tests/test_parton_propagation.py` is not in the list because it uses an old interface and fails. With the template's `ALPHA_MAX: 0.40`, `test_nodes_are_enough` in
 `tests/test_radiation.py` also fails: the error of a numerical integral is slightly above the test's tolerance. It passes at 0.36.
 
@@ -246,8 +247,8 @@ These scripts check the physics. Their docstrings explain the options:
 | `tests/validate_tauf_glv_brick.py` | The radiation of a fixed emitter in a brick with analytic GLV |
 | `tests/brick_suite.py` | The full shower in a brick with GLV, with effects switched on one by one ([results](claude_docs/brick_suite.md)) |
 | `tests/validate_emission_position.py` | Where the gluons appear ([derivation](claude_docs/emission_position.md)) |
-| `tests/validate_fsr_veto_pp.py` | The vacuum shower with Pythia's |
-| `tests/validate_pp_data.py` | pp events with data at 5.02 TeV ([results](claude_docs/pp_comparison.md)) |
+| `tests/validate_fsr_veto_pp.py` | The vacuum shower with Pythia's (not usable at the moment, like the hybrid mode) |
+| `tests/validate_pp_data.py` | pp events with data at 5.02 TeV; only the arms without Pythia's shower work at the moment ([results](claude_docs/pp_comparison.md)) |
 
 ## Code layout
 
@@ -274,14 +275,15 @@ and temperatures in GeV. Positions in the HepMC files are in mm.
 | Document in `claude_docs/` | Content |
 |---|---|
 | [`tauf_shower_overview.md`](claude_docs/tauf_shower_overview.md) | Introduction to the model, its relation to GLV, and its limits |
-| [`tauf_hybrid_summary.md`](claude_docs/tauf_hybrid_summary.md) | Current state: design decisions and open points |
+| [`tauf_hybrid_summary.md`](claude_docs/tauf_hybrid_summary.md) | Current state and design decisions |
+| [`open_points.md`](claude_docs/open_points.md) | Everything that is open |
 | [`HANDOFF_tauf_hybrid.md`](claude_docs/HANDOFF_tauf_hybrid.md), [`tauf_vacuum_shower.md`](claude_docs/tauf_vacuum_shower.md) | Details of the medium radiation and elastic scattering; of the vacuum radiation and the seam with Pythia |
 | [`running_coupling.md`](claude_docs/running_coupling.md) | Scales of the coupling, `ALPHA_MAX` and its fits |
 | [`recoil_schemes.md`](claude_docs/recoil_schemes.md), [`turning_emitter.md`](claude_docs/turning_emitter.md), [`emission_position.md`](claude_docs/emission_position.md) | Recoil, radiation of a parton that turns, where gluons appear |
 | [`subeikonal_terms_and_frames.md`](claude_docs/subeikonal_terms_and_frames.md), [`coherence_and_angular_ordering.md`](claude_docs/coherence_and_angular_ordering.md) | Kinematic cuts and frames; colour coherence |
 | [`thermal_direction.md`](claude_docs/thermal_direction.md) | The flow that thermalized partons pick up |
 | [`signed_delta_j.md`](claude_docs/signed_delta_j.md), [`signed_eec.md`](claude_docs/signed_eec.md) | Two analyses and their background subtraction |
-| [`event_storage.md`](claude_docs/event_storage.md), [`production_analysis_notes.md`](claude_docs/production_analysis_notes.md) | Open points of the output; advice for productions and analyses |
+| [`event_storage.md`](claude_docs/event_storage.md), [`production_analysis_notes.md`](claude_docs/production_analysis_notes.md) | Details of the output; advice for productions and analyses |
 
 ## Citation
 

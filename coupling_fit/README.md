@@ -13,8 +13,11 @@ python coupling_fit/run.py --out coupling_fit/output_X --ape-config coupling_fit
 python coupling_fit/compare.py coupling_fit/output coupling_fit/output_X --events 1200 --plot FILE.png
 ```
 
-With jets and without the soft-parton limit, the fits of the fixed coupling g (until 2026-12-23) took about 7 hours per 10000 events with 14 workers
-on an 8-core laptop, at three couplings. There are four values of ALPHA_MAX now, so expect more, and 5000 - 30000 events. Without jets and with the limit: 3 - 4 hours. The first fit comes after ~30 minutes.
+The preliminary fit with the present radiation gives ALPHA_MAX = 0.403 +- 0.087 from hadrons (2026-12-25, 10080 events): `claude_docs/running_coupling.md` section 7. It stopped short of
+`TARGET_ERROR`: the simulation still contributed 0.039.
+
+Expect many hours: the fits of the fixed coupling g (until 2026-12-23) took about 7 hours per 10000 events with 14 workers on an 8-core laptop, at three couplings, and there are four values of ALPHA_MAX now.
+The first fit comes after ~30 minutes.
 
 **Interruptions.** Ctrl-C, a closed terminal, a crash or a power failure cost at most the chunks in progress, about a minute of work per
 process. The same command continues. Workers never outlive the main process, and a chunk that crashes or hangs is tried twice and then
@@ -23,8 +26,7 @@ left out (`--retry-failed` tries it again).
 ## What it does
 
 1. Makes hard events in pp and in the medium of the saved, averaged hydro event, at ALPHA_MAX = 0.25, 0.33, 0.41 and 0.49 (`COUPLINGS`). The full model is used, with
-   the settings in `ape_config.yml`: since 2026-12-23 shells only (`SHOWER: False`, no ISR and MPI) with alpha_s(M_Z) = 0.118 at two loops, and since 2026-12-24 with the soft
-   form of N_0 (`N0_SOFT`). All cases share the same hard events and production points.
+   the settings in `ape_config.yml`: shells only (`SHOWER: False`, no ISR and MPI), alpha_s(M_Z) = 0.118 at two loops, and the soft form of N_0 (`N0_SOFT`). All cases share the same hard events and production points.
 2. Fits ALPHA_MAX after 600 events. If it is significantly outside of the simulated values, they move by one step of 0.08. Events at couplings that
    are still needed are kept.
 3. Adds events until the simulation contributes less than `TARGET_ERROR` to the error of ALPHA_MAX, or `MAX_EVENTS` is reached.
@@ -82,5 +84,5 @@ same bootstrap replicas, so its correlation is included; the data of different e
   (`TARGET_ERROR_JETS`).
 - **Not in the model:** medium response (the lost energy does not come back as a wake), which matters more for large R.
 
-About 4% of the hard events cannot be hadronized: one color tag is unmatched after `proximity_color`, and all of those examined contain a
-diquark. They are left out of pp and medium alike, as in `evolve_jet.py`.
+Events that cannot be hadronized are left out of pp and medium alike, as in `evolve_jet.py`. With shells only there are none. (With Pythia's shower, about 4%; all of those examined contain a diquark.)
+Hard scatterings with heavy quarks are rejected since 2026-12-28, so a fit from before cannot be continued with the present code.
