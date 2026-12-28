@@ -303,7 +303,7 @@ of GLV's negative region.
 - **No colour coherence between emitters.** Two partons close together radiate independently, in vacuum and in the medium. Angular ordering of vacuum radiation exists as an option but is off, because it is not part
   of a single-emitter calculation. How much of it survives in a medium is an open question.
 - **Double counting.** The part of $N_1$ that moves vacuum gluons in $k_\perp$ overlaps with the first elastic kick of those
-  gluons. In a 4 fm brick this is about 19% of $N_1$. It changes the shape in $k_\perp$, not the number of gluons.
+  gluons. In a 4 fm brick this was about 19% of $N_1$ when last measured, with an earlier choice of where gluons appear. It changes the shape in $k_\perp$, not the number of gluons.
   It is not corrected: the consistency of the shower comes first.
 - **Where gluons appear** is a matching prescription ($c_1 = 0.6$, varied between 0.4 and 1), not a prediction of GLV.
 - **The jets of a dijet do not balance exactly,** because the hard process takes up the recoil of vacuum radiation locally, in each jet. The asymmetry $A_J$ is about a third larger than if both jets were
@@ -315,7 +315,7 @@ of GLV's negative region.
 - **Energy range.** The productions so far limit the hard scattering to $\hat p_T < 360$ GeV, so jets near and above that are
   incomplete. This is a choice in the configuration. $N_1$ itself has no upper limit in energy since it is integrated directly.
 - **Remaining frame dependence.** With transverse flow, one part of T4, proportional to $(\mathbf k\cdot\mathbf u)^2$, does not transform
-  as it should. $N_1$ then varies with rapidity by up to 15%, against about 4% for T1 alone. We are checking the derivation.
+  as it should. $N_1$ then varies with rapidity by up to 15%, against about 4% for T1 alone. The derivation has to be checked.
 
 ## 7. Status
 
