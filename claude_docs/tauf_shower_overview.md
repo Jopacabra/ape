@@ -1,25 +1,25 @@
 # A formation-time ordered jet shower built on first-order GLV
 
 An overview for colleagues: what the model is, why we built it, how closely it corresponds to analytic GLV, and where it stops
-being reliable. It describes the code in APE as of 17 December 2026 (branch `tauf_shower`).
+being reliable. It describes the code in APE as of 28 December 2026 (branch `tauf_shower`). The brick numbers of section 4 were made on 17 - 22 December with a fixed coupling,
+$g = 2$, for the radiation of one fixed emitter; `brick_suite.md` has the current ones.
 
 ## 1. Summary
 
 We built a parton shower for jets in a quark-gluon plasma in which vacuum and medium-induced radiation come from the same kind of
 calculation, a single emitter at first order in opacity (GLV, N = 1). Both are ordered by the same clock, the formation time.
 
-- **Early radiation**, which forms before the medium exists, is made by Pythia.
-- **Later radiation** is made by our shower. Each parton carries a table of how many gluons it is expected to radiate, in cells of
+- **All radiation is made by our shower**, starting from the partons of the hard scattering. Each parton carries a table of how many gluons it is expected to radiate, in cells of
   transverse momentum, azimuth and energy. The table holds the vacuum spectrum $N_0$ and collects the medium-induced spectrum $N_1$
   along the parton's path. A cell is turned into actual gluons only once they have had time to form.
 - **Elastic scattering** acts on every parton in between, with the same scattering centres as the radiation.
+- **A second mode** leaves the radiation that forms before the medium exists to Pythia (section 3.4). It needs work at present.
 
 For a fixed emitter in a uniform brick, the mean number of gluons the shower emits **equals the N = 1 result exactly, cell by cell,
 wherever the accumulated probability is positive**. The exception is gluons that would need longer than the medium to form. There
 N = 1 GLV is negative, and a Monte Carlo cannot emit a negative number of gluons. Section 4 quantifies this.
 
-**Status:** the radiation algorithm is validated in a brick with the exact kernel, and the vacuum shower at parton level in pp.
-There are no analysed results in a realistic medium yet. A large production with the current code is still to be made (section 7).
+**Status:** the radiation algorithm is validated in a brick, and the coupling to the medium has a preliminary fit to $R_{AA}$. A large production with the current code is still to be made (section 7).
 
 ## 2. Why we built it
 
@@ -44,15 +44,16 @@ with Pythia to find errors, but do not tune to it.
 
 ### 3.1 What happens to an event
 
-1. Pythia generates the hard scattering and its shower. Final-state emissions that would form after the medium starts, at proper time
-   $\tau_0$ (0.37 fm in our PbPb setup), are vetoed.
-2. Each remaining parton gets its table of cells, filled once with the $N_0$ that the veto removed.
+1. Pythia generates the hard scattering, of light quarks, gluons and photons. Its own shower, initial-state radiation and multiparton interactions are off.
+2. Each parton gets its table of cells, filled once with $N_0$. The cells collect $N_1$ once the medium exists, at $\tau_0$ (0.37 fm in our PbPb setup). Radiation that forms earlier is pure
+   vacuum radiation.
 3. The parton moves through the hydrodynamic medium in steps of 0.1 fm. Each step adds the local $N_1$ to the cells and applies
    elastic kicks.
 4. When a cell's gluons have had time to form, their number is drawn from a Poisson distribution and the cell is emptied. The gluons
    start where they formed, earlier on the parent's path, and the parent recoils. Every emitted parton gets its own table and is evolved
    in the same way.
-5. When the parton leaves the medium, all remaining cells are released. Hadronization follows.
+5. A parton that has become soft in the rest frame of the fluid thermalizes: it moves with the fluid to the end of the medium.
+6. When a parton leaves the medium, all remaining cells are released. Hadronization follows.
 
 For the pp reference, the same partons go through the same vacuum shower without a medium. Errors of the shower model then largely
 cancel in ratios such as $R_{AA}$.
@@ -66,18 +67,20 @@ integrals are done in closed form, so it is evaluated directly during event gene
 - **Formation time:** $\tau_f = 2\omega/k_\perp^2$, with $\omega = xE$ the gluon's energy.
 - **Release:** a cell is released every $2\pi\tau_f$ of path (section 4.3 explains why).
 - **Position:** the gluon appears $c_1\tau_f$ after its source ($c_1 = 0.6$), on the parent's recorded path. The source of $N_1$ is the centre of the window's
-  scattering centres, that of $N_0$ the creation of the parton (`emission_position.md`; before 2026-12-24, $c_1 = 1$ after the opening of the window). The release
-  only decides that there is an emission.
+  scattering centres, that of $N_0$ the creation of the parton (`emission_position.md`). The release only decides that there is an emission.
 - **Direction:** when the parent turns, every step adds its radiation around the parent's direction in that step, in cells that are fixed in the lab.
-  $N_0$ follows the parent until it forms. (Since 2026-12-24. The numbers of section 4 are from before.)
+  $N_0$ follows the parent until it forms.
 - **Recoil:** in the fluid's rest frame, the parent loses exactly the gluon's energy. The scattering centres are static, so they absorb the
-  momentum that is left over, about $1/\tau_f$, but no energy. Elastic scattering follows the same rule.
+  momentum that is left over, about $1/\tau_f$, but no energy. Elastic scattering follows the same rule. For vacuum radiation, the hard process takes the place of the
+  centres. $N_0$ and $N_1$ interfere, so every emission shares its recoil between the two, in proportion to $N_0 : N_1$ in its cell.
 - **No reset:** an emission changes the parent's momentum but does not restart its interference. Emissions are independent.
 - **Cells are fixed in $\omega$**, not $x$, so recoil does not move gluons between cells.
 - **Flow:** the spectrum is evaluated in the frame where the fluid has no velocity along the parton. Transverse flow makes the
   radiation anisotropic.
 - **Scattering rate:** the inverse mean free path $1/\lambda_g$ of the radiated gluon on thermal quarks and gluons, with Debye mass
-  $\mu = gT\sqrt{1+N_f/6}$, $N_f = 2$ and fixed $g = 2$ ($\alpha_s \approx 0.32$).
+  $\mu = gT\sqrt{1+N_f/6}$, $N_f = 2$.
+- **Coupling:** one running coupling at two loops, $\alpha_s(M_Z) = 0.118$, at every vertex. At the emission it depends on the gluon's $k_\perp^2$, as in $N_0$. The exchange with the medium has
+  $\alpha_s(q^2)$, frozen at $\alpha_{\max}$ (`ALPHA_MAX`), the free parameter of the model (`running_coupling.md`).
 
 ### 3.3 Vacuum radiation
 
@@ -85,24 +88,23 @@ $$
 \frac{dN_0}{dx\,dk_\perp^2} = \frac{\alpha_s(k_\perp^2)}{2\pi}\,\frac{P(x)}{k_\perp^2}
 $$
 
-- $P(x)$ are the full leading-order splitting kernels. For soft gluons they reduce to the GLV vacuum term, $2C_R/x$. With the soft form
-  everywhere, hard emissions are far too frequent.
-- The coupling runs as in Pythia, so the spectrum is continuous where Pythia hands over.
-- $g\to q\bar q$ is included, in vacuum only.
+- $P(x) = 2C_R/x$, the soft limit, as in $N_1$. Both spectra are then the same approximation, and $N_1$ moves exactly the gluons that $N_0$ contains. For the emission of a quark this
+  overestimates hard gluons. $g\to q\bar q$ has no soft limit and is left out. (The mode with Pythia's shower uses the full kernels.)
+- The coupling runs with $k_\perp$, which needs a lower limit, 0.65 GeV. In the medium, both spectra end at the larger of this and $\mu$. Vacuum gluons below $\mu$ wait until the medium has cooled.
 - $N_0$ is released with the first window, as the sum $N_0+N_1$. Negative $N_1$ then removes real vacuum gluons.
 - Each new parton is a complete GLV emitter from its birth, with full $N_0$ and $N_1$. That its own branching took time is a known limitation
   of iterating a single-emitter calculation.
 
-### 3.4 The boundary with Pythia
+### 3.4 Optional: Pythia's shower before the medium
 
-An emission belongs to Pythia if it forms before $\tau_0$, and to our shower otherwise. It forms at
+In this mode, an emission belongs to Pythia if it forms before $\tau_0$, and to our shower otherwise. It forms at
 
 $$
 x^\mu_{\rm form} = x^\mu_{\rm birth} + \frac{2\hbar c\,p^\mu}{Q^2},
 $$
 
 with $p^\mu$ and $Q^2$ the momentum and virtuality of the branching pair. The cut is made in proper time, so it does not depend on
-rapidity. Pythia's veto and our fill use the same code, because any difference would count emissions twice or leave a gap.
+rapidity. Pythia's veto and our fill use the same code, because any difference would count emissions twice or leave a gap. The mode is not usable at the moment (`open_points.md`).
 
 ### 3.5 Elastic scattering
 
@@ -112,18 +114,7 @@ loss to recoiling medium partons.
 
 ### 3.6 Computing cost
 
-Two runs side by side with 6 worker processes each, for dijets with $\hat p_T$ = 1 - 360 GeV in 30 - 50% PbPb, produce 0.86 events per
-second on a 16-thread desktop machine. Before 17 December it was 0.36, so production is 2.4 times faster. None of the changes is an
-approximation to the physics:
-
-- **Pythia** is initialized once per run and reseeded for every event, instead of being initialized again for each of them.
-- **The medium** is interpolated directly at single points, with the same trilinear formula as before.
-- **The spectrum** $N_1$ uses a faster evaluation of the cosines, with the same integration nodes.
-- **The boundary with Pythia** is calculated once per parton and reused. Veto and fill still share one implementation.
-
-For the same hard events, old and new code agree to $4\times10^{-14}$ in all 1.3 million numbers of 14 complete events, from the partons to
-the sums over hadrons. The hard events themselves are different ones for a given seed, but come from the same distribution:
-initialization could affect it only through Pythia's estimate of the maximum cross section, which was never exceeded in $10^8$ trials.
+A dijet in 30 - 50% PbPb takes a few seconds on one core, most of it for $N_1$. The pp reference takes much less.
 
 ## 4. Correspondence to analytic GLV
 
@@ -237,22 +228,19 @@ long formation times mean large $\omega$. With medium radiation alone, the showe
 With $N_0$ present, the negative $N_1$ has something to act on. The excess in radiated energy, relative to the energy in $N_1$ (full
 spectrum, 100 GeV), becomes:
 
-| $L$ [fm] | $N_1$ alone, quark | $N_1$ alone, gluon | $N_0+N_1$, quark | $N_0+N_1$, gluon | gluon before 22 December |
-|---|---|---|---|---|---|
-| 2 | 17% | 9% | 0% | 0% | 8% |
-| 4 | 15% | 8% | 0% | 0% | 8% |
-| 6 | 12% | 6% | 0% | 0% | 7% |
+| $L$ [fm] | $N_1$ alone, quark | $N_1$ alone, gluon | $N_0+N_1$, quark | $N_0+N_1$, gluon |
+|---|---|---|---|---|
+| 2 | 17% | 9% | 0% | 0% |
+| 4 | 15% | 8% | 0% | 0% |
+| 6 | 12% | 6% | 0% | 0% |
 
 The shower then reproduces $N_0+N_1$ completely, including the suppression that a medium-only shower has to discard.
 
 For gluons this needs both spectra to end at $x = 1/2$. The two gluons of $g\to gg$ are identical, and we follow the harder one as the
-emitter, with its clock. $N_0$ always stopped there, but until 22 December 2026 $N_1$ extended to $x\to1$, where its negative part found
-no vacuum radiation. The reasoning is in `tauf_vacuum_shower.md`, section 3. In the 4 fm brick, the truncation takes away 2% of the
+emitter, with its clock. The tables of section 4.4 are from before $N_1$ was limited in this way. The reasoning is in `tauf_vacuum_shower.md`, section 3. In the 4 fm brick, the truncation takes away 2% of the
 gluons in $N_1$ and 15% of their energy.
 
-These numbers are expectation values for a fixed emitter, with $N_0$ in the cells from the start ($\tau_0=0$). With $\tau_0$ = 0.37 fm, 0.5%
-is left for quarks at 2 fm and nothing changes otherwise. The scale handed over by Pythia removes $N_0$ from further cells
-and can leave more negative $N_1$ uncompensated.
+These numbers are expectation values for a fixed emitter, with $N_0$ in the cells from the start.
 
 ### 4.6 Where we differ from textbook GLV
 
@@ -278,7 +266,7 @@ of GLV's negative region.
 | Limits on $k_\perp$, $x$, $q$ | Set by the parton's energy $E$ | The same kind of limits, set by the energy in the fluid's rest frame. This makes them independent of rapidity |
 | Scattering centres | One species | Thermal quarks and gluons, each with its colour factor |
 | Medium | Static or simple expansion | Local temperature and flow from hydrodynamics |
-| Vacuum term | Soft, fixed coupling | Full splitting kernels, running coupling |
+| Vacuum term | Soft, fixed coupling | Soft, running coupling |
 | Several emissions | Independent (Poisson) | Independent, but with recoil, and every gluon radiates in turn |
 
 ## 5. Benefits
@@ -290,9 +278,7 @@ of GLV's negative region.
 - **One space-time picture.** Every parton has a birth point. Vacuum gluons formed in the medium scatter and radiate there, and gluons
   formed outside do not.
 - **Little freedom to tune.** The medium coupling is the main parameter. The other scales are derived or are labelled model choices,
-  varied to estimate uncertainty.
-- **A consistent boundary with Pythia.** Moving it from 0.1 to 0.6 fm changes the parton-level jet multiplicity and mass by only a few
-  percent.
+  varied to estimate uncertainty. The most important one is the lower limit of $k_\perp$ in vacuum radiation.
 - **Radiation and elastic scattering see the same medium**, with one set of centres and cross sections and one momentum cutoff.
 - **Flow is included** in the radiation and in the elastic kicks.
 
@@ -307,22 +293,22 @@ of GLV's negative region.
 - **Soft gluon approximation.** $N_1$ is used up to large $x$, where it is not justified. At $L = 4$ fm, $x > 1/2$ carries 14% of the
   energy in $N_1$ at 100 GeV and 25% at 20 GeV. For gluons this part is cut off (section 4.5).
 - **Static centres.** There is no recoil of the medium, no medium response, and no absorption of thermal gluons.
-- **Massless $N_1$.** There is no dead cone for heavy quarks. In vacuum, soft gluons off heavy quarks stay with Pythia even when they
-  form late.
+- **Massless partons.** There is no dead cone, so hard scatterings with heavy quarks are left out.
 
 ### From turning it into a shower
 
 - **Independent emission** is a choice. N = 1 does not say how one emission affects the interference of the next.
-- **No colour coherence between emitters.** Angular ordering of vacuum radiation exists as an option but is off, because it is not part
+- **Every daughter radiates as a complete emitter from its birth.** That its own branching took time is not taken into account. Wide-angle radiation, and with it the rate of jets in pp, then depends
+  on the lower limit of $k_\perp$.
+- **No colour coherence between emitters.** Two partons close together radiate independently, in vacuum and in the medium. Angular ordering of vacuum radiation exists as an option but is off, because it is not part
   of a single-emitter calculation. How much of it survives in a medium is an open question.
-- **Leftover negative probability** is discarded, mostly for energetic gluon parents (section 4.5).
 - **Double counting.** The part of $N_1$ that moves vacuum gluons in $k_\perp$ overlaps with the first elastic kick of those
   gluons. In a 4 fm brick this is about 19% of $N_1$. It changes the shape in $k_\perp$, not the number of gluons.
-  Correcting it is pinned indefinitely: the consistency of the shower comes first. We keep watching its size.
-- **Two couplings.** $N_0$ runs, $N_1$ is fixed, so their interference is not at one consistent coupling.
-- **Energy in vacuum branchings** is not conserved exactly, because all partons are on shell and there is no partner to take up the recoil.
-  A vacuum cascade gains 2% at 50 GeV and 5% at 10 GeV. Medium-induced emissions conserve energy in the fluid's rest frame.
-- **Splitting $g\to q\bar q$** is not modified by the medium.
+  It is not corrected: the consistency of the shower comes first.
+- **Where gluons appear** is a matching prescription ($c_1 = 0.6$, varied between 0.4 and 1), not a prediction of GLV.
+- **The jets of a dijet do not balance exactly,** because the hard process takes up the recoil of vacuum radiation locally, in each jet. The asymmetry $A_J$ is about a third larger than if both jets were
+  corrected together at the end.
+- **The scales of the coupling** are choices at this order.
 
 ### From the implementation
 
@@ -335,26 +321,16 @@ of GLV's negative region.
 
 | Part | State |
 |---|---|
-| Radiation algorithm against N = 1 | Validated in a brick at rest with the exact kernel |
+| Radiation algorithm against N = 1 | Validated in a brick at rest, also with $N_0$, recoil and elastic scattering switched on one by one (`brick_suite.md`) |
 | Elastic scattering | Implemented; moments and limits tested |
-| Boundary with Pythia | Implemented and tested |
-| Vacuum shower | Tested at parton level in pp |
-| Evaluation of $N_1$ | Direct integration, within 0.1% of independent 2D integration in the brick. Replaces a neural network that was about 7% too large there |
-| Speed | 2.4 times faster since 17 December, with the same results (section 3.6) |
-| Realistic medium | **No analysed results yet.** A large production with the current code is still to be made. In events from before medium-induced emissions conserved energy (17 December), partons lose too little. Anything from before 16 December used a wrong normalization of $N_1$ and has to be redone |
+| Evaluation of $N_1$ | Direct integration, within 0.1% of independent 2D integration in the brick |
+| pp | Compared with data at 5.02 TeV. The result depends strongly on the lower limit of $k_\perp$, and no value describes the fragmentation function (`pp_comparison.md`). It is what a minimal cascade predicts; nothing is tuned to it |
+| Coupling | Preliminary fit to $R_{AA}$ of charged hadrons in 30 - 50% PbPb: $\alpha_{\max}$ = 0.40 ± 0.09. Jets prefer 0.32 ± 0.03, compatible within errors (`running_coupling.md`) |
+| Realistic medium | No large production with the current code yet |
+| Pythia's shower before the medium | Tested at parton level in pp with an earlier version. Not usable at the moment |
 
-**Comparison with Pythia in pp.** Parton-level jets (anti-$k_T$, $R = 0.4$, $p_T$ = 40 - 160 GeV) have 1.2 - 1.3 times Pythia's
-multiplicity and about 1.15 - 1.2 times its mean mass. The likely reason is wide-angle radiation: a single GLV emitter fills its whole
-forward hemisphere, while Pythia divides each colour dipole between its two ends. With the sharp virtuality limit used
-until 2026-12-24, varying it by a factor of two moved the multiplicity between 0.8 and 1.5 times Pythia's. That limit is gone; these numbers predate this and a
-small change in the limits of $N_0$ that mainly affects forward partons.
-
-**Next steps**
-
-1. Make a large production in a realistic medium, then check energy loss and diagnostics.
-2. Fit the coupling again: $N_1$ of gluons ends at $x = 1/2$ since 22 December 2026 and carries less energy.
-3. Settle the $(\mathbf k\cdot\mathbf u)^2$ term.
-4. Decide on angular ordering.
+Everything that is open or planned is listed in `open_points.md`. The main items for the physics: the lower limit of $k_\perp$, the $(\mathbf k\cdot\mathbf u)^2$ term, whether vacuum radiation follows a
+turning emitter in QCD, and the uncertainties from $c_1$ and the scales of the coupling.
 
 ## 8. Reproducing the checks and reading further
 
@@ -364,20 +340,22 @@ From the root of the repository:
 # Brick comparison with N = 1 (about 3.5 min; add --plot FILE.png for a figure)
 python tests/validate_tauf_glv_brick.py --nsub 32 --events 300
 
-# Maintained tests
-python -m unittest tests.test_plasma tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells
+# The whole shower in a brick, effects switched on one by one
+python tests/brick_suite.py list
 ```
 
 The tables over path length and the comparison with $N_0$ apply the same release schedule to the exact spectrum, with the functions of
 the brick script. The normalization check in section 4.1 also used the exact kernel. Its counterpart in the test suite,
 `TestNormalization`, uses `radiation.py` and agrees within 0.5%.
 
-| Topic | Where |
+| Topic | Where (`claude_docs/`) |
 |---|---|
-| Design decisions and open points | `claude_docs/tauf_hybrid_summary.md` |
-| Radiation and elastic scattering in detail | `claude_docs/HANDOFF_tauf_hybrid.md` |
-| Vacuum shower and the boundary with Pythia | `claude_docs/tauf_vacuum_shower.md` |
-| Frames, kinematic limits, sub-eikonal terms | `claude_docs/subeikonal_terms_and_frames.md` |
+| Design decisions | `tauf_hybrid_summary.md` |
+| Open points | `open_points.md` |
+| Radiation and elastic scattering in detail | `HANDOFF_tauf_hybrid.md` |
+| Vacuum radiation and the boundary with Pythia | `tauf_vacuum_shower.md` |
+| Coupling, recoil, position and direction of the gluons | `running_coupling.md`, `recoil_schemes.md`, `emission_position.md`, `turning_emitter.md` |
+| Frames, kinematic limits, sub-eikonal terms | `subeikonal_terms_and_frames.md` |
 | The algorithm | `ShellAccumulator` in `plasma_interaction.py` |
 
 **References**
