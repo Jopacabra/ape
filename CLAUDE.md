@@ -41,8 +41,8 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (244 tests, ~2-4 min). test_fsr_veto hangs since 40f7142, see "Test status" below: leave it out and run its classes other than TestInPythia
-python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_brick_suite tests.test_plotting -v
+# Maintained tests (249 tests, ~2-4 min). test_fsr_veto hangs since 40f7142, see "Test status" below: leave it out and run its classes other than TestInPythia
+python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_brick_suite tests.test_plotting tests.test_docs -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
 

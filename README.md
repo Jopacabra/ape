@@ -233,7 +233,7 @@ The unit tests take about 5 minutes. They read the configuration as well, here t
 export APE_CONFIG=$PWD/config.yml
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler \
     tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output \
-    tests.test_run_setup tests.test_brick_suite tests.test_plotting
+    tests.test_run_setup tests.test_brick_suite tests.test_plotting tests.test_docs
 ```
 
 **Known failures.** `tests.test_fsr_veto` is not in the list because one of its tests does not end since heavy quarks and diquarks are not allowed; three tests in `tests.test_vacuum_shells` fail for the same reason.
