@@ -18,9 +18,11 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config  # noqa: E402
+import event_pipeline  # noqa: E402
 import hard_particles  # noqa: E402
 import plasma_interaction  # noqa: E402
 import pythia  # noqa: E402
+import vacuum_shower  # noqa: E402
 
 HBARC = 0.1973269804
 ORIGIN = (0.0, 0.0, 0.0, 0.0)
@@ -153,6 +155,30 @@ class TestLineage(unittest.TestCase):
             pythia.ApeUserHooks(fsr_mode="veto")
 
 
+class TestSpecies(unittest.TestCase):
+    """What pythia.scattering accepts: light quarks, gluons, photons, and diquarks as beam remnants only."""
+
+    def test_entries(self):
+        beams = [FakeParticle(90, -11), FakeParticle(2212, -12), FakeParticle(2212, -12)]
+        light = [FakeParticle(21, -21), FakeParticle(-3, -21), FakeParticle(21, 23), FakeParticle(-3, 23)]
+        self.assertIsNone(pythia.disallowed(beams + light))
+        for pid in (2101, -2101, 3303):
+            self.assertIsNone(pythia.disallowed(beams + light + [FakeParticle(pid, 63)]))
+            self.assertEqual(pythia.disallowed(beams + light + [FakeParticle(pid, 33)]), pid)
+        for pid in (4, -5, 11, 443, 4101, 9940003):
+            self.assertEqual(pythia.disallowed(beams + light + [FakeParticle(pid, 63)]), pid)
+        # c cbar -> g g: only the incoming partons are heavy
+        self.assertEqual(pythia.disallowed(beams + [FakeParticle(4, -21), FakeParticle(-4, -21), FakeParticle(21, 23), FakeParticle(21, 23)]), 4)
+
+    def test_same_flavours_as_the_shells(self):
+        """The veto takes g -> q qbar from Pythia, and the shells refill it: both need the same flavours."""
+        self.assertEqual(vacuum_shower.FLAVOURS, tuple(range(1, len(vacuum_shower.FLAVOURS) + 1)))
+        for f in vacuum_shower.FLAVOURS:
+            self.assertTrue(hard_particles.allowed_in_event(f, 23) and hard_particles.allowed_in_event(-f, 23))
+        py = pythia.make_hard_pythia(pythia.ApeUserHooks(), do_shower=True)
+        self.assertEqual(py.settings.mode("TimeShower:nGluonToQuark"), len(vacuum_shower.FLAVOURS))
+
+
 class TestInPythia(unittest.TestCase):
     KW = dict(pThatmin=50.0, pThatmax=200.0, type="dijet", do_shower=True, y_min=0.0, y_max=1.0, boost_min=0.0,
               boost_max=1.0, t=0.0, x=1.0, y=-2.0, z=0.0)
@@ -160,6 +186,20 @@ class TestInPythia(unittest.TestCase):
     @staticmethod
     def rows(event):
         return [(p.id, p.status, p.px, p.py, p.pz, p.col, p.acol, p.mother1, p.mother2) for p in event.particles]
+
+    def test_remnants_and_no_heavy_quarks(self):
+        """Diquarks from the protons are kept as spectators, with ISR and MPI on or off, and nothing heavier than s appears."""
+        for switches in (dict(isr=False, mpi=False), dict(isr=True, mpi=True)):
+            diquarks = 0
+            for seed in range(1, 31):
+                ev, _ = pythia.scattering(seed=seed, fsr_tauf_veto=True, tau0=0.37, **dict(self.KW, **switches))
+                for p in ev.particles:
+                    self.assertIn(abs(p.id), (1, 2, 3, 21, 22, 90, 2212) if abs(p.status) != 63 else
+                                  (1, 2, 3, 21, 1103, 2101, 2103, 2203, 3101, 3103, 3201, 3203, 3303))
+                    if abs(p.id) > 1000 and abs(p.id) != 2212:
+                        diquarks += 1
+                        self.assertFalse(event_pipeline.should_evolve(p))
+            self.assertGreater(diquarks, 0)
 
     def test_infinite_tau0_reproduces_unvetoed_shower(self):
         for seed in (1, 2, 3):

@@ -11,6 +11,7 @@ import pyhepmc
 import config
 import coupling
 import hard_particles
+import vacuum_shower
 from formation import formation_point, proper_time
 
 
@@ -293,6 +294,11 @@ def make_hard_pythia(hooks, pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config
             pythia_process.readString("PartonLevel:ISR = off")
         if not mpi:
             pythia_process.readString("PartonLevel:MPI = off")
+        # No heavy quarks: g -> q qbar of the final-state shower has the flavours of the shells, so that veto and fill agree, and ISR and
+        # MPI take no others from the proton. MPI can still make heavy pairs and onia: scattering() rejects those events.
+        n_flavours = len(vacuum_shower.FLAVOURS)
+        for setting in ("TimeShower:nGluonToQuark", "SpaceShower:nQuarkIn", "MultipartonInteractions:nQuarkIn"):
+            pythia_process.readString(f"{setting} = {n_flavours}")
         if config.constants.ALPHA_S != "one_loop":  # The final-state shower has the coupling and the cutoff of the shells (coupling.py). ISR and MPI keep theirs
             pythia_process.readString(f"TimeShower:alphaSvalue = {coupling.RUNNING.alpha_mz}")
             pythia_process.readString(f"TimeShower:alphaSorder = {coupling.RUNNING.loops}")
@@ -392,6 +398,11 @@ def source_frames(event):
             for i, (key, _) in scatterings.items()}
 
 
+def disallowed(record):
+    """PID of the first entry of the event record that a hard event may not have (hard_particles.allowed_in_event), or None."""
+    return next((p.id() for p in record if not hard_particles.allowed_in_event(p.id(), p.status())), None)
+
+
 def ape_partons(record, hooks, origin):
     """
     Convert a Pythia event record to a list of hard_particles.Particle, one per entry. With the formation-time veto on,
@@ -486,26 +497,14 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
 
         # Set if we're using the event record or the process record
         if pythia_process.event.size() == 0:
-            num_particles_hist = pythia_process.process.size()
             record = pythia_process.process
         else:
-            num_particles_hist = pythia_process.event.size()
             record = pythia_process.event
 
-        # Confirm that our event only has particles we can handle
-        bad_particle = False
-        allowed_partons = list(hard_particles._PARTICLE_SPECIES.keys())
-        for i in np.arange(0, num_particles_hist):
-            p = record[i]
-            if (p.status() > 0):  # and p.isHadron() and p.isCharged():
-                current_pid = p.id()
-                if current_pid not in allowed_partons:
-                    logging.debug("Disallowed particle: {}, Skipping event:{}".format(current_pid,
-                                                                                         iEvent))
-                    bad_particle = True
-                    break
-
-        if bad_particle:
+        # Confirm that our event only has particles we can handle. Incoming and intermediate ones too: all become Particles
+        bad = disallowed(record)
+        if bad is not None:
+            logging.debug("Disallowed particle: {}, Skipping event:{}".format(bad, iEvent))
             continue
 
         success = True  # Breaks the while loop

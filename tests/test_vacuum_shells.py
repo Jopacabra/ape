@@ -386,7 +386,7 @@ class TestRelease(VacuumCase):
         """Vacuum gluons appear where formation.py says that they form, computed from their actual momenta."""
         rng = np.random.default_rng(12)
         n = 0
-        for pid in (21, 1, 5):
+        for pid in (21, 1, 3):
             for _ in range(100):
                 p = parton(pid, 60.0, (1.0, 0.2, 0.3))
                 birth, p0 = p.coords_cart, p.p3.copy()

@@ -119,6 +119,7 @@ def snapshot_hooks(shells=False, **kw):
 
     class SnapshotHooks(pythia.ApeUserHooks):
         partons = ()
+        allowed = True  # as in pythia.scattering, for every arm: all see the same hard processes, without heavy quarks
         ape_event = None
 
         def canVetoPartonLevel(self):
@@ -127,10 +128,9 @@ def snapshot_hooks(shells=False, **kw):
         def doVetoPartonLevel(self, event):
             self.partons = [(p.px(), p.py(), p.pz(), p.e(), True) for p in event
                             if p.isFinal() and abs(p.eta()) < ETA_PART]
-            if shells:  # None if there are particles that ape does not know (leptons), as in pythia.scattering
-                known = all(p.id() in hard_particles._PARTICLE_SPECIES for p in event)
-                self.ape_event = hard_particles.EventRecord(
-                    particles=pythia.ape_partons(event, self, self.origin)) if known else None
+            self.allowed = pythia.disallowed(event) is None
+            if shells and self.allowed:
+                self.ape_event = hard_particles.EventRecord(particles=pythia.ape_partons(event, self, self.origin))
             return False
 
     return SnapshotHooks(**kw)
@@ -176,7 +176,7 @@ def worker(task):
         for i in range(n_per_block):
             # Same seed in every arm: identical hard process, independent of what the shower consumed before
             py.rndm.init(1 + block * n_per_block + i)
-            if not py.next() or (shells is not None and hooks.ape_event is None):
+            if not py.next() or not hooks.allowed:
                 out["failed"][ib] += 1
                 continue
             w = py.infoPython().weight()

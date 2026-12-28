@@ -18,8 +18,8 @@ from coupling import alpha_s
 
 CA, CF, TR = 3.0, 4.0 / 3.0, 0.5
 
-FLAVOURS = (1, 2, 3, 4, 5)  # TimeShower:nGluonToQuark = 5
-MASSES = {1: 0.33, 2: 0.33, 3: 0.5, 4: 1.5, 5: 4.8, 21: 0.0}  # Pythia's m0
+FLAVOURS = (1, 2, 3)  # of g -> q qbar. Pythia's showers get the same ones (pythia.make_hard_pythia): one side alone would leave a gap or a double count at the seam
+MASSES = {1: 0.33, 2: 0.33, 3: 0.5, 21: 0.0}  # Pythia's m0
 
 
 KT_FLOOR = config.constants.N0_KT_FLOOR  # [GeV] Lowest allowed infrared cutoff

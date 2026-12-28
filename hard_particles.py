@@ -24,7 +24,7 @@ _PARTICLE_SPECIES: dict[int, dict[str, float | int | str]] = {
     -2: {"name": "ubar", "m": 0.00216, "m0":0.330},
     3: {"name": "s", "m": 0.0934, "m0":0.500},
     -3: {"name": "sbar", "m": 0.0934, "m0":0.500},
-    # Heavy quarks
+    # Heavy quarks -- not allowed: the radiation is massless
     # 4: {"name": "c", "m": 1.50000, "m0": 1.50000},
     # -4: {"name": "cbar", "m": 1.50000, "m0": 1.50000},
     # 5: {"name": "b", "m": 4.80000, "m0": 4.80000},
@@ -40,26 +40,37 @@ _PARTICLE_SPECIES: dict[int, dict[str, float | int | str]] = {
     90: {"name": "event", "m": None, "m0": 0.0},
     # Beam hadrons
     2212: {"name": "p+", "m": None, "m0": 0.93827},
-    # Diquark states -- beam remnants -- Only have pythia constituent quark masses -- no longer accepted
-    # 1103: {"name": "dd_1", "m": None, "m0": 0.77133},
-    # -1103: {"name": "dd_1bar", "m": None, "m0": 0.77133},
-    # 2101: {"name": "ud_0", "m": None, "m0": 0.57933},
-    # -2101: {"name": "ud_0bar", "m": None, "m0": 0.57933},
-    # 2103: {"name": "ud_1", "m": None, "m0": 0.77133},
-    # -2103: {"name": "ud_1bar", "m": None, "m0": 0.77133},
-    # 2203: {"name": "uu_1", "m": None, "m0": 0.77133,},
-    # -2203: {"name": "uu_1bar", "m": None, "m0": 0.77133,},
-    # 3101: {"name": "sd_0", "m": None, "m0": 0.80473},
-    # -3101: {"name": "sd_0bar", "m": None, "m0": 0.80473},
-    # 3103: {"name": "sd_1", "m": None, "m0": 0.92953},
-    # -3103: {"name": "sd_1bar", "m": None, "m0": 0.92953},
-    # 3201: {"name": "su_0", "m": None, "m0": 0.80473},
-    # -3201: {"name": "su_0bar", "m": None, "m0": 0.80473},
-    # 3203: {"name": "su_1", "m": None, "m0": 0.92953},
-    # -3203: {"name": "su_1bar", "m": None, "m0": 0.92953},
-    # 3303: {"name": "ss_1", "m": None, "m0": 1.09361},
-    # -3303: {"name": "ss_1bar", "m": None, "m0": 1.09361},
+    # Diquarks -- only as beam remnants (see allowed_in_event), which are never evolved -- Only have pythia constituent quark masses
+    1103: {"name": "dd_1", "m": None, "m0": 0.77133},
+    -1103: {"name": "dd_1bar", "m": None, "m0": 0.77133},
+    2101: {"name": "ud_0", "m": None, "m0": 0.57933},
+    -2101: {"name": "ud_0bar", "m": None, "m0": 0.57933},
+    2103: {"name": "ud_1", "m": None, "m0": 0.77133},
+    -2103: {"name": "ud_1bar", "m": None, "m0": 0.77133},
+    2203: {"name": "uu_1", "m": None, "m0": 0.77133,},
+    -2203: {"name": "uu_1bar", "m": None, "m0": 0.77133,},
+    3101: {"name": "sd_0", "m": None, "m0": 0.80473},
+    -3101: {"name": "sd_0bar", "m": None, "m0": 0.80473},
+    3103: {"name": "sd_1", "m": None, "m0": 0.92953},
+    -3103: {"name": "sd_1bar", "m": None, "m0": 0.92953},
+    3201: {"name": "su_0", "m": None, "m0": 0.80473},
+    -3201: {"name": "su_0bar", "m": None, "m0": 0.80473},
+    3203: {"name": "su_1", "m": None, "m0": 0.92953},
+    -3203: {"name": "su_1bar", "m": None, "m0": 0.92953},
+    3303: {"name": "ss_1", "m": None, "m0": 1.09361},
+    -3303: {"name": "ss_1bar", "m": None, "m0": 1.09361},
 }
+
+
+def allowed_in_event(pid: int, status: int) -> bool:
+    """
+    Whether an entry of Pythia's event record, of any status, may be in a hard event. Diquarks only as beam remnants (status 63):
+    they are spectators that carry colour and momentum to the hadronization, and are not evolved.
+    """
+    if 1000 < abs(pid) < 10000 and abs(pid) // 10 % 10 == 0:  # diquark
+        return pid in _PARTICLE_SPECIES and abs(status) == 63
+    return pid in _PARTICLE_SPECIES
+
 
 @dataclass(frozen=True, slots=True)
 class ParticleDelta:
