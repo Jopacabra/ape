@@ -154,7 +154,7 @@ gluon has formed. The first term is new (Gunion-Bertsch) radiation. The second m
 the elastic scattering of a vacuum gluon, the diagram in which the emitted gluon scatters. The shower also emits that vacuum gluon as a particle, and
 the elastic model kicks it at the same rate. Its first kick is then counted twice.
 
-**It is not N=2 rescattering.** `tests/validate_elastic_overlap_brick.py` counts the gluons that kicks move to another k_perp
+**It is not N=2 rescattering.** `tests/validate_elastic_overlap_brick.py` (not in git, only in the user's checkout `ape`) counts the gluons that kicks move to another k_perp
 shell, for a 100 GeV gluon, T = 0.3 GeV, L = 4 fm, 3.4 < omega < 21.5 GeV, fixed coupling:
 
 - kicks on N_0 gluons scale as density^(0.96 +- 0.02): first order in opacity, like N_1. This is the double count.
