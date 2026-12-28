@@ -41,6 +41,7 @@ The layout and the attributes of the HepMC output are described in the docstring
 - **Pythia's cross section is slightly too large.** `sigmaGen`, stored as the GenCrossSection of the hard events, also
   counts the events that `pythia.scattering` rejects for disallowed particles: since 2026-12-28 all with heavy quarks, 5 - 8% of
   the cross section with shells only (|y| < 0.1). By pTHat: 4.7 +- 1.0% (10 - 20 GeV), 5.2 +- 1.1% (20 - 50), 8.4 +- 1.0% (50 - 100), 6.5 +- 0.7% (100 - 200), 6.9 +- 0.5% (200 - 360).
+  With Pythia's shower, events with heavy quarks, quarkonia or leptons from MPI and the shower come on top (`tauf_hybrid_summary.md` section 3).
   It matters only for an absolute normalisation, and so for N_hard, but not for R_AA of the hard events. To be settled by the cross-section pre-run of each batch (`production_analysis_notes.md`).
 
 - **Hadronization failures.** In events with beam remnants, MPI or ISR, 2.6 - 4% of the hard events cannot be hadronized and have no files; all that were examined contain a diquark. With shells only

@@ -55,7 +55,7 @@ is a known difference between the models, it is acceptable. Do not add or choose
 - Dijets or photon-jet from Pythia, with weights. Without `SHOWER` there is no ISR, MPI or beam remnant.
 - **Light quarks, gluons and photons only** (user, 2026-12-28), because the kernels are massless. An event with a heavy quark anywhere in Pythia's record is rejected and drawn again. In the baseline this
   removes 5 - 8% of the hard scatterings, nearly independent of pT-hat (measured at |y| < 0.1): those with a c or b from the sea of the proton. This changes the chemistry of the jets. Diquarks do not occur there.
-  - *With Pythia's shower* (Claude's choices, 2026-12-28, to be confirmed by the user): diquarks are accepted as beam remnants, and only as such (`hard_particles.allowed_in_event`). They are not evolved, and
+  - *With Pythia's shower* (proposed by Claude, accepted for now by the user, 2026-12-28; to be revisited, `open_points.md`): diquarks are accepted as beam remnants, and only as such (`hard_particles.allowed_in_event`). They are not evolved, and
     the strings need them. The showers of Pythia have three flavours (`tauf_vacuum_shower.md` section 3), so that what is rejected is nearly only heavy quarks of the hard process, 6.5%, and with MPI also
     2.8% for heavy pairs (1.6%) and quarkonia (1.0%) made there and lepton pairs. (p_T-hat 50 - 200 GeV, |y| < 1, 5000 - 10000 events per setting, 2026-12-28.)
 - A fixed `mode.SEED` gives the same hard scatterings again. Pythia is initialized once per run and reseeded for every event.

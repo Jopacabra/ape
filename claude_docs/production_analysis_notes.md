@@ -13,6 +13,7 @@ format itself and its open points are in `event_storage.md`, the list of all ope
   what the failed events have in common if they are more than a few per mille.
 - **No heavy quarks (2026-12-28).** Events with c, b or t quarks are rejected and drawn again. In the baseline that is 5 - 8% of the cross section, those with a heavy quark from the
   proton. pp and medium lack them alike, but a sample of jets has no heavy-flavour jets, and the stored cross section still counts them (`event_storage.md`).
+  With Pythia's shower, its g -> c cbar and b bbar are switched off as well (`tauf_vacuum_shower.md` section 3).
 - **Dijets do not balance exactly.** Each jet takes up its vacuum recoil locally: A_J is about a third larger than with a global rebuild, in pp and in the medium (`recoil_schemes.md`). State it with
   dijet asymmetry, photon-jet and hadron-jet balance, and acoplanarity.
 - **Thermalized partons.** For every observable, check what the treatment of soft partons does to it, by varying `PU_OVER_MU` and with `jet.thermalization.CONTROLS`. That variation is noise of the model.

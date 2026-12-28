@@ -5,7 +5,7 @@ Background on the shells themselves and on the elastic model is in `HANDOFF_tauf
 success: `tauf_hybrid_summary.md`. What is open: `open_points.md`.
 
 **Status (2026-12-28).** *Shells only* is the baseline and in use: Pythia gives the hard process, the shells make all radiation. *The hybrid with Pythia's shower* was tested in pp at parton level, with c_1 = 1 and
-the virtuality ceiling, both gone since. It runs again since heavy quarks were excluded (section 3), but its results have not been repeated.
+the virtuality ceiling, both gone since. It runs with the present species (section 3), but its results have not been repeated.
 
 ## 1. The idea
 
@@ -110,7 +110,7 @@ dN_0 / (dx dk_perp^2) = alpha_s(k_perp^2) / (2 pi) P(x) / k_perp^2
   shells is dropped and recorded in `rad_N_discarded`.
   - *Flavours: u, d and s, in the shells (`vacuum_shower.FLAVOURS`) and in Pythia alike.* Heavy quarks are not allowed (`tauf_hybrid_summary.md` section 3), and the veto and the fill must have the same
     flavours. So `make_hard_pythia` sets `TimeShower:nGluonToQuark` to 3: Pythia never proposes g -> c cbar or b bbar, early or late, and the shells never fill them. `SpaceShower:nQuarkIn` and
-    `MultipartonInteractions:nQuarkIn` are 3 too. (Claude's choice, 2026-12-28, to be confirmed by the user.) Two alternatives are worse: leaving late heavy pairs in Pythia gives partons that are
+    `MultipartonInteractions:nQuarkIn` are 3 too. (Proposed by Claude, accepted for now by the user, 2026-12-28; to be revisited, `open_points.md`.) Two alternatives are worse: leaving late heavy pairs in Pythia gives partons that are
     not allowed, and rejecting the events in which a gluon splits to heavy quarks (8% of all events, p_T-hat 50 - 200 GeV, |y| < 1, no ISR or MPI, 1500 events) removes preferably those with much radiation.
   - `N0_GTOQQ: False` leaves it out, for comparisons with GLV: it ends the emitter, and no analytic result for the brick has it.
     The veto does not change, so with Pythia's shower its late g -> q qbar are removed and not refilled: a hole, by choice, in the medium and

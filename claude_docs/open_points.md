@@ -43,8 +43,11 @@ radiation physics gives **`ALPHA_MAX` = 0.40** (`running_coupling.md` section 7)
 
 ## Hybrid with Pythia's shower (after shells only)
 
-- **Confirm the species with Pythia's shower** (Claude's choices, 2026-12-28): diquarks only as beam remnants, and three flavours in Pythia's showers as in the shells (`tauf_hybrid_summary.md` section 3,
-  `tauf_vacuum_shower.md` section 3).
+- **Revisit the accepted flavours** when the hybrid workflow is run (user, 2026-12-28). For now: u, d, s, gluons and photons, diquarks only as beam remnants, and no heavy quarks in Pythia's showers or in the
+  shells (`tauf_hybrid_summary.md` section 3, `tauf_vacuum_shower.md` section 3). What to look at (Claude):
+  - *Chemistry of the jets:* Pythia's own shower has g -> c cbar and b bbar, and we leave them out, in pp and medium alike. How much does that change what is compared with data?
+  - *Events rejected because of MPI* (2.8%): more likely the more MPI an event has, so the sample is slightly biased towards low activity.
+  - *Allowing heavy quarks* would need masses in the kernels of the shells, N_0 and N_1, and the same flavours on both sides of the seam.
 - **Seam comparison with c_1 = 0.6.** All results have c_1 = 1, and five flavours in g -> q qbar (`tauf_vacuum_shower.md` section 6).
 - **Soft formation time in the veto,** instead of the full one, to be consistent with the shells (user, 2026-12-28). Not implemented (`tauf_vacuum_shower.md` section 7).
 - **Release time of Pythia's kept emissions:** the same rule as in the shells (user, 2026-12-28). c_1 is shared already; tau_f follows with the point above.
