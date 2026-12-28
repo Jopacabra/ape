@@ -12,6 +12,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+import numpy as np
 import yaml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -73,6 +74,65 @@ class TestPlotEvent(unittest.TestCase):
     def test_show_needs_windows(self):
         with self.assertRaisesRegex(RuntimeError, "cannot be shown"):
             plotting.select_backend(show=True)  # agg here
+
+
+class Hadrons:
+    """Stands in for a Pythia event."""
+    def __init__(self, phis):
+        self.hadrons = [SimpleNamespace(isFinal=lambda: True, y=lambda: 0.0, phi=lambda phi=phi: phi, pT=lambda: 1.0) for phi in phis]
+
+    def size(self):
+        return len(self.hadrons)
+
+    def __getitem__(self, i):
+        return self.hadrons[i]
+
+
+class TestPartonHadron(unittest.TestCase):
+    X0, Y0 = 3.0, -2.0
+
+    def setUp(self):
+        self.addCleanup(plotting.plt.close, "all")
+        self.event = event()
+        self.event.event_x0, self.event.event_y0 = self.X0, self.Y0
+        for p in self.event.particles:
+            p.history = [(t, x + self.X0, y + self.Y0, *rest) for t, x, y, *rest in p.history]
+            p.x_0, p.y_0 = self.X0 + 1.0, self.Y0  # born away from the hard scattering, which does not matter
+        far = event().particles[0]  # formed far outside, never propagated: does not set the size
+        far.history = [(100.0, 80.0, 60.0, 0.0, 8.0, 6.0, 0.0, 0.0)]
+        self.event.particles.append(far)
+
+    def test_axes_aligned(self):
+        """A point has the same place in both axes, for any shape of the window, and nothing is cut off."""
+        fig = plotting.plot_parton_hadron(self.event, Hadrons([0.1, 0.1, 2.0]), rap_max=1.5)
+        polar, cartesian = fig.axes
+        self.assertEqual(polar.name, "polar")
+        for size in ((20, 20), (12, 7), (6, 9)):
+            fig.set_size_inches(*size)
+            fig.canvas.draw()
+            for r, phi in ((0.0, 0.0), (2.0, 0.0), (3.0, 1.0), (4.0, 4.0)):
+                np.testing.assert_allclose(polar.transData.transform((phi, r)),
+                                           cartesian.transData.transform((r * np.cos(phi), r * np.sin(phi))), atol=0.01)
+        rings = sorted(c.radius for c in cartesian.patches)
+        self.assertAlmostEqual(rings[0], 2.0)  # the trajectories end 2 fm from the hard scattering
+        tops = [bar.get_y() + bar.get_height() for bar in polar.patches]
+        self.assertAlmostEqual(min(bar.get_y() for bar in polar.patches), rings[1])
+        self.assertLess(max(tops), polar.get_rmax())
+
+    def test_medium_at_the_time_of_the_partons(self):
+        """The medium at z = 0 and t = distance from the hard scattering, within its lifetime."""
+        points = []
+
+        def field(value):
+            return lambda x: (points.append(x.copy()), np.full(x.shape[:-1], value))[1]
+        medium = SimpleNamespace(tau0=0.5, tauf=1.5, temp=field(0.3), x_vel=field(0.1), y_vel=field(0.2), max_temp=lambda: 0.4)
+        plotting.plot_parton_hadron(self.event, None, rap_max=1.5, plasma_object=medium)
+        self.assertEqual(len(points), 3)
+        for x in points:
+            distance = np.hypot(x[..., 1] - self.X0, x[..., 2] - self.Y0)
+            self.assertGreater(distance.max(), 1.5)
+            np.testing.assert_allclose(x[..., 0], np.clip(distance, 0.5, 1.5))
+            self.assertFalse(x[..., 3].any())
 
 
 class TestConfig(unittest.TestCase):

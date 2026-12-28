@@ -217,8 +217,10 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
         hadrons          : Pythia event object -- holds hadron information for calorimeter plots
         rap_max          : Maximum rapidity to plot. Can be None for no cut. (default: 1.0)
         plasma_object    : Optional plasma.plasma instance. If provided, temperature and/or
-                           flow are rendered behind the trajectories at tau = sqrt(x^2 + y^2),
-                           eta_s = 0, centred on (hard_event.event_x0, hard_event.event_y0).
+                           flow are rendered behind the trajectories at z = 0 and lab time
+                           t = sqrt((x - x0)^2 + (y - y0)^2), with (x0, y0) = (hard_event.event_x0,
+                           hard_event.event_y0) the hard scattering: about what its partons see when they
+                           get there. Before the medium's tau0 as at tau0, after its tauf as at tauf.
         hydro_resolution : Number of grid points per side for the temperature background. (default: 60)
         hydro_vel_resolution : Number of grid points per side for the quiver flow overlay. (default: 20)
         hydro_alpha      : Opacity of the hydro background layer. (default: 0.5)
@@ -228,10 +230,11 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
     # Create figure
     fig = plt.figure(figsize=(20, 20), frameon=False)
 
-    # Create the polar calorimeter axis first, before any colorbars are attached,
-    # so that colorbar calls cannot shift the Cartesian axis and misalign the two.
+    # The polar calorimeter axis and the Cartesian one fill the same rectangle, and get the same limits below: a point has the
+    # same place in both, also when the window is resized.
+    both = [0, 0, 1, 1]
     if hadrons is not None:
-        paxis = fig.add_axes([0, 0, 1, 1], polar=True, frameon=False)
+        paxis = fig.add_axes(both, polar=True, frameon=False)
         paxis.grid(False)
 
     ################
@@ -239,7 +242,7 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
     ################
     if hard_event is not None:
         # Create axis
-        axis = fig.add_subplot(111, frameon=False)
+        axis = fig.add_axes(both, frameon=False) if hadrons is not None else fig.add_subplot(111, frameon=False)
         axis.grid(False)
 
         # Collect parton plot info and coloring
@@ -257,7 +260,8 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
         uniq_ids = np.unique(ids)
         cmap = plt.get_cmap("tab20", max(len(uniq_ids), 1))
 
-        # Iterate over particles and find rmax
+        # Iterate over particles and find rmax, the largest distance from the hard scattering that a trajectory reaches. Without partons
+        # that were never propagated: they form outside of the medium, up to very far from it
         rmax = 0
         any_plotted = False
         for idx, p in enumerate(hard_event.particles):
@@ -272,9 +276,11 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
             if traj.ndim != 2 or traj.shape[1] < 4:
                 raise ValueError(f"Particle {idx} has unexpected history shape: {traj.shape}")
 
-            x = np.array(traj[:, col_index["x"]]) - p.x_0
-            y = np.array(traj[:, col_index["y"]]) - p.y_0
-            rmax = max(rmax, np.max(np.hypot(x, y)))
+            x = np.array(traj[:, col_index["x"]]) - hard_event.event_x0  # as they are drawn
+            y = np.array(traj[:, col_index["y"]]) - hard_event.event_y0
+            if len(traj) > 1:
+                rmax = max(rmax, np.max(np.hypot(x, y)))
+        rmax = rmax or 1.0  # no trajectories
 
         ##########################
         # Hydro background layer #
@@ -297,7 +303,7 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
             ys_t = np.linspace(-half, half, hydro_resolution)
             Xg, Yg = np.meshgrid(xs_t, ys_t)  # shape (Ny, Nx)
 
-            tau_g = np.sqrt((Xg + cx) ** 2 + (Yg + cy) ** 2)
+            tau_g = np.sqrt(Xg ** 2 + Yg ** 2)  # Distance from the hard scattering. At z = 0, tau = t
             tau_g = np.clip(tau_g, plasma_object.tau0, plasma_object.tauf)
 
             pts_t = np.stack([tau_g,
@@ -340,7 +346,7 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
                 ys_v = np.linspace(-half, half, hydro_vel_resolution)
                 Xv, Yv = np.meshgrid(xs_v, ys_v)
 
-                tau_v = np.sqrt((Xv + cx) ** 2 + (Yv + cy) ** 2)
+                tau_v = np.sqrt(Xv ** 2 + Yv ** 2)
                 tau_v = np.clip(tau_v, plasma_object.tau0, plasma_object.tauf)
 
                 pts_v = np.stack([tau_v,
@@ -406,7 +412,8 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
             color = id_to_color.get(pid, None)
 
             axis.plot(x, y, lw=1.5, alpha=0.9, color=color, zorder=2)
-            axis.plot(x[0], y[0], lw=0, marker="o", markersize=4, alpha=0.9, color="k", zorder=2)
+            if np.hypot(x[0], y[0]) <= rmax:  # else it formed outside of the rings, and only its direction is shown
+                axis.plot(x[0], y[0], lw=0, marker="o", markersize=4, alpha=0.9, color="k", zorder=2)
             any_plotted = True
 
             if p.thermalized:
@@ -489,10 +496,11 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
             bar.set_alpha(0.8)
 
     if hard_event is not None and hadrons is not None:
-        # Align
-        axis.set_xlim(-rmax-max_height, rmax+max_height)
-        axis.set_ylim(-rmax-max_height, rmax+max_height)
-        paxis.set_rlim(0,rmax+max_height)
+        # Align: the same limits, with room for the highest bar
+        limit = 1.02 * (bottom + max_height)
+        axis.set_xlim(-limit, limit)
+        axis.set_ylim(-limit, limit)
+        paxis.set_rlim(0, limit)
 
         # Remove all ticks
         axis.set_xticks([])
