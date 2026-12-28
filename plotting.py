@@ -98,7 +98,8 @@ def plot_trajectories(hard_event : hard_particles.EventRecord, *, z_axis: str = 
         elif z_axis == "etas":
             numer = traj[:, col_index["t"]] + traj[:, col_index["z"]]
             denom = traj[:, col_index["t"]] - traj[:, col_index["z"]]
-            z = hard_particles._safe_rapidity(numer, denom, traj[:, col_index["z"]])
+            z = np.array([hard_particles._safe_rapidity(*values) for values in zip(numer, denom, traj[:, col_index["z"]])])
+            z[~np.isfinite(z)] = np.nan  # on the light cone: left out
             z_label = "etas"
         elif z_axis == "t":
             z = t
