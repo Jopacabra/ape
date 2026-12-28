@@ -36,6 +36,15 @@ class TestParseArgs(unittest.TestCase):
             with self.subTest(argv=argv), mock.patch("sys.stderr"), self.assertRaises(SystemExit):
                 run_setup.parse_args(argv)
 
+    def test_plots(self):
+        args = run_setup.parse_args([])
+        self.assertEqual((args.show_plots, args.save_plots, args.max_plots), (None, None, None))  # mode.PLOTS decides
+        args = run_setup.parse_args(["--show-plots", "--save-plots", "3Dz", "3Detas", "--max-plots", "0"])
+        self.assertEqual((args.show_plots, args.save_plots, args.max_plots), (["2D"], ["3Dz", "3Detas"], 0))
+        for argv in (["--show-plots", "4D"], ["--save-plots", "2d"], ["--max-plots", "-1"]):
+            with self.subTest(argv=argv), mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                run_setup.parse_args(argv)
+
     def test_default_run_name(self):
         self.assertEqual(run_setup.default_run_name("/x/runs/tauf_g2.yml"), "tauf_g2")
 
@@ -144,6 +153,33 @@ class TestRunDirectory(unittest.TestCase):
         self.assertEqual(list(m.iterdir()), [])
         self.assertEqual((run.path / "hepmc_keep" / "v" / "vac_1.dat").read_text(), "pp")
         self.assertTrue((run.path / "hepmc_keep" / "s").is_dir())
+
+    def test_plot_limit(self):
+        run = self.directory()
+        self.assertFalse(run.plots.exists())  # only made for the first plot
+        self.assertIsNone(run.reserve_plot("1_2D.png", 0))
+        paths = [run.reserve_plot(f"{label}_2D.png", 2) for label in (1, 2, 3)]
+        self.assertEqual(paths, [run.plots / "1_2D.png", run.plots / "2_2D.png", None])
+        self.assertEqual(run.reserve_plot("1_2D.png", 2), paths[0])  # the same event again: replaced
+        self.assertIsNone(self.directory(1).reserve_plot("4_2D.png", 2))  # shared by the tasks of the run
+        self.assertEqual(run.count_plots(), 2)
+
+    def test_plot_limit_concurrent(self):
+        """Never more than the limit, also when many save at the same time."""
+        granted, start = [], threading.Barrier(16)
+
+        def reserve(task):
+            run = self.directory(task)
+            start.wait()
+            granted.extend(p for p in (run.reserve_plot(f"{task}_{n}.png", 20) for n in range(10)) if p is not None)
+        threads = [threading.Thread(target=reserve, args=(t,)) for t in range(16)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertLessEqual(len(granted), 20)
+        self.assertGreater(len(granted), 0)
+        self.assertEqual(set(granted), set(self.directory().plots.iterdir()))
 
     def test_config_same_content_accepted(self):
         run = self.directory()

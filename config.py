@@ -6,6 +6,8 @@ import os
 import logging
 import warnings
 
+from run_setup import PLOTS as _PLOTS
+
 ############################################################
 # See config.yml for descriptions of configuration options #
 ############################################################
@@ -100,6 +102,17 @@ class mode:
         U = float(_c.get('U', 0.0))
         TAU0 = float(_c.get('TAU0', 0.5))  # [fm]
         RESOLUTION = int(_c.get('RESOLUTION', 10))
+    class PLOTS:
+        # Plots of the hard events. Optional block -- defaults apply if absent from user_config.yml. The command line of evolve_jet.py replaces them.
+        _c = cfg['mode'].get('PLOTS', None) or {}
+        SHOW = _c.get('SHOW', None) or ()
+        SAVE = _c.get('SAVE', None) or ()
+        SHOW, SAVE = ((plots,) if isinstance(plots, str) else tuple(plots) for plots in (SHOW, SAVE))
+        if not {*SHOW, *SAVE} <= {*_PLOTS}:
+            raise ValueError(f"mode.PLOTS.SHOW and SAVE must be lists of {', '.join(_PLOTS)}, not {_c.get('SHOW')!r} and {_c.get('SAVE')!r}.")
+        MAX_SAVED = int(_c.get('MAX_SAVED', 100))
+        if MAX_SAVED < 0:
+            raise ValueError(f"mode.PLOTS.MAX_SAVED must be 0 or more, not {MAX_SAVED}.")
     LOG_LEVEL = str(cfg['mode']['LOG_LEVEL'])
     if LOG_LEVEL == "INFO":
         LOG_LEVEL = logging.INFO

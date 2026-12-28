@@ -37,8 +37,8 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (231 tests, ~2-4 min)
-python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_brick_suite -v
+# Maintained tests (240 tests, ~2-4 min)
+python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_brick_suite tests.test_plotting -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
 
@@ -66,6 +66,9 @@ python tests/validate_pp_data.py report --out DIR --plot FILE.png
 # Full run: medium + NUM_HARD hard events. Ask first. Output in results/<run name>/, see run_setup.py.
 python evolve_jet.py                      # usual config; run name = config file name (user_config)
 python evolve_jet.py --config runs/X.yml --run-name X --task 3   # --task defaults to $SLURM_ARRAY_TASK_ID, else 0
+# Plots of each hard event (2D, 3Dz, 3Detas): shown, stopping until the windows are closed, or saved in results/<run name>/plots/. Also mode.PLOTS
+python evolve_jet.py --show-plots 2D
+python evolve_jet.py --save-plots 2D 3Dz --max-plots 50
 # The same as a job array on NMSU Discovery's normal partition (limits, sizing and config settings in its header). Ask first.
 sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch
 
@@ -109,6 +112,8 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 - An exception in a hard event (outside `evolve_particle`) is logged and the event skipped, with no files; at least 10 failed events that are more than 10% of those finished end the task (`run_setup.EventFailures`), and so does a dead worker (`BrokenProcessPool`, e.g. out of memory). `evolve_jet.py` exits with status 1 if any event failed or the task ended early (130 on Ctrl-C), so SLURM marks it FAILED: look for "failed and is skipped" in the log. Hadronization failures are drops, not failures.
 - Every random number of task n comes from `SeedSequence(mode.SEED, spawn_key=(n,))` (`run_setup.TaskSeeds`): tasks of a run differ, and a task run again makes the same Pythia hard scatterings under the same labels, so it replaces its earlier files instead of duplicating them. The rest is not reproducible: which worker gets which parton or event depends on timing, and the medium evolution draws from `utilities.rng` too, which then moves the production points and pp references of later events. Pythia seeds are `SEED + n * NUM_HARD + i`, distinct within a run up to 9e8 events; a generated medium gets `SEED + n`. With `SEED` unset (`mode.SEED_SET` false), the tasks of a SLURM job array share a seed hashed from `SLURM_ARRAY_JOB_ID` (`run_setup.run_seed`); resubmitting then makes new events instead of replacing, so set `SEED` for production.
 - Hard event labels are random integers in [1e9, 1e18), unique within a run in practice (about 0.005 expected collisions at 1e8 events); analysis features store them as i8 or str.
+- `--show-plots`, `--save-plots` and `--max-plots` each replace their option of `mode.PLOTS` (`SHOW`, `SAVE`, `MAX_SAVED`, 100 images by default). The limit counts the images in the run's `plots/`, so all
+  tasks and restarts share it. Showing turns `mode.PARALLEL_EVENTS` off, and stops the task at once without a display. An error in a plot is logged and does not fail the event.
 - About 2.6% of hard events fail the pp hadronization ("pp event hadronization failure", 480 of 18593 in one production log) and are dropped with no files; this predates the run setup.
 - `mode.KEEP_EVENT` with a generated medium (`Duke`, `Duke_avg`) stores it in `<repo>/stored_events/<event>/event_<nn>`, the lowest free of 00-99 (`media.new_stored_event_dir`): concurrent tasks can race for one, and it stops at 100. Not for job arrays until fixed (e.g. a directory named by run and task).
 - The OSG path is out of date: `osg/ebe_ape.sh` calls `ebe_ape.py`, which no longer exists (the driver is now `evolve_jet.py`), and the README still describes `.pickle` outputs.

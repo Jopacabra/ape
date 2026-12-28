@@ -14,6 +14,10 @@ mode:  # Operation mode flags
           U: 0.0  # Flow velocity in the +x direction. "brick" only
           TAU0: 0.5  # [fm] Proper time at which the medium starts
           RESOLUTION: 10  # Grid points in x and in y. The edge is smeared over one cell, 3 RMAX / (RESOLUTION - 1): 1.7 fm by default. 241 gives 0.06 fm
+      PLOTS:  # Plots of each hard event. Block optional -- these are defaults. Plots: "2D" (transverse plane: trajectories, medium, hadron pT around it), "3Dz" and "3Detas" (trajectories in x, y and z or eta_s).
+          SHOW: []  # Show these in windows, and wait until they are closed before the next event. E.g. ["2D"]. Needs a display, and runs the events one by one even with PARALLEL_EVENTS. Command line: --show-plots 2D
+          SAVE: []  # Save these as results/<run name>/plots/<label>_<plot>.png. Command line: --save-plots 2D 3Dz
+          MAX_SAVED: 100  # Save no more once the run has this many images, all its tasks together. Command line: --max-plots 100
       MAX_WORKERS:  0  # Max number of workers to use for particle evolution. Set to 0 for automatic choice (e.g. HPC w/ slurm).
       PARALLEL_EVENTS: False  # Optional. True: each worker evolves whole hard events. False: the partons of one event are evolved in parallel.
       LOG_LEVEL: "INFO"  # Logging level. "INFO" or "DEBUG"

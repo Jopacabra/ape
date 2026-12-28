@@ -1,3 +1,5 @@
+import gc
+
 import numpy as np
 import matplotlib.lines as mlines
 import matplotlib.colors as mcolors
@@ -22,9 +24,55 @@ id_color_dict = {21: "yellowgreen",
                  2212: "crimson",
                  2112: "grey"}
 
-def plot_trajectories(hard_event : hard_particles.EventRecord, *, z_axis: str = "etas", color_by: str | None = "id", rap_max=1.0) -> None:
+def select_backend(show):
     """
-    2D or 3D line plot of all Particle trajectories in this EventRecord.
+    Call once, before the first plot. To show plots, matplotlib needs a backend with windows: raises RuntimeError without one, e.g.
+    without a display. Only to save them, it gets the one without windows, which also works in worker processes.
+    """
+    if not show:
+        plt.switch_backend("agg")
+    elif plt.get_backend().lower() in ("agg", "cairo", "pdf", "pgf", "ps", "svg", "template"):
+        raise RuntimeError(f"Plots cannot be shown: matplotlib found no display or window toolkit (backend {plt.get_backend()}). "
+                           "Save them instead (--save-plots, mode.PLOTS.SAVE).")
+
+
+def event_figure(plot, hard_event, hadrons, plasma_object):
+    """The figure of one of run_setup.PLOTS for an evolved hard event. hadrons: a Pythia event, or None."""
+    if plot == "2D":
+        return plot_parton_hadron(hard_event=hard_event, hadrons=hadrons, plasma_object=plasma_object, rap_max=1.5)
+    return plot_trajectories(hard_event, z_axis={"3Dz": "z", "3Detas": "etas"}[plot], rap_max=None)
+
+
+def plot_event(hard_event, hadrons, plasma_object, title, show=(), save=None):
+    """
+    Save plots of a hard event, then show plots of it, all at once, and wait until their windows are closed.
+    show: names of run_setup.PLOTS. save: {name: path}, with paths from run_setup.RunDirectory.reserve_plot.
+    """
+    save = save or {}
+    try:
+        for plot in dict.fromkeys((*save, *show)):
+            fig = event_figure(plot, hard_event, hadrons, plasma_object)
+            if plot in save:
+                fig.set_frameon(True)  # else the background of the image is transparent
+                fig.savefig(save[plot], facecolor="white")
+            if plot in show:
+                fig.canvas.manager.set_window_title(f"{title}, {plot}")
+            else:
+                plt.close(fig)
+        if show:
+            plt.show(block=True)
+    finally:
+        plt.close("all")  # pyplot keeps every figure until it is closed
+        fig = None
+        gc.collect()  # here, in the main thread: windows must not be deleted by the garbage collection of another one
+        for path in save.values():
+            if path.exists() and path.stat().st_size == 0:
+                path.unlink()  # reserved, but the plot failed
+
+
+def plot_trajectories(hard_event : hard_particles.EventRecord, *, z_axis: str = "etas", color_by: str | None = "id", rap_max=1.0) -> plt.Figure:
+    """
+    2D or 3D line plot of all Particle trajectories in this EventRecord. Returns the figure, not shown yet.
 
     Assumes each particle has:
       - history: list of (t, x, y, etas, px, py, pz)
@@ -154,7 +202,7 @@ def plot_trajectories(hard_event : hard_particles.EventRecord, *, z_axis: str = 
             ax.legend(handles=handles, loc="best")
 
     plt.tight_layout()
-    plt.show()
+    return fig
 
 
 def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.Event,
@@ -162,7 +210,7 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
                        plasma_object=None, hydro_resolution=60, hydro_vel_resolution=20,
                        hydro_alpha=0.5, hydro_temp=True, hydro_flow=True):
     """
-    Plot a 2D faux-collider view for the event in the xy-plane.
+    Plot a 2D faux-collider view for the event in the xy-plane. Returns the figure, not shown yet.
 
     Params:
         hard_event       : APE event record object -- holds particle trajectory information
@@ -452,4 +500,4 @@ def plot_parton_hadron(hard_event: hard_particles.EventRecord, hadrons: pythia8.
         paxis.set_xticks([])
         paxis.set_yticks([])
 
-    plt.show()
+    return fig

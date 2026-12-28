@@ -29,15 +29,19 @@ import utilities
 ############
 # Settings #
 ############
-# Visualization options
-visualize = False
-visualize_2D = True
-visualize_3Dz = False
-visualize_3Detas = False
+# Plots of each hard event (run_setup.PLOTS): shown, stopping until their windows are closed, or saved in the run directory.
+# The command line replaces mode.PLOTS.
+show_plots = config.mode.PLOTS.SHOW if args.show_plots is None else args.show_plots
+save_plots = config.mode.PLOTS.SAVE if args.save_plots is None else args.save_plots
+max_plots = config.mode.PLOTS.MAX_SAVED if args.max_plots is None else args.max_plots
+if show_plots or save_plots:
+    import plotting  # Needs matplotlib, which is optional
+    plotting.select_backend(show=bool(show_plots))  # Raises here, not after the first event, if plots cannot be shown
 
 # Event options
 num_hard_events = config.mode.NUM_HARD
 event_type = config.mode.EVENT
+parallel_events = config.mode.PARALLEL_EVENTS and not show_plots  # Events in the workers would not wait for each other's plots
 seed, seed_source = run_setup.run_seed(config.mode.SEED, config.mode.SEED_SET)  # mode.SEED, or of a SLURM job array
 
 #############################
@@ -76,6 +80,11 @@ seeds = run_setup.TaskSeeds(seed, args.task, num_hard_events)
 task_info = run_dir.write_task_info(seeds, config.CONFIG_PATH, project_path, seed_source)
 logging.info(f"Seed {seed} ({seed_source}), medium seed {seeds.medium_seed}, Pythia seeds {task_info['pythia_seeds']}, "
              f"git commit {task_info['git_commit']}{' with uncommitted changes' if task_info['git_dirty'] else ''}.")
+
+if config.mode.PARALLEL_EVENTS and show_plots:
+    logging.warning("mode.PARALLEL_EVENTS is ignored: plots are shown, so the hard events run one by one.")
+if save_plots:
+    logging.info(f"Saving plots ({', '.join(save_plots)}) in {run_dir.plots}: it has {run_dir.count_plots()} of at most {max_plots}.")
 
 # The generators of the main process. Workers set their own, see _worker_init.
 utilities.rng.bit_generator.state = seeds.module_state  # production points, colors of radiated gluons
@@ -137,7 +146,7 @@ def _worker_init(child_seeds, worker_counter, worker_counter_lock, log_queue, me
     # worker_id = os.getpid() % len(child_seeds)
     _rng = np.random.default_rng(child_seeds[worker_id % len(child_seeds)])
 
-    if config.mode.PARALLEL_EVENTS:
+    if parallel_events:
         # Whole events run here. Without this, every worker would go on with the same copy of the module's generator
         # (production points, colors of radiated gluons), and hadronizers seeded from the clock in the same second would
         # share their random numbers.
@@ -212,6 +221,23 @@ def write_dataset(record, label):
         soft_event_props=soft_dict,
         config_dict=flat_config,
     )
+
+
+def plot_hard_event(record, hadrons, medium, label):
+    """
+    Show and save the plots asked for. Only logs an error: the event's output is written by now, so it has not failed.
+    """
+    try:
+        save = {plot: run_dir.reserve_plot(f"{label}_{plot}.png", max_plots) for plot in save_plots}
+        save = {plot: path for plot, path in save.items() if path is not None}  # None: the run has max_plots
+        if show_plots:
+            logging.info("Showing plots: close their windows to go on.")
+        if show_plots or save:
+            plotting.plot_event(record, hadrons, medium, f"Hard event {label}", show=show_plots, save=save)
+        if save:
+            logging.info(f"Saved plots: {', '.join(save)}. The run has {run_dir.count_plots()} of at most {max_plots}.")
+    except Exception:
+        logging.exception(f"Plots of the hard event with label {label} failed.")
 
 
 def run_hard_event(i, random_label, medium, rng, evolve_round=None):
@@ -289,21 +315,8 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
         write_dataset(hard_event, random_label)
         logging.info("Particle dataset saved successfully")
 
-    ##########################
-    # Optional visualization #
-    ##########################
-    if visualize:
-        import plotting  # Needs matplotlib, which is optional
-        logging.info('Visualizing...')
-
-        # plotting.plot_trajectories(hard_event, z_axis=None, rap_max=1)
-        if visualize_2D:
-            plotting.plot_parton_hadron(hard_event=hard_event, hadrons=AA_hadronizations[0] if AA_hadronizations else None,
-                                        plasma_object=medium, rap_max=1.5)
-        if visualize_3Dz:
-            plotting.plot_trajectories(hard_event, z_axis="z", rap_max=None)
-        if visualize_3Detas:
-            plotting.plot_trajectories(hard_event, z_axis="etas", rap_max=None)
+    if show_plots or save_plots:
+        plot_hard_event(hard_event, AA_hadronizations[0] if AA_hadronizations else None, medium, random_label)
 
 
 # Try to get max workers of Slurm environment variable, else use number of cores read by os.cpu
@@ -358,7 +371,7 @@ try:  # Try-except to handle issues during the parallel processing
     ###################
     # Hard Event Loop #
     ###################
-    if config.mode.PARALLEL_EVENTS:
+    if parallel_events:
         # Whole hard events in parallel, one per worker at a time.
         futures = {}
         for i in range(num_hard_events):

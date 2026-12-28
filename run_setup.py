@@ -8,6 +8,7 @@ A run is one configuration and a name. Any number of tasks of it (e.g. those of 
     hepmc/m, hepmc/v, hepmc/s   the HepMC files, see event_output.py
     hepmc_<control>/        the same for each of jet.thermalization.CONTROLS: its own m, and links to v and s of hepmc
     particle_dataset/       with mode.WRITE_DATAFRAME
+    plots/<label>_<plot>.png    the plots of hard events, with mode.PLOTS.SAVE or --save-plots: at most mode.PLOTS.MAX_SAVED in the run
     logs/task_<n>.log       the log of task n, appended to when the task is run again
     tasks/task_<n>.jsonl    what task n ran with, one line per start: seeds, git commit, SLURM job, host, start time
     tasks/diff_<hash>.diff  the uncommitted changes of the checkout a task ran from, if any (named in its line)
@@ -46,6 +47,7 @@ PYTHIA_MAX_SEED = 900_000_000  # Pythia's Random:seed takes 1 to 900 000 000; 0 
 LABEL_RANGE = (10 ** 9, 10 ** 18)  # Labels of hard events: at least 10 digits as before, and within a signed 64-bit integer
 SLURM_VARIABLES = ("SLURM_JOB_ID", "SLURM_ARRAY_JOB_ID", "SLURM_ARRAY_TASK_ID", "SLURM_CPUS_PER_TASK", "SLURM_MEM_PER_NODE",
                    "SLURM_MEM_PER_CPU", "SLURM_JOB_PARTITION")
+PLOTS = ("2D", "3Dz", "3Detas")  # The plots of a hard event, see plotting.event_figure. Also for config.py
 
 
 class RunConflict(Exception):
@@ -63,7 +65,21 @@ def parse_args(argv=None):
                         help="directory of the runs, relative to the working directory (default: results)")
     parser.add_argument("--task", type=int, default=None,
                         help="index of this task in the run, for its seeds and log; default: $SLURM_ARRAY_TASK_ID, else 0")
+    plots = dict(nargs="*", choices=PLOTS, metavar="PLOT", default=None)
+    parser.add_argument("--show-plots", **plots,
+                        help=f"after each hard event, show these plots of it ({', '.join(PLOTS)}; without a name: 2D) and wait until "
+                             "their windows are closed. Replaces mode.PLOTS.SHOW")
+    parser.add_argument("--save-plots", **plots,
+                        help="save these plots of each hard event in plots/ of the run. Replaces mode.PLOTS.SAVE")
+    parser.add_argument("--max-plots", type=int, default=None,
+                        help="save no more plots once the run has this many. Replaces mode.PLOTS.MAX_SAVED")
     args = parser.parse_args(argv)
+    if args.show_plots == []:
+        args.show_plots = ["2D"]
+    if args.save_plots == []:
+        args.save_plots = ["2D"]
+    if args.max_plots is not None and args.max_plots < 0:
+        parser.error("--max-plots must be 0 or more")
     if args.task is None:
         args.task = int(os.environ.get("SLURM_ARRAY_TASK_ID", 0))
     if args.task < 0:
@@ -124,6 +140,7 @@ class RunDirectory:
         self.name, self.task = name, task
         self.hepmc = {kind: self.path / "hepmc" / kind for kind in ("m", "v", "s")}
         self.dataset = self.path / "particle_dataset"
+        self.plots = self.path / "plots"
         self.log = self.path / "logs" / f"task_{task}.log"
         self.config = self.path / "config.yml"
         self.task_info = self.path / "tasks" / f"task_{task}.jsonl"
@@ -145,6 +162,27 @@ class RunDirectory:
             except FileExistsError:
                 pass  # made by another task
         return directory / "m"
+
+    def count_plots(self):
+        return sum(1 for _ in self.plots.glob("*.png"))
+
+    def reserve_plot(self, name, max_plots):
+        """
+        The path to save plot `name` (a .png) to, or None if the run has max_plots already. A plot saved before under this name is
+        replaced. The path is reserved with an empty file and counted after that, so that the limit also holds for workers and
+        tasks that save at the same time.
+        """
+        path = self.plots / name
+        if path.exists():
+            return path
+        if self.count_plots() >= max_plots:
+            return None
+        self.plots.mkdir(exist_ok=True)
+        path.touch()
+        if self.count_plots() > max_plots:
+            path.unlink()
+            return None
+        return path
 
     def install_config(self, config_path):
         """
