@@ -5,6 +5,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Rules
 
 - `claude_docs/open_points.md` is the only list of open points, decided but unfinished work, and things left on purpose. Look there first. Remove an item when it is settled and record the result in its document; do not start other lists.
+- **Keep the documentation current, in the same branch as the change.** Before finishing work that changes behaviour, settings, decisions or numbers, update the documents concerned, `open_points.md` and this file.
+  - Describe the present state and replace what is outdated, instead of adding to it. The history is in git. Keep a rejected alternative only with its reason, if someone might try it again.
+  - Every number says how it was made: date or commit, settings that differ from the baseline. Mark what was not measured again after a change that affects it.
+  - State a fact in one document and refer to it elsewhere, by file and section number. Do not renumber sections without need.
+  - Record who decided a choice: "(user, date)" for the user's. Mark Claude's own proposals as such.
+  - If the user committed code since the documents were last changed, check what it means for them, and tell the user.
+  - `python -m unittest tests.test_docs` (1 s) checks references between documents and the quoted baseline. It cannot check whether the text is true.
 - `claude_docs/tauf_hybrid_summary.md` summarizes the formation-time ordered shower: goal, what is built, design decisions. Use it for orientation on radiation or elastic physics. The detailed documents, `claude_docs/HANDOFF_tauf_hybrid.md` (medium radiation, elastic) and `claude_docs/tauf_vacuum_shower.md` (Pythia seam, vacuum radiation), are references: consult the relevant section when a change needs it. Update the summary when a decision changes.
 - The goal is the most principled shower procedure with simple ingredients. Judge it by physics consistency (correct limits, no double counting, conservation, frame independence), not by agreement with Pythia. The comparison with Pythia's vacuum shower is a diagnostic: explain differences, do not tune them away.
 - The baseline is shells only: `SHOWER: False`, `VACUUM: True`, `N0_SOFT: True`, as in `config.yml`. The hybrid with Pythia's shower comes later and is not usable at present (see the species list below).
