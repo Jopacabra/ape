@@ -199,8 +199,7 @@ def evolve_particle(particle : hard_particles.Particle, plasma_object : plasma.p
                 p = particle.p3
                 temp = plasma_object.temp(point).item()
                 mu = plasma_interaction.mu_DeBye(T=temp)
-                u = np.array([float(plasma_object.x_vel(point).item()), float(plasma_object.y_vel(point).item()),
-                              float(plasma_object.z_vel(point).item())])
+                u = pi.fluid_velocity(plasma_object, point, p)
                 uperp_mag = np.linalg.norm(utilities.perp_vec(a=u, b=p))
                 upar_mag = np.linalg.norm(utilities.par_vec(a=u, b=p))
 

@@ -129,6 +129,15 @@ def inv_lambda_rhograd(T, gradtemp, hard_pid=21, soft_pid=None):
         # Gives just the density of the pid you asked for.
         return sigma(temp=T, hard_pid=hard_pid, soft_pid=soft_pid) * rho(temp=T, soft_pid=soft_pid)
 
+# The velocity of the fluid, for radiation and elastic scattering
+def fluid_velocity(medium, point, p):
+    """
+    Lab velocity (x, y, z) of the fluid at point = (tau, x, y, eta_s), as a parton with momentum p sees it. The radiation, all elastic models and
+    evolve_particle take it from here, so that they see the same fluid.
+    """
+    return np.array([float(medium.x_vel(point).item()), float(medium.y_vel(point).item()), float(medium.z_vel(point).item())])
+
+
 # The upper limit of the momentum transfer, for radiation and elastic scattering
 def momentum_transfer_cutoff(E, mu, uperp, uz, Q_factor=None, frame=None):
     """
@@ -248,7 +257,7 @@ def collisional_delta(particle: hard_particles.Particle, medium: plasma.plasma, 
         raise NoMedium()
     elif temp < config.jet.T_HRG:  # Cancel evolution if we exit the plasma phase
         raise HadronGas()
-    u = np.array([float(medium.x_vel(point).item()), float(medium.y_vel(point).item()), float(medium.z_vel(point).item())])
+    u = fluid_velocity(medium, point, p)
 
     # Get perp and parallel medium flow velocity
     uperp = utilities.perp_vec(a=u, b=p)
@@ -534,8 +543,7 @@ def sampled_collisional_delta(particle: hard_particles.Particle, medium: plasma.
         raise NoMedium()
     if temp < config.jet.T_HRG:
         raise HadronGas()
-    u = np.array([float(medium.x_vel(point).item()), float(medium.y_vel(point).item()),
-                  float(medium.z_vel(point).item())])
+    u = fluid_velocity(medium, point, p)
 
     _, dx, dy, dz = particle.next_pathlength(dt, cart=True)
     pathlength = float(np.sqrt(dx ** 2 + dy ** 2 + dz ** 2))  # fm
@@ -1129,8 +1137,7 @@ class ShellAccumulator:
         p_hat = p / E
         self.turn_angle = max(self.turn_angle, float(np.arccos(np.clip(np.dot(p_hat, self.e_z), -1.0, 1.0))))
 
-        u = np.array([float(medium.x_vel(point).item()), float(medium.y_vel(point).item()),
-                      float(medium.z_vel(point).item())])
+        u = fluid_velocity(medium, point, p)
         self.flow.append((particle.t, u))
         u_perp_vec = perp_vec(a=u, b=p)
         uperp = float(np.linalg.norm(u_perp_vec))
