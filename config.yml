@@ -2,12 +2,12 @@ mode:  # Operation mode flags
       SEED: None  # Seed of the run; each task (--task) derives its own from it, see run_setup.py. None: from the SLURM array job id, else random. Set it for production.
       VARY_POINT: True  # Determines if we vary the prod point or set it to (0,0)
       HARD_AXIS: null  # Optional. [rad] Fixes the azimuth of the hard scattering's axis in the lab frame, from the +x axis of the medium, for any EVENT: a number or an expression, e.g. 0.3, 3.14/2 or -pi/4. The two hard partons go opposite ways along the axis, either one each way equally often, so an angle and the angle + pi are the same. null: random azimuth.
-      NUM_HARD: 100      # Number of hard jet production processes to run in each event, per task of a run (see run_setup.py)
+      NUM_HARD: 10000      # Number of hard jet production processes to run in each event, per task of a run (see run_setup.py)
       KEEP_EVENT: False  # Keep plasma data for future analysis
-      WRITE_DATAFRAME: True  # Whether to write a dataframe with initial and final parton properties
+      WRITE_DATAFRAME: False  # Whether to write a dataframe with initial and final parton properties
       WRITE_HEPMC: True  # Whether to write HepMC files
-      HEPMC_GZIP: False  # Optional. Write the HepMC files gzipped (.dat.gz), about 4x smaller. pyhepmc and Rivet read them directly.
-      EVENT:  stored_events/Duke_avg/event_01/viscous_14_moments_evo.dat  # Event type string or path to hydro file
+      HEPMC_GZIP: True  # Optional. Write the HepMC files gzipped (.dat.gz), about 4x smaller. pyhepmc and Rivet read them directly.
+      EVENT:  stored_events/Duke_avg/pbpb_30_50_cent_10k/viscous_14_moments_evo.dat  # Event type string or path to hydro file
       BRICK:  # The medium of EVENT "brick" and "BI-brick": a uniform cylinder along the beam. Block optional -- these are defaults.
           T: null  # [GeV] Temperature. null: 0.5 for "brick", 0.4 for "BI-brick"
           RMAX: 5.0  # [fm] Radius: the path length of partons from the centre (VARY_POINT False), minus TAU0
@@ -19,7 +19,7 @@ mode:  # Operation mode flags
           SAVE: []  # Save these as results/<run name>/plots/<label>_<plot>.png. Command line: --save-plots 2D 3Dz
           MAX_SAVED: 100  # Save no more once the run has this many images, all its tasks together. Command line: --max-plots 100
       MAX_WORKERS:  0  # Max number of workers to use for particle evolution. Set to 0 for automatic choice (e.g. HPC w/ slurm).
-      PARALLEL_EVENTS: False  # Optional. True: each worker evolves whole hard events. False: the partons of one event are evolved in parallel.
+      PARALLEL_EVENTS: True  # Optional. True: each worker evolves whole hard events. False: the partons of one event are evolved in parallel.
       LOG_LEVEL: "INFO"  # Logging level. "INFO" or "DEBUG"
 soft_transport:  # Parameters for the hybrid transport medium model - freestreaming, hydro, frzout, & UrQMD
     all:  # Global settings that control all or multiple transport models and / or their interfaces
@@ -56,7 +56,7 @@ jet:  # Parameters for the jet production processes to be run
     pythia:
         TYPE: "dijet"  # Type of hard processes to run -- "dijet" or "gamma-jet"
         PTHATMIN: 1  # [GeV] Minimum pTHat for jet production hard scatterings ~ min initial pT of jets
-        PTHATMAX: 200  # [GeV] Maximum pTHat for jet production hard scatterings ~ max initial pT of jets
+        PTHATMAX: 360  # [GeV] Maximum pTHat for jet production hard scatterings ~ max initial pT of jets
         RAP_MIN: 0.0  # Minimum absolute value of rapidity for hard scattering plane.
         RAP_MAX: 0.1  # Maximum absolute value of rapidity for hard scattering plane.
         BOOST_MIN: 0.0  # Minimum absolute value of rapidity for hard process boost.
@@ -74,7 +74,7 @@ jet:  # Parameters for the jet production processes to be run
     thermalization:  # Block optional -- these are defaults.
         ENABLED: True  # Thermalize soft partons. Default: True for COL_MODEL "flow_sampled" and "flow", whose expansion in q / E is not valid for them, else False. The static centres themselves never thermalize a parton: with "flow_sampled_exact", compare True (too few soft partons survive) and False (too many) to estimate the uncertainty.
         PU_OVER_MU: 3.0  # A parton is soft if its energy in the fluid's rest frame is below PU_OVER_MU * mu_Debye. At Q_FACTOR * mu, the momentum transfers reach the parton's own energy. Radiation ends at 2 sqrt(2).
-        CONTROLS: []  # Also write every medium event with other directions of its thermalized partons, from the same shower, to hepmc_<control>/. "uniform": random azimuth, same pT and rapidity. "keep": the direction the parton had before, azimuth and rapidity, with the same thermal pT. hepmc/ always has the flow. E.g. ["uniform", "keep"]. See claude_docs/thermal_direction.md.
+        CONTROLS: ["uniform", "keep"]  # Also write every medium event with other directions of its thermalized partons, from the same shower, to hepmc_<control>/. "uniform": random azimuth, same pT and rapidity. "keep": the direction the parton had before, azimuth and rapidity, with the same thermal pT. hepmc/ always has the flow. E.g. ["uniform", "keep"]. See claude_docs/thermal_direction.md.
     RAD_MODEL: "tauf_aniso"  # Choice of radiation module. "tauf_aniso" or "None".
     tauf:  # Settings for RAD_MODEL "tauf_aniso" (formation-time ordered release). Block optional: these are the defaults, except that VACUUM and N0_SOFT are False if left out.
         RELEASE_PHASE: 6.283185307179586  # Shells release every RELEASE_PHASE * tau_f of path. 2 pi keeps windows positive at leading log.
@@ -100,7 +100,7 @@ jet:  # Parameters for the jet production processes to be run
     FLOW: "full"  # Optional. The flow that partons see in the radiation and the elastic scattering. "full": that of the medium. "isotropic": none across each parton, with the same scattering rate, so radiation and scattering have no preferred side. A control for effects of the flow on directions. Thermalized partons still move with the medium: see thermalization.CONTROLS "keep".
     RAD_GENS: null  # Generations that radiate (vacuum and medium-induced): the hard event's partons are generation 0, their emissions 1, ... 1 = only the partons of the hard event radiate. Later generations still scatter (COL_MODEL). null = no limit.
     hadronization:
-        FRAG: True  # Whether to run fragmentation hadronization
+        FRAG: False  # Whether to run fragmentation hadronization
         STRING: True  # Whether to run string hadronization
         COLOR_FLOW:  False  # Whether to retain Pythia shower & color connections of radiation for string hadronization
         REPEAT: 1  # Optional. String hadronizations of each hard event, written as separate HepMC events of the same file, each with 1 / (number of successes) of the event's weight.
