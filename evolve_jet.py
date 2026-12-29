@@ -87,7 +87,7 @@ if save_plots:
     logging.info(f"Saving plots ({', '.join(save_plots)}) in {run_dir.plots}: it has {run_dir.count_plots()} of at most {max_plots}.")
 
 # The generators of the main process. Workers set their own, see _worker_init.
-utilities.rng.bit_generator.state = seeds.module_state  # production points, colors of radiated gluons
+utilities.rng.bit_generator.state = seeds.module_state  # each event sets it again for its production point, see run_hard_event
 pythia._initialized_hadronizer(True).rndm.init(seeds.hadronizer_seed)  # else seeded from the clock, alike in tasks started together
 
 # Create event folders, if necessary
@@ -253,12 +253,12 @@ def run_hard_event(i, random_label, medium, rng, evolve_round=None):
     # Jet Production #
     ##################
     hard_event, event_weight = event_pipeline.make_hard_event(medium, pythia_seed=seeds.pythia_seed(i), vary_point=config.mode.VARY_POINT,
-                                                              phi_axis=config.mode.HARD_AXIS)
+                                                              restart_rng=seeds.event_rng(i, "point"), phi_axis=config.mode.HARD_AXIS)
     logging.info('Hard scattering done.')
 
     # pp reference: with jet.tauf.VACUUM showered in vacuum by the same shells. See event_pipeline.pp_reference.
     logging.info('Preparing the pp reference...')
-    vacuum_event = event_pipeline.pp_reference(hard_event, medium.tau0, rng)
+    vacuum_event = event_pipeline.pp_reference(hard_event, medium.tau0, seeds.event_rng(i, "pp"))
     n_hadronizations = config.jet.hadronization.REPEAT
     vacuum_hadronizations = event_pipeline.hadronize_n(vacuum_event, n_hadronizations, keep_partons=config.mode.WRITE_HEPMC)
     if config.jet.hadronization.STRING and not vacuum_hadronizations:

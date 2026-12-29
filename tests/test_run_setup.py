@@ -13,6 +13,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import run_setup  # noqa: E402
 
@@ -113,6 +115,18 @@ class TestTaskSeeds(unittest.TestCase):
         worker_a, worker_b = a.worker_seeds(3), b.worker_seeds(3)
         states = {tuple(s.generate_state(4)) for s in worker_a + worker_b}
         self.assertEqual(len(states), 6)
+
+    def test_generators_of_events(self):
+        """The same for a repeated task, and different for every event, purpose and task, and from the other generators of the task."""
+        def first(task, i, purpose):
+            return run_setup.TaskSeeds(7, task, 10).event_rng(i, purpose).integers(2 ** 63)
+        self.assertEqual(first(1, 3, "pp"), first(1, 3, "pp"))
+        s = run_setup.TaskSeeds(7, 0, 10)
+        others = [np.random.default_rng(w).integers(2 ** 63) for w in s.worker_seeds(5)]
+        draws = [first(t, i, p) for t in (0, 1) for i in range(5) for p in ("point", "pp")] + others
+        self.assertEqual(len(set(draws)), len(draws))
+        with self.assertRaises(ValueError):
+            s.event_rng(0, "other")
 
     def test_labels_in_range(self):
         s = run_setup.TaskSeeds(1, 0, 1)

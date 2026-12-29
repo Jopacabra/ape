@@ -19,10 +19,10 @@ Random numbers. The seed of the run is mode.SEED; if it is not set, a SLURM job 
 job id (run_seed), otherwise it is random. Task n of a run with seed SEED draws its numbers from SeedSequence(SEED, spawn_key=(n,)), so the tasks of
 a run differ even though they share one configuration. The Pythia seed of hard event i of task n is SEED + n * NUM_HARD + i
 (within Pythia's 1 to 900 000 000), so that no two hard scatterings of a run share one, up to 900 million events; the medium
-seed of a generated medium is SEED + n. Task n run again therefore makes the same Pythia hard scatterings, under the same
-labels, and replaces the files of its first attempt instead of adding to them. The rest is not reproducible: which worker evolves
-which parton or event depends on timing, and the evolution in the medium draws from utilities.rng too, which then moves the
-production points and pp references of later events. With SEED unset, an array submitted again (also for one task) is a
+seed of a generated medium is SEED + n. The production point and the partons of the pp reference of each hard event have generators of their own
+(event_rng). Task n run again therefore makes the same hard scatterings, at the same points and under the same labels, and replaces the files of its
+first attempt instead of adding to them. So does a run with other settings of the medium interaction (e.g. jet.FLOW) and the same SEED and NUM_HARD:
+compare the two event by event. The rest is not reproducible: which worker evolves which parton or event depends on timing. With SEED unset, an array submitted again (also for one task) is a
 new job with a new seed: it adds events instead of replacing them. Set SEED for production runs.
 
 This module must not import config: evolve_jet.py reads its command line, which picks the configuration, before config is
@@ -124,6 +124,11 @@ class TaskSeeds:
     def pythia_seed(self, i):
         """Of hard event i of the task: SEED + task * num_hard + i, mapped into 1 to 900 000 000 (unchanged inside it)."""
         return 1 + (self.seed + self.task * self.num_hard + i - 1) % PYTHIA_MAX_SEED
+
+    def event_rng(self, i, purpose):
+        """A generator for hard event i of the task that does not depend on the events before. purpose: "point" (production point) or "pp" (pp reference)."""
+        key = (self.task, 4, i, ("point", "pp").index(purpose))  # 0 to 3: the children of the root above
+        return np.random.default_rng(np.random.SeedSequence(entropy=self.seed, spawn_key=key))
 
     def new_label(self):
         """The label of the next hard event: the same sequence each time the task runs."""
