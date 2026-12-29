@@ -148,6 +148,25 @@ class TestSpectrum(unittest.TestCase):
                 for a, b in zip(closed, radiation._angular_integrals(k, l, 0.5, 5.0)):
                     np.testing.assert_allclose(a, b, rtol=1e-10, atol=1e-13 * np.abs(a).max())
 
+    def test_angular_integrals(self):
+        """
+        Against the trapezoidal rule in the angle, with all q, only some, or none below the freezing scale. V_n contain the slope of the coupling, which jumps there:
+        12 nodes across the jump were off by up to 9%. What is left (0.5%) is from the small jumps at m_c and m_b, which are not split.
+        """
+        mu, q_max, n = 0.7, 8.0, 200000
+        angle = np.pi * (np.arange(n) + 0.5) / n
+        for alpha_max in (0.3, 0.4, 0.6):
+            with mock.patch.object(config.constants, "ALPHA_MAX", alpha_max):
+                q_f = coupling.freezing_scale()
+                for k, l in ((0.3 * q_f, 0.4 * q_f), (2.0, 2.3), (2.0, 2.0 + 0.9 * q_f), (3.0, 3.0 + 1.5 * q_f), (6.0, 5.0)):
+                    q2 = k ** 2 + l ** 2 - 2.0 * k * l * np.cos(angle)
+                    alpha2, slope = coupling.exchange_squared(q2)
+                    w, D = 2.0 * np.pi / n * alpha2 * (q2 < q_max ** 2), q2 + mu ** 2
+                    s = slope / q2 - 2.0 / D
+                    expected = [np.sum(w / D), np.sum(w / D ** 2), np.sum(w * s), np.sum(w * s / D), np.sum(w * s / D ** 2)]
+                    result = radiation._angular_integrals(np.array([[k]]), np.array([[l]]), mu, q_max)
+                    np.testing.assert_allclose(np.ravel(result), expected, rtol=5e-3, err_msg=f"ALPHA_MAX {alpha_max}, k {k}, l {l}")
+
     def test_any_cutoff(self):
         """The limit of q is an input: below and above k_perp, and without any relation to E."""
         for q_max in (0.5, 1.4, 1.6, 30.0):
@@ -170,18 +189,25 @@ class TestSpectrum(unittest.TestCase):
         np.testing.assert_allclose((np.sum(steps, axis=0) * weight).sum(axis=(0, 2)), (once * weight).sum(axis=(0, 2)), rtol=3e-3)
 
     def test_nodes_are_enough(self):
-        """Nodes of the l integral, up to high energies, long paths and strong flow."""
-        for E, mu, u, z0 in ((10.0, 0.35, 0.0, 5.0), (100.0, 0.7, 0.5, 15.0), (500.0, 0.35, 0.0, 60.0), (500.0, 0.9, 0.95, 5.0)):
-            E_cut = radiation.cut_energy(E, u)
-            x, k = np.geomspace(1.5 * mu / E_cut, 0.9, 25), np.geomspace(mu, E_cut / 2, 25)
-            _, _, lo, hi, ok = radiation.kinematic_domain(x, E, mu, u)
-            ik, ix = np.nonzero(ok & (k[:, None] > lo) & (k[:, None] ** 2 < hi))
-            few, many = (np.array(radiation.t1_harmonics(x, k, ix, ik, E, mu, u, z0, 0.5, cutoff(E, mu, u), n_nodes=n))
-                         for n in (radiation.N_NODES, (400, 500, 100)))
-            weight = k[ik] ** 2
-            for a, b in zip(few, many):
-                self.assertLessEqual(abs(((a - b) * weight).sum()), 2e-3 * np.abs(b * weight).sum())
-                self.assertLessEqual((np.abs(a - b) * weight).sum(), 1e-2 * np.abs(b * weight).sum())
+        """Nodes of the l integral and of the angle, up to high energies, long paths and strong flow, for any ALPHA_MAX: the freezing scale moves over the nodes."""
+        for alpha_max in (0.27, 0.32, 0.36, 0.38, 0.40, 0.42, 0.46, 0.51, 0.57, 0.62):
+            for E, mu, u, z0 in ((10.0, 0.35, 0.0, 5.0), (100.0, 0.7, 0.5, 15.0), (500.0, 0.35, 0.0, 60.0), (500.0, 0.9, 0.95, 5.0)):
+                with self.subTest(alpha_max=alpha_max, E=E), mock.patch.object(config.constants, "ALPHA_MAX", alpha_max):
+                    self.check_nodes(E, mu, u, z0)
+
+    def check_nodes(self, E, mu, u, z0):
+        E_cut = radiation.cut_energy(E, u)
+        x, k = np.geomspace(1.5 * mu / E_cut, 0.9, 25), np.geomspace(mu, E_cut / 2, 25)
+        _, _, lo, hi, ok = radiation.kinematic_domain(x, E, mu, u)
+        ik, ix = np.nonzero(ok & (k[:, None] > lo) & (k[:, None] ** 2 < hi))
+        args = x, k, ix, ik, E, mu, u, z0, 0.5, cutoff(E, mu, u)
+        few = np.array(radiation.t1_harmonics(*args))
+        with mock.patch.object(radiation, "N_ANGLE", 24):
+            many = np.array(radiation.t1_harmonics(*args, n_nodes=(400, 500, 100)))
+        weight = k[ik] ** 2
+        for a, b in zip(few, many):
+            self.assertLessEqual(abs(((a - b) * weight).sum()), 2e-3 * np.abs(b * weight).sum())
+            self.assertLessEqual((np.abs(a - b) * weight).sum(), 1e-2 * np.abs(b * weight).sum())
 
     def test_three_variables(self):
         """With a fixed coupling, T1 depends only on k / mu, q_max / mu and z mu^2 / (x E), up to prefactors. Thin step."""

@@ -49,8 +49,11 @@ Tests: see `CLAUDE.md`. Brick validation: `python tests/validate_tauf_glv_brick.
   elastic scattering then see the same medium.
 - **Direct integration** (`radiation.py`). With l = k - q the LPM phase l^2 z / (2 x E) does not
   depend on the angle between k and l, so the angle is integrated first, including the limit on q. One integral over l is
-  left per harmonic (96 Gauss-Legendre nodes). T2 - T4 factorize. The z integral is exact for any step length.
+  left per harmonic (144 Gauss-Legendre nodes). T2 - T4 factorize. The z integral is exact for any step length.
   - Accuracy (fixed coupling): with many nodes 2e-4 of T1 against a 2D integration over q. With the production nodes, the sum over a shell grid is off by less than 1e-3, single points by typically 1e-3.
+  - Accuracy (running coupling, 2026-12-29, two loops, `ALPHA_MAX` 0.25 - 0.65): the sum over the grid of `test_nodes_are_enough` is off by less than 2e-3, the sum of absolute errors by
+    less than 4e-3. The angular integral is split where the exchange freezes, because the slope of the coupling in A1 jumps there. Without the split, A1 was off by up to 1.1e-2 in this range
+    (4e-3 at 0.40), and more nodes in l did not help: three times as many still left up to 5e-3. Results from before the split were not repeated.
   - Radiation vanishes by itself below p.u = 2 sqrt(2) mu, where the limits on k_perp and x close, and comes back if p.u / mu rises again.
 - At u = 0 the kernel is **not** textbook GLV: T3 + T4 survive as sin(omega_k z) terms (21% of the total, and they remove
   half of T1's negative region). They are Eq. 58 of the paper, reproduced by the code to 1e-7: sub-eikonal corrections from the double-Born diagrams, but not small in this kinematic range.

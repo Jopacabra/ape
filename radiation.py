@@ -40,8 +40,8 @@ what is left is one integral over l for each harmonic. With alpha_l = alpha_em(l
                                       + g [l^2 W_2 / k + h / (2 k^2) (a m V_2 + (a - m) V_1 - V_0)]} Z(l),      h = (2 k^2 - l^2) / (4 k)
     Z(l) = int dz [1 - cos(l^2 z / (2 x E))].
 
-The W_n and V_n are integrated numerically, in an angle in which 1 / D is a cosine (_angular_integrals). They depend on k but not on x or z, so they are
-computed once per k. Where the exchange is frozen for all q < q_max, they are closed forms. The integrand peaks at l = k with width mu (q = 0).
+The W_n and V_n are integrated in an angle in which 1 / D is a cosine (_angular_integrals): in closed form over the q where the exchange is frozen,
+numerically over the rest. They depend on k but not on x or z, so they are computed once per k. The integrand peaks at l = k with width mu (q = 0).
 
 T2 - T4
 -------
@@ -56,11 +56,11 @@ from scipy.special import ellipe, ellipk
 
 import coupling
 
-N_NODES = (32, 48, 16)  # Gauss-Legendre nodes in the three segments of the l integral, see _t1_nodes
+N_NODES = (48, 72, 24)  # Gauss-Legendre nodes in the three segments of the l integral, see _t1_nodes
 # Phase between neighbouring nodes from which the cosine fades out, and from which it is dropped. The l integral of a cosine
 # that the nodes do not resolve is negligible, but a sum over such nodes is not.
 PHASE_FADE = (1.6, 3.1)
-N_ANGLE = 12  # nodes of the angular integrals of T1
+N_ANGLE = 8  # nodes of the angular integrals of T1, over the angles where the exchange runs
 _SINC = [(-1) ** n * math.pi ** (2 * n) / math.factorial(2 * n + 1) for n in range(10)]  # sin(pi r) / (pi r) in powers of r^2
 _BLOCK = 128  # Points (x, k_perp) done at a time in T1. Keeps the arrays in the processor's cache; no effect on the result.
 
@@ -111,23 +111,34 @@ def _angular_integrals(k, l, mu, q_max):
 
     With tan(t / 2) = sqrt((a + b) / (a - b)) tan(angle / 2), d(angle) / D = dt / r and 1 / D = (a + b cos(t)) / r^2, r^2 = a^2 - b^2. The peak of
     1 / D^n at q = 0 is gone, and Gauss-Legendre in t needs few nodes.
+
+    q rises with t. The integrals are split at t_freeze, where q is the freezing scale: s jumps there, and nodes across the jump would give an error that
+    is a sawtooth in l. Below, the coupling is constant and the integrals are closed forms. Above, they are numerical.
     """
     a, b = k ** 2 + l ** 2 + mu ** 2, 2.0 * k * l
     minus, plus = (k - l) ** 2 + mu ** 2, (k + l) ** 2 + mu ** 2  # a - b and a + b
     r2 = minus * plus
-    cos_lim = np.clip((k ** 2 + l ** 2 - q_max ** 2) / b, -1.0, 1.0)
-    t_lim = 2.0 * np.arctan2(np.sqrt(plus * (1.0 - cos_lim)), np.sqrt(minus * (1.0 + cos_lim)))
-    jacobian = t_lim / np.sqrt(r2)  # 2 (even in the angle) * t_lim / 2 / r
-    if q_max <= coupling.freezing_scale():  # constant coupling: 1 / D^n is a polynomial in cos(t)
-        sin, cos = np.sin(t_lim), np.cos(t_lim)
-        alpha2 = coupling.exchange(0.0) ** 2
-        half = 2.0 / np.sqrt(r2) * alpha2
-        W1 = half * t_lim
-        W2 = half * (a * t_lim + b * sin) / r2
-        W3 = half * ((a * a + 0.5 * b * b) * t_lim + (2.0 * a + 0.5 * b * cos) * b * sin) / r2 ** 2
-        return W1, W2, -2.0 * W1, -2.0 * W2, -2.0 * W3
+
+    def t_at(q):
+        cos_lim = np.clip((k ** 2 + l ** 2 - q ** 2) / b, -1.0, 1.0)
+        return 2.0 * np.arctan2(np.sqrt(plus * (1.0 - cos_lim)), np.sqrt(minus * (1.0 + cos_lim)))
+    q_freeze = coupling.freezing_scale()
+    t_freeze = t_at(min(q_freeze, q_max))
+
+    # Constant coupling: 1 / D^n is a polynomial in cos(t)
+    sin, cos = np.sin(t_freeze), np.cos(t_freeze)
+    half = 2.0 / np.sqrt(r2) * coupling.exchange(0.0) ** 2
+    W1 = half * t_freeze
+    W2 = half * (a * t_freeze + b * sin) / r2
+    W3 = half * ((a * a + 0.5 * b * b) * t_freeze + (2.0 * a + 0.5 * b * cos) * b * sin) / r2 ** 2
+    frozen = W1, W2, -2.0 * W1, -2.0 * W2, -2.0 * W3
+    if q_max <= q_freeze:
+        return frozen
+
+    half_range = 0.5 * (t_at(q_max) - t_freeze)
+    jacobian = 2.0 * half_range / np.sqrt(r2)  # 2: even in the angle
     t, w = _gauss_legendre(N_ANGLE)
-    inv_D = (a[..., None] + b[..., None] * np.cos(0.5 * t_lim[..., None] * (t + 1.0))) / r2[..., None]
+    inv_D = (a[..., None] + b[..., None] * np.cos(t_freeze[..., None] + half_range[..., None] * (t + 1.0))) / r2[..., None]
     q2 = np.maximum(1.0 / inv_D - mu ** 2, 1e-12)
     weight, slope = coupling.exchange_squared(q2)
     weight *= w
@@ -139,7 +150,7 @@ def _angular_integrals(k, l, mu, q_max):
     V1 = s.sum(axis=-1)
     V2 = np.einsum("...i,...i->...", s, inv_D)
     s /= inv_D
-    return tuple(jacobian * v for v in (W1, weight.sum(axis=-1), s.sum(axis=-1), V1, V2))
+    return tuple(f + jacobian * v for f, v in zip(frozen, (W1, weight.sum(axis=-1), s.sum(axis=-1), V1, V2)))
 
 
 def _t1_nodes(k, mu, q_max, n_nodes):

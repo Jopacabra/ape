@@ -96,5 +96,4 @@ radiation physics gives **`ALPHA_MAX` = 0.40** (`running_coupling.md` section 7)
 - **`== np.nan` is always false:** `observables.py:398`, `487`, `593`.
 - **`osg/`** calls `ebe_ape.py`, which no longer exists.
 - **`tests/test_parton_propagation.py`** uses the old interface and fails.
-- **`tests.test_radiation...test_nodes_are_enough`** fails with the template's `ALPHA_MAX` 0.40 (error of the integral 0.030, allowed 0.023), passes at 0.36.
 - **`fragz0`** uses the initial momentum of the partons, not the showered pp reference.

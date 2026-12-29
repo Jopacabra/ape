@@ -48,7 +48,7 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (255 tests, ~2-4 min)
+# Maintained tests (256 tests, ~2-4 min)
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_brick_suite tests.test_plotting tests.test_docs -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
@@ -87,8 +87,7 @@ sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch
 python coupling_fit/run.py
 ```
 
-**Test status** (2026-12-28, branch `claude/remove-aniso-nn` with `config.yml`). These are not regressions of a new change:
-- `test_radiation.TestSpectrum.test_nodes_are_enough` fails with `ALPHA_MAX` 0.40 (0.030, allowed 0.023) and passes at 0.36.
+**Test status** (2026-12-29, branch `claude/t1-angular-split` with `config.yml`): all maintained tests pass. This is not a regression of a new change:
 - `tests/test_parton_propagation.py` fails with `TypeError`: it still uses the old Milne API (`Particle(tau=...)`, `prop(dtau=...)`).
 
 First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `local/ubuntu_install_duke.sh`, which builds the submodules (trento, freestream, osu-hydro, frzout, urqmd-afterburner, hic) into the env.

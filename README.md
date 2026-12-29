@@ -245,8 +245,7 @@ python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation te
     tests.test_run_setup tests.test_brick_suite tests.test_plotting tests.test_docs
 ```
 
-**Known failures.** `tests/test_parton_propagation.py` is not in the list because it uses an old interface and fails. With the template's `ALPHA_MAX: 0.40`, `test_nodes_are_enough` in
-`tests/test_radiation.py` also fails: the error of a numerical integral is slightly above the test's tolerance. It passes at 0.36.
+**Known failures.** `tests/test_parton_propagation.py` is not in the list because it uses an old interface and fails.
 
 These scripts check the physics. Their docstrings explain the options:
 
