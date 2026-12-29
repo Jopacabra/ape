@@ -77,7 +77,8 @@ logging.getLogger('matplotlib.ticker').disabled = True
 logging.info(f"Run {run_dir.name}, task {run_dir.task}, in {run_dir.path}, with the configuration {config.CONFIG_PATH}.")
 run_dir.install_config(config.CONFIG_PATH)  # Raises if the run has another configuration
 seeds = run_setup.TaskSeeds(seed, args.task, num_hard_events)
-task_info = run_dir.write_task_info(seeds, config.CONFIG_PATH, project_path, seed_source)
+task_info = run_dir.write_task_info(seeds, config.CONFIG_PATH, project_path, seed_source,
+                                    hard_process=pythia.process_settings() if not config.jet.pythia.SHOWER else None)
 logging.info(f"Seed {seed} ({seed_source}), medium seed {seeds.medium_seed}, Pythia seeds {task_info['pythia_seeds']}, "
              f"git commit {task_info['git_commit']}{' with uncommitted changes' if task_info['git_dirty'] else ''}.")
 

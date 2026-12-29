@@ -230,10 +230,11 @@ class TestRunDirectory(unittest.TestCase):
     def test_task_info(self):
         run = self.directory(2)
         with mock.patch.dict(os.environ, {"SLURM_JOB_ID": "99"}):
-            info = run.write_task_info(run_setup.TaskSeeds(5, 2, 2), self.config, PROJECT, "slurm_array_job")
+            info = run.write_task_info(run_setup.TaskSeeds(5, 2, 2), self.config, PROJECT, "slurm_array_job", {"cuts": {}})
         self.assertEqual(json.loads(run.task_info.read_text()), info)
         self.assertEqual((info["task"], info["seed"], info["seed_source"], info["pythia_seeds"], info["slurm"]),
                          (2, 5, "slurm_array_job", [9, 10], {"SLURM_JOB_ID": "99"}))
+        self.assertEqual(info["hard_process"], {"cuts": {}})
         self.assertEqual(info["git_diff"] is not None, info["git_dirty"])
         if info["git_diff"]:
             self.assertTrue((run.task_info.parent / info["git_diff"]).exists())

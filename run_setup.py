@@ -10,7 +10,9 @@ A run is one configuration and a name. Any number of tasks of it (e.g. those of 
     particle_dataset/       with mode.WRITE_DATAFRAME
     plots/<label>_<plot>.png    the plots of hard events, with mode.PLOTS.SAVE or --save-plots: at most mode.PLOTS.MAX_SAVED in the run
     logs/task_<n>.log       the log of task n, appended to when the task is run again
-    tasks/task_<n>.jsonl    what task n ran with, one line per start: seeds, git commit, SLURM job, host, start time
+    tasks/task_<n>.jsonl    what task n ran with, one line per start: seeds, git commit, SLURM job, host, start time, and the settings that
+                            define the hard process (pythia.process_settings)
+    cross_section.json      the cross section of the hard process, from a job of its own: cross_section.py
     tasks/diff_<hash>.diff  the uncommitted changes of the checkout a task ran from, if any (named in its line)
 
 mode.NUM_HARD is the number of hard events of each task.
@@ -84,9 +86,13 @@ def parse_args(argv=None):
         args.task = int(os.environ.get("SLURM_ARRAY_TASK_ID", 0))
     if args.task < 0:
         parser.error("--task must be 0 or more")
-    if args.run_name is not None and (not args.run_name or os.sep in args.run_name or args.run_name in (".", "..")):
-        parser.error("--run-name must be a plain directory name")
+    check_run_name(parser, args.run_name)
     return args
+
+
+def check_run_name(parser, name):
+    if name is not None and (not name or os.sep in name or name in (".", "..")):
+        parser.error("--run-name must be a plain directory name")
 
 
 def default_run_name(config_path):
@@ -212,10 +218,10 @@ class RunDirectory:
         if ours != theirs:
             raise RunConflict(f"{self.config} differs from {config_path}: use another --run-name, or the same configuration.")
 
-    def write_task_info(self, seeds, config_path, project_path, seed_source="config"):
+    def write_task_info(self, seeds, config_path, project_path, seed_source="config", hard_process=None):
         """
         Append a line to tasks/task_<n>.jsonl: a task started again (e.g. locally, as task 0 with a random seed) keeps the
-        record of the earlier start. Uncommitted changes go to tasks/diff_<hash>.diff, shared by the tasks with the same.
+        record of the earlier start. hard_process: pythia.process_settings(). Uncommitted changes go to tasks/diff_<hash>.diff, shared by the tasks with the same.
         """
         commit, diff = git_state(project_path)
         diff_file = None
@@ -230,6 +236,7 @@ class RunDirectory:
             "git_commit": commit, "git_dirty": bool(diff), "git_diff": diff_file.name if diff_file else None,
             "host": socket.gethostname(), "start": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
             "argv": sys.argv, "slurm": {k: os.environ[k] for k in SLURM_VARIABLES if k in os.environ},
+            "hard_process": hard_process,
         }
         with open(self.task_info, "a") as f:
             f.write(json.dumps(info) + "\n")

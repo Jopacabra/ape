@@ -129,6 +129,7 @@ def worker(arm, first, n, path):
     import logging
     a = ARMS[arm]
     import config
+    import cross_section
     import event_pipeline
     import fastjet
     import pythia
@@ -169,21 +170,19 @@ def worker(arm, first, n, path):
         tau0 = TAU0
 
     def events(i):
-        """(hadronized events of hard event i, weight, cross section [nb])"""
+        """(hadronized events of hard event i, weight)"""
         seed = SEED + i
         if a.get("plain"):
             py.rndm.init(seed)
             ok = py.next()
-            info = py.infoPython()
-            return ([py.event] if ok else []), info.weight(), info.sigmaGen() * 1e6
+            return ([py.event] if ok else []), py.infoPython().weight()
         record, w = event_pipeline.make_hard_event(Vacuum, pythia_seed=seed, vary_point=False, restart_rng=np.random.default_rng([SEED, i]))
-        sigma = record.meta["sigmaGen"] * 1e6
         record = event_pipeline.pp_reference(record, TAU0, np.random.default_rng([SEED, i, 1]))
-        return event_pipeline.hadronize_repeated(record, HADRONIZATIONS, seed=seed), w, sigma
+        return event_pipeline.hadronize_repeated(record, HADRONIZATIONS, seed=seed), w
 
     out = {k: np.zeros((n, len(d["edges"]) - 1), dtype=np.float32) for k, d in data.items()}
     n_jets = {k: np.zeros(n, dtype=np.float32) for k, d in data.items() if "jet_pt" in d}
-    weight, n_ok, sigma = np.zeros(n), np.zeros(n, dtype=int), 0.0
+    weight, n_ok = np.zeros(n), np.zeros(n, dtype=int)
     definition = {R: fastjet.JetDefinition(fastjet.antikt_algorithm, R) for R in (0.2, 0.4, 0.6, 1.0)}
 
     def fill(row, event):
@@ -220,13 +219,17 @@ def worker(arm, first, n, path):
                 sequence = fastjet.ClusterSequence(charged, d)
                 count(f"alice_chjet_{R}", [j.pt() for j in sequence.inclusive_jets(20.0) if abs(j.eta()) < 0.9 - R])
     for row in range(n):
-        hadronized, weight[row], sigma = events(first + row)
+        hadronized, weight[row] = events(first + row)
         for event in hadronized:
             n_ok[row] += 1
             fill(row, event)
         if n_ok[row]:
             for counts in (*out.values(), *n_jets.values()):
                 counts[row] /= n_ok[row]
+    # [nb] Of the hard process alone, to 1% per worker. The few events left out because of heavy quarks from Pythia's shower and MPI stay in it: K absorbs that.
+    # Plain Pythia leaves out none.
+    result = cross_section.measure(0.01, SEED + first, do_shower=False)
+    sigma = 1e6 * result["sigma_accepted_mb" if a.get("plain") else "sigma_mb"]
     np.savez(path, weight=weight, n_ok=n_ok, sigma=sigma, n_errors=errors.n, last_error=errors.last, **out,
              **{f"{k}/n_jets": v for k, v in n_jets.items()})
 

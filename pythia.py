@@ -1,4 +1,7 @@
+import inspect
 import logging
+import os
+import tempfile
 import weakref
 from collections import Counter
 from functools import lru_cache
@@ -260,7 +263,11 @@ class ApeUserHooks(pythia8.UserHooks):
 def make_hard_pythia(hooks, pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.PTHATMAX,
                      do_shower=config.jet.pythia.SHOWER, type=config.jet.pythia.TYPE,
                      selection_power=config.jet.pythia.BIAS_POWER, quiet=True, seed=0,
-                     isr=config.jet.pythia.ISR, mpi=config.jet.pythia.MPI):
+                     isr=config.jet.pythia.ISR, mpi=config.jet.pythia.MPI, biased=True):
+    """
+    The only definition of the hard process: the events and their cross section (cross_section_counts) both use it, so that they
+    cannot differ. biased: draw pTHat with the power selection_power, for the events. The cross section is taken without.
+    """
     #################
     # Set up Pythia #
     #################
@@ -350,8 +357,9 @@ def make_hard_pythia(hooks, pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config
     # Here we bias the selection of pTHat for the process by a given power of pTHat (Here pTHat^4).
     # This is more or less equivalent to sampling from a uniform distribution in pTHat
     # and recording an appropriate true pTHat-dependent weight from a known weight distribution.
-    pythia_process.readString("PhaseSpace:bias2Selection = on")
-    pythia_process.readString(f"PhaseSpace:bias2SelectionPow = {selection_power}")
+    if biased:
+        pythia_process.readString("PhaseSpace:bias2Selection = on")
+        pythia_process.readString(f"PhaseSpace:bias2SelectionPow = {selection_power}")
 
     # Set up to do a user veto and send it in.
     hooks.attach(pythia_process)
@@ -449,65 +457,132 @@ def rotate_to_axis(process, record, hooks, phi_axis):
     return angle
 
 
+def make_hard_hooks(y_min=config.jet.pythia.RAP_MIN, y_max=config.jet.pythia.RAP_MAX,
+                    boost_min=config.jet.pythia.BOOST_MIN, boost_max=config.jet.pythia.BOOST_MAX,
+                    fsr_tauf_veto=config.jet.pythia.FSR_TAUF_VETO, fsr_tauf_c1=config.jet.tauf.C1, tau0=None):
+    """The hooks of the hard scattering: its cuts, and the veto on final-state radiation that forms later than tau0 [fm]."""
+    return ApeUserHooks(y_min=y_min, y_max=y_max, boost_min=boost_min, boost_max=boost_max,
+                        fsr_mode="veto" if fsr_tauf_veto else None, tau0=tau0, c1=fsr_tauf_c1)
+
+
+HOOK_SETTINGS = frozenset(inspect.signature(make_hard_hooks).parameters)
+
+
+def hard_pythia(seed=config.mode.SEED, **process):
+    """
+    A Pythia for the hard scattering, not initialized, and its hooks. process: the arguments of make_hard_hooks and
+    make_hard_pythia that differ from the configuration.
+    """
+    hooks = make_hard_hooks(**{k: v for k, v in process.items() if k in HOOK_SETTINGS})
+    return make_hard_pythia(hooks, seed=seed, **{k: v for k, v in process.items() if k not in HOOK_SETTINGS}), hooks
+
+
 @lru_cache(maxsize=None)
-def _initialized_hard_pythia(hook_settings, **settings):
+def _initialized_hard_pythia(**process):
     """
-    An initialized Pythia for the hard scattering and its hooks. Initialization takes much longer than an event, so there is only
-    one per choice of settings, and scattering() sets the seed of every event. Returned events refer to it: never discard it.
+    An initialized hard_pythia. Initialization takes much longer than an event, so there is only one per choice of settings, and
+    scattering() sets the seed of every event. Returned events refer to it: never discard it.
     """
-    hooks = ApeUserHooks(**dict(hook_settings))
-    pythia_process = make_hard_pythia(hooks, seed=config.mode.SEED, **settings)
+    pythia_process, hooks = hard_pythia(**process)
     pythia_process.init()
     return pythia_process, hooks
 
 
-# Function to generate a pp hard scattering
-def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.PTHATMAX, do_shower=config.jet.pythia.SHOWER,
-               type=config.jet.pythia.TYPE, t=config.soft_transport.all.TAU_FS, x=0, y=0, z=0,
-               selection_power=config.jet.pythia.BIAS_POWER,
-               y_min=config.jet.pythia.RAP_MIN, y_max=config.jet.pythia.RAP_MAX,
-               boost_min=config.jet.pythia.BOOST_MIN, boost_max=config.jet.pythia.BOOST_MAX,
-               pythia_event=False, quiet=True,
-               seed=0, tau0=None, isr=config.jet.pythia.ISR, mpi=config.jet.pythia.MPI,
-               fsr_tauf_veto=config.jet.pythia.FSR_TAUF_VETO, fsr_tauf_c1=config.jet.tauf.C1,
-               phi_axis=None):
+def next_hard_event(pythia_process):
     """
+    The next event that passes the cuts of the hooks: (event record, PID of an entry that a hard event may not have, or None).
+    Events with such an entry are to be left out, by scattering() and in the cross section alike.
+    """
+    while not pythia_process.next():
+        pass
+    # The event record is empty without the parton level: then the process record
+    record = pythia_process.event if pythia_process.event.size() else pythia_process.process
+    return record, disallowed(record)
+
+
+def _with_tau0(process):
+    """Without Pythia's shower there is nothing to veto, so its tau0 does not matter: any value, if there is none."""
+    return process if process.get("do_shower", config.jet.pythia.SHOWER) else {"tau0": 0.0, **process}
+
+
+# Settings without influence on the cross section
+_NOT_PROCESS_SETTINGS = ("Random:", "Print:", "Init:show", "Next:number", "PhaseSpace:bias2Selection")
+
+
+def process_settings(**process):
+    """
+    What defines the hard process and its cross section, as a dict: all settings of Pythia that are not its defaults, its version, the
+    cuts of the hooks and the species that are allowed. Not the seed and the bias of pTHat, which have no influence. Without Pythia's shower, its veto is
+    left out too. A cross section is only valid for events with the same settings (cross_section.py).
+    """
+    pythia_process, hooks = hard_pythia(**_with_tau0(process))
+    handle, path = tempfile.mkstemp(suffix=".cmnd")
+    os.close(handle)
+    try:
+        if not pythia_process.settings.writeFile(path, False):  # only what was changed
+            raise RuntimeError("Pythia could not write its settings.")
+        with open(path) as f:
+            lines = [line.split("=", 1) for line in f if "=" in line and not line.lstrip().startswith("!")]
+    finally:
+        os.unlink(path)
+    settings = {k.strip(): v.strip() for k, v in lines if not k.strip().startswith(_NOT_PROCESS_SETTINGS)}
+    settings["version"] = f"{pythia_process.settings.parm('Pythia:versionNumber'):.3f}"
+    settings["cuts"] = {k: str(float(getattr(hooks, k))) for k in ("y_min", "y_max", "boost_min", "boost_max")}
+    settings["species"] = sorted(hard_particles._PARTICLE_SPECIES)
+    if pythia_process.settings.flag("PartonLevel:all") and hooks.fsr_mode is not None:
+        settings["fsr_veto"] = {"tau0": str(float(hooks.tau0)), "c1": str(hooks.c1)}
+    return settings
+
+
+def cross_section_counts(n_accepted, seed, n_total=None, **process):
+    """
+    One independent piece of the cross section of the hard process, a dict of sums for cross_section.combine:
+        tried, sigma_total, sigma_total_err   phase-space points, and Pythia's cross section [mb] without the cuts of the hooks from them
+        selected, accepted, allowed           scatterings selected without cuts, those that pass the cuts, and those that scattering() would return
+    from n_total events without cuts (default 10 n_accepted) and n_accepted events with them. process: as in scattering().
+
+    Without the bias of pTHat, unlike the events. sigmaGen of a biased Pythia is wrong with cuts in the hooks: it is the cross section without them times
+    accepted / selected, where the events are counted without their weights. The bias favours high pTHat, which passes the
+    cuts on rapidity more often, so sigmaGen comes out too large, by up to a factor 10 (claude_docs/production_analysis_notes.md).
+    """
+    # The cross section before the cuts does not depend on Pythia's shower
+    total, _ = hard_pythia(seed=seed, **{**process, "y_min": 0.0, "y_max": np.inf, "boost_min": 0.0, "boost_max": np.inf,
+                                         "do_shower": False, "biased": False, "tau0": 0.0})
+    total.init()
+    for _ in range(n_total or 10 * n_accepted):
+        next_hard_event(total)
+    info = total.infoPython()
+    counts = {"tried": info.nTried(), "sigma_total": info.sigmaGen(), "sigma_total_err": info.sigmaErr()}
+
+    pythia_process, _ = hard_pythia(seed=seed % 900_000_000 + 1, **{**_with_tau0(process), "biased": False})
+    pythia_process.init()
+    allowed = sum(next_hard_event(pythia_process)[1] is None for _ in range(n_accepted))
+    info = pythia_process.infoPython()  # a copy: only valid for the events so far
+    return {**counts, "selected": info.nSelected(), "accepted": n_accepted, "allowed": allowed}
+
+
+# Function to generate a pp hard scattering
+def scattering(t=config.soft_transport.all.TAU_FS, x=0, y=0, z=0, pythia_event=False, seed=0, phi_axis=None, **process):
+    """
+    process: settings of the hard process that differ from the configuration, the arguments of make_hard_hooks and make_hard_pythia.
+
     With fsr_tauf_veto, FSR that forms later than the medium's initial proper time tau0 [fm] is vetoed, and each parton
     starts at its own birth point instead of the hard vertex (t, x, y, z). See ApeUserHooks.
 
     phi_axis: azimuth [rad] of the axis of the hard scattering, in the lab. The event of the same seed is rotated as a whole, see
     rotate_to_axis. None: as Pythia made it, with a random azimuth.
     """
-    hook_settings = dict(y_min=y_min, y_max=y_max, boost_min=boost_min, boost_max=boost_max,
-                         fsr_mode="veto" if fsr_tauf_veto else None, tau0=tau0, c1=fsr_tauf_c1)
-    pythia_process, hooks = _initialized_hard_pythia(tuple(hook_settings.items()), pThatmin=pThatmin, pThatmax=pThatmax,
-                                                     do_shower=do_shower, type=type, selection_power=selection_power,
-                                                     quiet=quiet, isr=isr, mpi=mpi)
+    pythia_process, hooks = _initialized_hard_pythia(**process)
     hooks.origin = tuple(float(a) for a in (t, x, y, z))
     if seed != 0:  # 0: go on with the random numbers of the last event
         pythia_process.rndm.init(int(seed))
 
-    # Event loop. Iterate until getting a satisfactory hard process.
-    success = False
-    iEvent = -1
-    while not success:
-        iEvent += 1
-        # Run the next event
-        if not pythia_process.next(): continue
-
-        # Set if we're using the event record or the process record
-        if pythia_process.event.size() == 0:
-            record = pythia_process.process
-        else:
-            record = pythia_process.event
-
-        # Confirm that our event only has particles we can handle. Incoming and intermediate ones too: all become Particles
-        bad = disallowed(record)
-        if bad is not None:
-            logging.debug("Disallowed particle: {}, Skipping event:{}".format(bad, iEvent))
-            continue
-
-        success = True  # Breaks the while loop
+    # Iterate until getting a satisfactory hard process: only particles we can handle. Incoming and intermediate ones too: all become Particles
+    while True:
+        record, bad = next_hard_event(pythia_process)
+        if bad is None:
+            break
+        logging.debug(f"Disallowed particle: {bad}, skipping the event.")
 
     ################################
     # Package and output particles #
@@ -527,10 +602,9 @@ def scattering(pThatmin=config.jet.pythia.PTHATMIN, pThatmax=config.jet.pythia.P
 
     # Make an ape hard_particles.EventRecord object
     info = pythia_process.infoPython()
-    # Pythia's running estimate of the cross section [mb] of the process over the events generated so far by this Pythia. It also
-    # counts the events rejected above for disallowed particles.
-    metadata = {"pTHat": info.pTHat(), "sigmaGen": info.sigmaGen(), "sigmaErr": info.sigmaErr()}
-    if fsr_tauf_veto:
+    # Not Pythia's sigmaGen, which is wrong for a biased process with cuts: the cross section comes from cross_section.py
+    metadata = {"pTHat": info.pTHat()}
+    if hooks.fsr_mode == "veto":
         metadata["fsr_tauf_counts"] = dict(hooks.fsr_counts)  # "early_*" emissions were kept, "late_*" vetoed
     ape_event = hard_particles.EventRecord(particles=output_particles, weight=weight, meta=metadata,
                                            event_tau0=t, event_x0=x, event_y0=y, event_etas0=z)

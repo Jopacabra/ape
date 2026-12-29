@@ -102,7 +102,7 @@ class TestLineage(unittest.TestCase):
         """The veto, the positions of Pythia's emissions and the shells take the same c_1."""
         c1 = config.jet.tauf.C1
         self.assertEqual(pythia.ApeUserHooks(fsr_mode="veto", tau0=0.37).c1, c1)
-        self.assertEqual(inspect.signature(pythia.scattering).parameters["fsr_tauf_c1"].default, c1)
+        self.assertEqual(inspect.signature(pythia.make_hard_hooks).parameters["fsr_tauf_c1"].default, c1)
         parton = hard_particles.Particle(id=21, px=50.0, py=0.0, pz=0.0, t=0.01, col=101, acol=102, tag=0, status=23)
         self.assertEqual(plasma_interaction.radiation_shells(parton, vacuum=True, tau0=0.37).c1, c1)
 
