@@ -23,6 +23,7 @@ of its azimuth and its rapidity. `jet.thermalization.CONTROLS` (2026-12-26) meas
 - A random direction in 3D is not offered: it breaks boost invariance (it turns the longitudinal flow of a parton at large eta_s
   into pT at midrapidity).
 - `uniform` and `keep` are controls, not models: a parton that is part of the fluid flows with it.
+- `jet.FLOW: "isotropic"` does not change thermalized partons. `keep` completes that baseline (`production_analysis_notes.md`).
 
 ## How it is done
 

@@ -97,6 +97,7 @@ jet:  # Parameters for the jet production processes to be run
     elastic:  # Limit of the momentum transfer q, in the elastic scattering AND in the radiation. Block optional -- these are defaults.
         Q_FACTOR: 3  # Cutoff Q^2 = Q_FACTOR * energy * mu.
         CUTOFF_FRAME: "rest"  # "rest": energy p.u, in the rest frame of the scattering centres. Limits the invariant transfer in the elastic scattering, and the transverse one in the radiation. "lab": energy E and the transverse transfer in both, which makes results depend on rapidity.
+    FLOW: "full"  # Optional. The flow that partons see in the radiation and the elastic scattering. "full": that of the medium. "isotropic": none across each parton, with the same scattering rate, so radiation and scattering have no preferred side. A control for effects of the flow on directions. Thermalized partons still move with the medium: see thermalization.CONTROLS "keep".
     RAD_GENS: null  # Generations that radiate (vacuum and medium-induced): the hard event's partons are generation 0, their emissions 1, ... 1 = only the partons of the hard event radiate. Later generations still scatter (COL_MODEL). null = no limit.
     hadronization:
         FRAG: True  # Whether to run fragmentation hadronization

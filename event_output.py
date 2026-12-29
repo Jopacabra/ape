@@ -23,7 +23,8 @@ Attributes (HepMC3 event attributes, read with event.attributes[name].astype(typ
   is n Psi_n, the angle of Q_n.)
 - hard events: hard_label (a string: too large for an integer attribute), hadronization (index), n_hadronizations,
   pthat, hard_weight (Pythia's weight of the hard event), x0, y0 [fm] (production point). The weight "pythia" of each hadronization is hard_weight / n_hadronizations, so
-  that every hard event counts once, however many hadronizations succeeded. A GenCrossSection holds Pythia's estimate.
+  that every hard event counts once, however many hadronizations succeeded. A GenCrossSection holds Pythia's estimate. m/ events also have
+  jet_flow (jet.FLOW): the flow that the partons saw. The soft event always has the flow of the medium.
 - soft events: sample (from 1), n_samples, and sample_<key> of sample_properties.
 
 Positions are in mm, the unit of HepMC3 (which has no fm): the production point of a hard event, in fm in the medium, is
@@ -321,6 +322,8 @@ def hard_events(pythia_events, record, weight, meta, label, nuclear=True):
     n = len(pythia_events)
     hard = {"hard_label": str(label), "n_hadronizations": n, "pthat": float(record.meta.get("pTHat", -1.0)),
             "hard_weight": float(weight), "x0": float(record.event_x0), "y0": float(record.event_y0)}
+    if nuclear:
+        hard["jet_flow"] = config.jet.FLOW
     hi = heavy_ion(meta) if nuclear else None
     events = []
     for i, pythia_event in enumerate(pythia_events):

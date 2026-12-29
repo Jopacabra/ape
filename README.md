@@ -149,6 +149,7 @@ The options you are most likely to change:
 | `jet.pythia.SHOWER`, `jet.tauf.VACUUM`, `jet.tauf.N0_SOFT` | The mode of the vacuum shower, see [Physics](#physics) |
 | `jet.RAD_MODEL` | `tauf_aniso`: the shower described here (`tauf_aniso_nn` in configs from before 2026-12-28). `None`: no radiation |
 | `jet.COL_MODEL` | `flow_sampled` (standard), `flow_sampled_exact` (all orders in $q/E$), `flow` (mean drift only) or `None` |
+| `jet.FLOW` | `full`: partons see the flow of the medium. `isotropic`: none across each parton, at the same scattering rate, as a baseline for effects of the flow on directions |
 | `jet.hadronization.REPEAT` | String hadronizations of each hard event |
 | `global_constants.ALPHA_MAX` | The coupling to the medium |
 | `global_constants.ROOT_S` | Collision energy per nucleon pair. Also change `soft_transport.trento.CROSS_SECTION` |

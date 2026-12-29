@@ -67,6 +67,11 @@ format itself and its open points are in `event_storage.md`, the list of all ope
   before final-state radiation is off by 0.10 rad in the median (90% within 0.31) at pThat 10-20 GeV, and by 0.05 (0.20) at
   100-120 GeV. Both ends are populated equally: with 0 in a slab, half of the leading partons go against the flow, so separate
   the two by azimuth, or a signed effect averages out. v_n and other observables that need a uniform azimuth have no meaning with it.
+- **Baseline without flow across the partons (`jet.FLOW: "isotropic"`, 2026-12-29).** Radiation and elastic scattering have no preferred side, at the same scattering rate and `ALPHA_MAX`
+  (`subeikonal_terms_and_frames.md` section 5). Full minus isotropic is the effect of the flow on directions; the geometry of the medium is in both. Make it as a second run with the same `SEED`, `NUM_HARD` and
+  number of tasks: both then have the same hard scatterings, production points and partons of the pp reference under the same labels (`run_setup.TaskSeeds.event_rng`), so take differences event by event. The showers in the
+  medium and all hadronizations are independent. Thermalized partons still get the flow of their fluid cell: use `jet.thermalization.CONTROLS: ["keep"]` in both runs and read `hepmc_keep/`. The soft
+  event has its flow in any case.
 
 ## Production plan (2026-12-18, not yet run)
 

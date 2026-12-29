@@ -243,6 +243,49 @@ class TestEvolve(unittest.TestCase):
         self.assertLess(abs(dE.mean()), 0.1 * (sumq2 / (2 * E0)).mean())
 
 
+class TestIsotropicFlow(unittest.TestCase):
+    """jet.FLOW "isotropic": the elastic scattering has no mean drift across the parton, at the same rate of scatterings."""
+    U, T, E, N = np.array([0.35, -0.4, 0.3]), 0.35, 12.0, 6000
+
+    def deltas(self, flow, model, direction):
+        """Momentum transfers of N steps of 2 fm along u_perp, across it, and the diagnostics of the particle."""
+        medium, rng = BrickMedium(T=self.T, u=self.U), np.random.default_rng(3)
+        p_hat = np.array(direction) / np.linalg.norm(direction)
+        along = self.U - (self.U @ p_hat) * p_hat
+        along /= np.linalg.norm(along)
+        particle = make_gluon(E=self.E, direction=direction)
+        with mock.patch.object(config.jet, "FLOW", flow):
+            if model == "flow":
+                steps = [pi.collisional_delta(particle, medium, 2.0)]
+            else:
+                steps = [pi.sampled_collisional_delta(particle, medium, 2.0, rng=rng, exact=model == "flow_sampled_exact") for _ in range(self.N)]
+        dp = np.array([(d.dpx, d.dpy, d.dpz) for d in steps])
+        return dp @ along, dp @ np.cross(p_hat, along), particle
+
+    def test_no_drift(self):
+        for direction in ((1.0, 0.0, 0.0), (-0.6, 0.3, 0.8)):  # the second: u_perp is not exactly zero, but a rounding error
+            full, _, _ = self.deltas("full", "flow", direction)
+            isotropic, across, _ = self.deltas("isotropic", "flow", direction)
+            drift = full[0]
+            self.assertGreater(drift, 1e-3)
+            self.assertLess(max(abs(isotropic[0]), abs(across[0])), 1e-12)
+            for model in ("flow_sampled", "flow_sampled_exact"):
+                if model == "flow_sampled_exact" and direction[1] == 0.0:
+                    continue  # slow, and it does not use a basis across the parton
+                with self.subTest(model, direction=direction):
+                    full, _, scattered = self.deltas("full", model, direction)
+                    isotropic, across, particle = self.deltas("isotropic", model, direction)
+                    error = isotropic.std() / np.sqrt(self.N)
+                    self.assertLess(5 * error, drift)  # sensitive enough
+                    self.assertLess(abs(full.mean() - drift), 5 * error + 0.15 * drift)
+                    self.assertLess(abs(isotropic.mean()), 4 * error)
+                    self.assertLess(abs(across.mean()), 4 * error)
+                    self.assertLess(abs(particle.el_n_scatter / scattered.el_n_scatter - 1), 5 * np.sqrt(2 / particle.el_n_scatter))
+                    self.assertAlmostEqual(np.sum(isotropic ** 2) / np.sum(across ** 2), 1.0, delta=0.2)
+                    if model == "flow_sampled":  # all of q is across the parton
+                        self.assertAlmostEqual(np.sum(isotropic ** 2 + across ** 2) / particle.el_sum_q2, 1.0, delta=0.1)
+
+
 class TestExactMoments(unittest.TestCase):
     """drift_integrand_exact / cet_integrand_exact (COL_MODEL "flow") against the kernel and the sampler."""
 

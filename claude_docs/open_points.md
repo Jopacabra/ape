@@ -24,7 +24,6 @@ radiation physics gives **`ALPHA_MAX` = 0.40** (`running_coupling.md` section 7)
   `N0_KT_MIN`, which also cuts N_0: a clean variation needs its own setting (`running_coupling.md` section 6).
 - **Vacuum radiation with k_perp < mu in the medium.** It waits until the medium has cooled or ended. To check against the literature on the Ter-Mikayelian effect and transition radiation, in
   particular near k_perp ~ mu, where the rule probably keeps too many gluons (`tauf_vacuum_shower.md` section 4).
-- **No-flow baseline.** An option u = 0 for hydro events, to compare with. Does not exist; the brick has `mode.BRICK.U`.
 
 ## Recoil (`recoil_schemes.md`)
 

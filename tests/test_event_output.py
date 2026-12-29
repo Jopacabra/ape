@@ -164,6 +164,9 @@ class TestHardEvents(SyntheticOutput):
                 self.assertEqual(combine_events.attribute(event, "hard_label"), "1234567890")
                 self.assertAlmostEqual(event.cross_section.xsec(), 2e-3 * 1e9)  # mb -> pb
                 self.assertEqual(event.heavy_ion is not None, nuclear)
+                self.assertEqual("jet_flow" in event.attributes, nuclear)
+                if nuclear:
+                    self.assertEqual(combine_events.attribute(event, "jet_flow"), config.jet.FLOW)
                 self.assertAlmostEqual(event.event_pos().x / event_output.MM_PER_FM, 1.5)  # 1.5 fm, in mm
                 self.assertEqual(event.length_unit, pyhepmc.Units.MM)
 

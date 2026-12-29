@@ -924,6 +924,56 @@ class TestRapidityIndependence(unittest.TestCase):
         self.check(leading_term, rtol=0.07)
 
 
+class TestIsotropicFlow(unittest.TestCase):
+    """jet.FLOW "isotropic": no flow across the parton, with the same p . u."""
+    U = np.array([0.35, -0.4, 0.3])
+    DIRECTIONS = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.5), (-0.6, 0.3, 0.8), (-0.35, 0.4, -0.3))
+
+    def flow(self, name):
+        patch = mock.patch.object(config.jet, "FLOW", name)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def velocity(self, p, u=U):
+        return pi.fluid_velocity(BrickMedium(u=u), np.array([1.0, 0.0, 0.0, 0.0]), p)
+
+    def test_velocity(self):
+        def p_dot_u(p, u):
+            return (np.linalg.norm(p) - p @ u) / np.sqrt(1.0 - u @ u)
+        for direction in self.DIRECTIONS:
+            p = 20.0 * np.array(direction)
+            self.flow("full")
+            np.testing.assert_array_equal(self.velocity(p), self.U)
+            self.flow("isotropic")
+            u = self.velocity(p)
+            self.assertLess(np.linalg.norm(np.cross(u, p)), 1e-12)
+            self.assertAlmostEqual(p_dot_u(p, u) / p_dot_u(p, self.U), 1.0, places=12)
+            np.testing.assert_allclose(self.velocity(p, u=np.zeros(3)), 0.0, atol=1e-15)  # at rest it stays at rest
+            along = 0.6 * p / np.linalg.norm(p)
+            np.testing.assert_allclose(self.velocity(p, u=along), along, atol=1e-12)  # nothing to remove
+
+    def counts(self, direction, function):
+        use_spectrum(self, function)
+        particle = make_gluon(E=30.0, direction=direction)
+        acc = pi.ShellAccumulator(particle)
+        for _ in range(20):
+            acc.accumulate(particle, BrickMedium(T=0.3, u=self.U), dt=0.1)
+            particle.prop(dt=0.1)
+        return acc.counts, acc.phi
+
+    def test_radiation(self):
+        """N_1 has no preferred angle, and the total of its leading term is that of the full flow. All terms: see T4, (k . u)^2."""
+        for function, rtol in ((leading_term, 1e-3), (spectrum, 0.15)):
+            for direction in self.DIRECTIONS[:3]:
+                self.flow("full")
+                full, phi = self.counts(direction, function)
+                self.flow("isotropic")
+                isotropic, _ = self.counts(direction, function)
+                self.assertGreater(abs((full * np.exp(1j * phi)[None, :, None]).sum()), 0.03 * full.sum())
+                np.testing.assert_allclose(isotropic, isotropic.mean(axis=1, keepdims=True) * np.ones((1, phi.size, 1)), rtol=1e-6, atol=1e-12)
+                self.assertAlmostEqual(isotropic.sum() / full.sum(), 1.0, delta=rtol)
+
+
 class TestNormalization(unittest.TestCase):
     """
     Absolute normalization, x dependence and couplings of N_1, against a reference built from two ingredients only: the vacuum

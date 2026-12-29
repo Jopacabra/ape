@@ -74,3 +74,36 @@ The last row was computed for transverse flow 0 and -0.5 at 10 GeV, and -0.5 at 
   another diagram. This is a guess. The code follows the paper.
 - **The size of the cos φ term:** does it agree with a boost? Not tested. This needs care: a transverse boost tilts the planes of constant z,
   which shifts the point where a displaced gluon meets a centre, at the same order in 1/(xE') as the term itself.
+
+## 5. No flow across the parton: `jet.FLOW` "isotropic"
+
+A control for what the flow does to directions (user, 2026-12-29: transverse means relative to the parton, one mode is enough, same `ALPHA_MAX`). Every parton sees the fluid move along
+its own direction, with the same p·u as in the medium:
+
+$$
+u'_\parallel = \frac{1-r^2}{1+r^2},\qquad u'_\perp = 0,\qquad r = \frac{p\cdot u}{E} = \frac{1-u_z}{\sqrt{1-u_z^2-u_\perp^2}} .
+$$
+
+This removes the cos φ and cos 2φ terms of N_1 and the elastic drift. The rate of scatterings, q_max, the limits of section 2 and the threshold of thermalization depend on p·u only, and stay. One function,
+`plasma_interaction.fluid_velocity`, gives the velocity to the radiation and to all elastic models.
+
+**Why p·u and not u_z is kept** (Claude's proposal). u_perp is part of p·u through the Lorentz factor: u_perp = 0 at the same u_z lowers p·u by √(1 − γ_z² u_perp²), and with it the density ρ' and the
+limits. Without any flow, p·u is larger in most places, because partons and fluid both move outwards. N_1 weighted with omega, relative to the full flow, at first order: 100 straight gluon paths in
+`pbpb_30_50_cent_10k`, `ALPHA_MAX` 0.36, no recoil and no elastic scattering (2026-12-28):
+
+| | p_T = 10 GeV, y = 0 | 50 GeV, y = 0 | 50 GeV, y = 1 |
+|---|---|---|---|
+| no flow | 1.76 ± 0.08 | 1.52 ± 0.05 | 2.20 ± 0.06 |
+| u_perp = 0, same u_z | 0.92 ± 0.01 | 0.94 ± 0.01 | 0.73 ± 0.01 |
+| u_perp = 0, same p·u ("isotropic") | 0.996 | 0.994 | 0.946 |
+| the same, T1 only | | 1.000 | 1.000 |
+
+The scatterings alone change less without flow (1.15 at y = 0): the number of gluons also grows with their phase space, k_perp < x p·u. What is missing in the third row comes from the sub-eikonal terms, as expected from
+the (**k**·**u**')² part of T4 (section 3), which is not Lorentz invariant.
+
+**In the full shower** (`config.yml`, `ALPHA_MAX` 0.40, 136 hard events at pTHat 50 - 100 GeV in `pbpb_30_50_cent_10k`, paired, partons, unweighted; 2026-12-29): the partons that did not thermalize within R < 0.4 of a hard
+parton keep 0.531 ± 0.015 of its p_T with the full flow and 0.526 ± 0.017 with "isotropic", difference -0.005 ± 0.019. The leading parton in it has 0.326 ± 0.015 and 0.331 ± 0.015. Too few events to see a deflection in either. R_AA
+of hadrons was not compared.
+
+**Limits.** It is a control and not a medium: two partons at one point see different fluids. Asymmetries from the geometry (path length) remain. Thermalized partons still move with the real fluid, see
+`production_analysis_notes.md`.

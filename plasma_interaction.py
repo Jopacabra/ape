@@ -133,9 +133,21 @@ def inv_lambda_rhograd(T, gradtemp, hard_pid=21, soft_pid=None):
 def fluid_velocity(medium, point, p):
     """
     Lab velocity (x, y, z) of the fluid at point = (tau, x, y, eta_s), as a parton with momentum p sees it. The radiation, all elastic models and
-    evolve_particle take it from here, so that they see the same fluid.
+    evolve_particle take it from here, so that they see the same fluid. As jet.FLOW says:
+
+    "full"       the velocity u of the medium.
+    "isotropic"  a velocity along the parton with the same p . u, so that u_perp = 0. With r = p . u / E: u' = (1 - r^2) / (1 + r^2), from
+                 r = gamma' (1 - u'). A control without the effects of u_perp: the cos(phi) terms of N_1 and the elastic drift. The rate of
+                 scatterings, the cutoff of q and the kinematic limits depend on p . u only, and stay. u_perp = 0 with the same u_z would lower
+                 p . u by the factor sqrt(1 - gamma_z^2 u_perp^2), gamma_z^2 = 1 / (1 - u_z^2), and with it the energy loss.
+                 See claude_docs/subeikonal_terms_and_frames.md section 5.
     """
-    return np.array([float(medium.x_vel(point).item()), float(medium.y_vel(point).item()), float(medium.z_vel(point).item())])
+    u = np.array([float(medium.x_vel(point).item()), float(medium.y_vel(point).item()), float(medium.z_vel(point).item())])
+    if config.jet.FLOW == "full":
+        return u
+    p_hat = np.asarray(p, dtype=float) / np.linalg.norm(p)
+    r2 = (1.0 - np.dot(u, p_hat)) ** 2 / (1.0 - np.dot(u, u))
+    return (1.0 - r2) / (1.0 + r2) * p_hat
 
 
 # The upper limit of the momentum transfer, for radiation and elastic scattering
@@ -502,8 +514,8 @@ def _ssv_scatterings(particle, p, u, mu, scatterings, rng):
     q, phi = k["q"], k["phi"]
     particle.el_sum_q2 += float(np.sum(q ** 2))
 
-    # Transverse basis: e1 along u_perp (phi = 0), e2 completes it around p_hat
-    if uperp > 0.0:
+    # Transverse basis: e1 along u_perp (phi = 0), e2 completes it around p_hat. A u_perp from rounding errors is not perpendicular to p.
+    if uperp > 1e-9:
         e1 = u_perp_vec / uperp
     else:
         e1, _ = utilities.transverse_basis(p_hat)
