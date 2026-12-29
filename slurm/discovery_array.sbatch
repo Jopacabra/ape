@@ -3,7 +3,8 @@
 # (https://hpc.nmsu.edu/discovery/).
 #
 # Submit from the root of the checkout to run, with the configuration of the run:
-#     sbatch --export=ALL,CONFIG=runs/tauf_g2.yml slurm/discovery_array.sbatch
+#     slurm/submit_run.sh runs/tauf_g2.yml          this array, and the job for the cross section (cross_section.sbatch)
+#     sbatch --export=ALL,CONFIG=runs/tauf_g2.yml slurm/discovery_array.sbatch          this array alone
 # Optional variables: RUN_NAME (default: the configuration's file name), RESULTS_DIR (default: /scratch/$USER/ape_results),
 # APE_ENV (conda environment, default: ape). The output goes to $RESULTS_DIR/<run name>/, see run_setup.py; SLURM's own
 # output file (ape_<job>_<task>.out, in the submission directory) holds the same log as logs/task_<n>.log.
@@ -14,7 +15,7 @@
 #     mode.PARALLEL_EVENTS  True: whole hard events per worker, without waiting at the end of each round
 #     mode.EVENT            the stored hydro file, absolute or relative to the checkout's root
 #     mode.NUM_HARD         what fits in --time, see the sizing below
-# More events: submit the same configuration again with other task numbers, e.g. --array=10-19.
+# More events: submit this array alone again, with the same configuration and other task numbers, e.g. --array=10-19.
 #
 # A task that SLURM marks FAILED (exit status 1) skipped failed hard events, or ended early: after 10 failed events that
 # are more than 10% of those finished, or when a worker died (often memory: raise --mem-per-cpu). Its log says which
