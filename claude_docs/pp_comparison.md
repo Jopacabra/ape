@@ -68,6 +68,8 @@ What follows for the medium: R_AA is relative to this pp reference, so it depend
 - 5,000 hard events per arm (20,000 for plain Pythia), pT-hat 20 - 600 GeV, 20 hadronizations per event (one for plain Pythia), hadron level.
 - Data: jets of ATLAS, CMS and ALICE (charged), charged hadrons of CMS, D(z) of ATLAS. The last two are from HEPData, in `tests/pp_data/`.
 - One normalization K = model / data per arm, from the ATLAS jets of 79 - 400 GeV. Jet and hadron spectra are divided by it. D(z) has no free factor.
+- **All K in this document are too large, by a common factor:** 1.21 for plain Pythia and 1.28 for the arms of ape, which leave out events with heavy quarks. They used Pythia's `sigmaGen`, which is wrong with the bias
+  of pTHat (`production_analysis_notes.md`, "Cross section per run"; found 2026-12-29). Nothing else changes: the spectra are divided by K. Plain Pythia against the other arms changes by 6%. The script now uses the right cross section; the arms have not been run again.
 - "0.1365" is the one-loop coupling of Pythia's shower. "0.118" is alpha_s(M_Z) = 0.118 at two loops, in the shells and in Pythia's final-state shower alike.
   In these runs it existed only inside the script. Since then it is the option `global_constants.ALPHA_S: "two_loop"`, which gives identical events (28 per arm
   compared). The shells-only arms and "no ISR, MPI" have neither ISR nor MPI.

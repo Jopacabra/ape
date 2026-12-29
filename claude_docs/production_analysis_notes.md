@@ -96,7 +96,7 @@ The slices were evaluated with the boundary at 15 GeV; the plan below uses 10. T
 
 **Single setting**, if only one run: `PTHATMIN` 5, `BIAS_POWER` 3.5. Below pTHat ~ 5, 2 -> 2 scatterings are part of the
 bulk that trento + hydro already describe (double counting), and they carry the outliers. The cut removes 40 - 60% of the
-hard yield at hadron pT < 6 GeV, irrelevant next to the soft one there (~20 : 1), and the hard-only curves there are
+hard yield at hadron pT < 6 GeV, irrelevant next to the soft one there (~20 : 1 with the old cross section, about 11 times too large, so more), and the hard-only curves there are
 not comparable with data anyway. It does not serve goal (a).
 
 **Two runs** on the same medium and with the same physics settings (their hadrons overlap at 5 - 15 GeV, so they must come
@@ -118,34 +118,53 @@ from the same model), combined by weight x sigma_run / sum w over the run:
   Cooper-Frye + UrQMD, so hadron v_2 need not agree even when the partons do (mass ordering, baryons).
 - **Known double counting:** no medium response (energy lost by hard partons is not given to the fluid), and pTHat
   2 - 5 scatterings overlap the bulk. For curves with soft particles ~5% of the yield at 1 - 2 GeV (~7 hard vs 141 soft
-  hadrons per collision), more towards 4 GeV.
+  hadrons per collision), more towards 4 GeV. *Made with the old, wrong cross section, about 11 times too large: the hard part is
+  smaller by that factor. Not measured again.*
 
 **Code needed before production:**
-1. A cross section per run from a large Pythia-only run at the start of each batch (see below).
+1. *Done:* a cross section per run, from a job of its own (see below).
 2. Combination of runs in the analysis stages (R_AA, v_n): several runs per sample, weight x sigma_run / sum w.
 3. A parton-level matching analysis from the dataframe output (check that it records `particle.thermalized`).
 4. Pilot runs of a few thousand events per run, to measure the effective samples above.
 
-**Cross section per run.** Pythia has no cross section per event. `pythia.scattering` uses one cached Pythia per worker
-process (`_initialized_hard_pythia`), and `info.sigmaGen()` is that instance's running Monte Carlo estimate over all its
-events so far: what each hard event stores as GenCrossSection is a snapshot (1.25 - 3.7 mb between events in
-`ape/results`). The rapidity window is a process-level veto, which Pythia's estimate accounts for. The rejections for
-disallowed particles in `scattering` happen after Pythia has made the event, and Pythia counts those events as accepted (the open issue
-in `event_storage.md`).
+**Cross section per run.** A job of its own (user, 2026-12-29), `cross_section.py`: only production runs need it, and only for N_hard and absolute yields. It runs Pythia alone and writes
+`cross_section.json` in the run's directory, before, during or after the events. `slurm/submit_run.sh` submits it together with the array.
 
-Decided (2026-12-18, confirmed 2026-12-28): every batch starts with one large Pythia-only run that estimates the cross section, before any
-event is made, and the hard events store that value. It is cheap (no medium, no hadronization) and more precise than
-the snapshots of the production itself. Requirements:
-- the same Pythia settings and hooks as the production: `pythia.scattering` itself with the batch's arguments (process,
-  pTHat window, bias power, rapidity and boost windows, and the FSR formation-time veto with the medium's tau0, which
-  changes the shower and hence the rejections), only without medium and hadronization;
-- the same rejection of disallowed particles, with the rejected weight counted: sigma = sigmaGen x (accepted weight) /
-  (weight of all events Pythia accepted), so that the open issue of `event_storage.md` is settled at the same time;
-- enough events for the precision wanted, from Pythia's sigmaErr (with biased weights its error is larger than
-  1 / sqrt(N)); ~0.1 - 0.3% should take minutes;
-- stored with the batch (e.g. as each hard event's GenCrossSection, or a file next to the HepMC output), with its error
-  and the number of events, so that runs, also with different pTHat windows or bias, can be combined by weight x sigma_run / sum w.
-Not implemented yet.
+*The bias must not enter.* A yield is sigma x sum(w x) / sum(w). The weights w undo the bias of pTHat (`BIAS_POWER`), and sigma belongs to the process and its cuts, not to the sampling. Without cuts, Pythia's
+`sigmaGen` is indeed the same with bias 4 and without: 2.299 and 2.299 mb (pTHat 10 - 360 GeV), 1004 and 1005 mb (1 - 200), each +- 0.15%.
+
+*`sigmaGen` is wrong with the bias and our cuts.* The cuts on rapidity are a veto. Pythia takes the cross section before it times accepted / selected events, counted without their weights. The bias favours high
+pTHat, which passes the cuts more often, so the result is too large:
+
+| pTHat, cuts (shells only, 2026-12-29) | `sigmaGen`, bias 4 | without bias | too large by |
+|---|---|---|---|
+| 10 - 360 GeV, 0.1 | 0.0039 mb | 0.00197 mb +- 2% | 2 |
+| 1 - 200 GeV, 0.1 | 1.25 - 1.35 mb | 0.125 mb +- 5% | 10 |
+| 20 - 600 GeV, 3.0 | 0.1521 mb | 0.1261 mb +- 0.1% | 1.21 |
+
+("0.1": |y| and boost below 0.1. Both columns still contain the events with heavy quarks.) Counting the selected and accepted events of the biased run with their weights gives 0.1266 mb +- 0.4% in the last row: it agrees
+with the unbiased one. That would work too, but at |y| < 0.1 it needs over 10 times the events for the same error.
+
+*What is done* (`pythia.cross_section_counts`, `cross_section.combine`): sigma = sigma without cuts x allowed / selected, both without bias. "Allowed" are the scatterings that pass the cuts and have no disallowed particles, as
+`pythia.scattering` returns them. The error is Pythia's and the binomial one. Many independent batches, used in a fixed order, so the number of workers does not matter.
+
+*Events and cross section cannot drift apart:* both come from `pythia.hard_pythia`, the only definition of the process, and `pythia.next_hard_event`, the only selection. `tests/test_cross_section.py` compares all settings of the two Pythias.
+Every task of `evolve_jet.py` records its settings (`pythia.process_settings`), and `cross_section.load` refuses a cross section with others, e.g. from another version of the code. Runs from before 2026-12-29 did not record them: a warning.
+
+*Size* (shells only, |y| and boost < 0.1, 2026-12-29). About 0.1% or less of the selected scatterings pass, so events are slow. Statistical errors are those of the short runs that gave the numbers:
+
+| pTHat | sigma | without disallowed particles | CPU time for 0.3%, laptop |
+|---|---|---|---|
+| 10 - 360 GeV | 0.00188 mb +- 2.0% | 4.8% left out | 1.2 h |
+| 2 - 10 GeV | 0.129 mb +- 3.2% | 1.8% | 2.9 h |
+| 2 - 360 GeV | 0.131 mb +- 3.2% | 1.3% | - |
+| 1 - 200 GeV | 0.122 mb +- 4.6% | 2.8% | 9 h |
+
+The default error is 0.3% (Claude's proposal, accepted by the user, 2026-12-29). With 24 CPUs at half the laptop's speed that is about 6, 15 and 45 min; not timed on Discovery. The time grows as 1 / error^2.
+
+*Not supported:* `SHOWER: True`. Pythia's shower and MPI add rejected events, which depend on the tau0 of the medium. The function can do it, `cross_section.py` refuses it until the hybrid is taken up.
+
+*Runs with several windows of pTHat* can now be combined by weight x sigma_run / sum w. The analysis scripts do not do it yet.
 
 ## Analysis conventions
 
@@ -159,10 +178,11 @@ Not implemented yet.
   is added per collision: a collision has N_hard = <Ncoll> sigma_gen / sigma_NN hard scatterings of the generated kind
   (`RAA_stage2.py`, `vn_chargedparticles_stage2.py`). Observables conditioned on a hard event (jets, intrajet) need the
   events combined one to one, as `combine_events.py --stream aa` does (N_hard = 1). sigma_NN is a setting of stage 2:
-  10 x trento's `CROSS_SECTION` [fm^2] of the run.
+  10 x trento's `CROSS_SECTION` [fm^2] of the run. sigma_gen is `cross_section.json` of the run (see above). Without it the two scripts stop, unless `include_soft = False`: the hard events alone do not need it.
+  Features of stage 1 from before 2026-12-29 have to be made again. Curves with soft particles from before that date used the wrong `sigmaGen`.
 - **Low pT is not comparable with data for R_AA,** and how to judge it below about 6 GeV is open: partons from MPI would be quenched too, soft particles come from the hydro, and pp lacks its
   normalization. The pp reference holds only the generated hard scatterings (no soft
-  pp, no MPI with shells only, nothing outside the pTHat and rapidity windows), about 2% of the real pp yield at 1 - 2 GeV. So both R_AA
+  pp, no MPI with shells only, nothing outside the pTHat and rapidity windows), about 2% of the real pp yield at 1 - 2 GeV (with the old cross section, about 11 times too large, so less; not measured again). So both R_AA
   curves are cross-hatched below `pT_comparable_min` (6 GeV). For v_n, the curve with soft particles is comparable at all
   pT (the soft bulk dominates the yield there), the hard-only one only above 6 GeV.
 - **Jet R_AA (2026-12-21).** `RAA_jet_stage1.py` / `_stage2.py`: truth level only, because the data are corrected for the

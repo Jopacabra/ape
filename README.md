@@ -197,11 +197,19 @@ configuration, see [Configuration](#configuration).
 `slurm/discovery_array.sbatch` runs one configuration as a SLURM job array, on the `normal` partition of NMSU's Discovery cluster:
 
 ```bash
-sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch
+slurm/submit_run.sh runs/X.yml       # the array, and a job for the cross section of the run
+sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch      # the array alone, e.g. for more events
 ```
 
 Its header explains which settings to use, the limits of the partition, and how to estimate the size of the jobs. For another cluster, adapt the `#SBATCH`
 lines and the loading of conda.
+
+**Cross section.** Absolute yields, and curves with the soft particles of the medium, need the cross section of the hard process. It is not in the events: `cross_section.py` makes it from
+Pythia alone, for runs without Pythia's shower, and writes `cross_section.json` in the run's directory. The analysis scripts and `combine_events.py` read it there. It can also run locally, at any time:
+
+```bash
+python cross_section.py --config runs/X.yml       # to 0.3%; hours of CPU time. --precision 0.02 takes minutes
+```
 
 The files in `osg/`, for the Open Science Grid, are **out of date** and do not work with this version: they call a script that no longer exists.
 
@@ -242,7 +250,7 @@ The unit tests take about 5 minutes. They read the configuration as well, here t
 export APE_CONFIG=$PWD/config.yml
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler \
     tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output \
-    tests.test_run_setup tests.test_brick_suite tests.test_plotting tests.test_docs
+    tests.test_run_setup tests.test_cross_section tests.test_brick_suite tests.test_plotting tests.test_docs
 ```
 
 **Known failures.** `tests/test_parton_propagation.py` is not in the list because it uses an old interface and fails.
@@ -273,6 +281,7 @@ These scripts check the physics. Their docstrings explain the options:
 |---|---|
 | `evolve_jet.py` | The primary driver / event workflow script. |
 | `run_setup.py` | The command line tool for running groups of jobs. |
+| `cross_section.py` | The cross section of the hard process of a run. |
 | `event_pipeline.py` | The steps of one hard event as functions. Use these to call APE modules from your own code. |
 | `config.py` | Reads the user-provided configuration file and generates the active class referenced during runs. |
 | `media.py`, `collision.py`, `plasma.py` | Making, loading and interpolating the medium. |

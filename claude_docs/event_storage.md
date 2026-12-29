@@ -25,24 +25,18 @@ The layout and the attributes of the HepMC output are described in the docstring
 ## Open issues
 
 - **Soft and hard particles per collision.** A collision has on average N_hard = ⟨Ncoll⟩ σ_gen / σ_NN hard scatterings
-  of the generated kind (pTHat and rapidity window of `jet.pythia`; ≈ 4 for the 30-50% run in `ape/results`), but
+  of the generated kind (pTHat and rapidity window of `jet.pythia`; ≈ 0.4 for the 30-50% run in `ape/results`: Ncoll 194, pTHat 2 - 360 GeV, sigma_gen 0.131 mb from shells only), but
   `combine_events.py --stream aa` adds one soft event per hard event, i.e. N_hard = 1. That is right for observables
   conditioned on a hard event (jets, intrajet), but not for inclusive yields: `analysis/RAA_stage2.py` adds the soft
   spectrum with 1 / N_hard instead. *Wanted (user, 2026-12-28):* put a random number of hard events into every soft event, from a Poisson distribution with mean N_hard; it includes collisions
   without any. The hard events have weights, so either they are drawn in proportion to them, or the combined event needs a rule for its weight. Not implemented. Below ~6 GeV that R_AA is still not comparable with data: the pp reference holds
   only the generated hard scatterings, not the full pp yield per inelastic collision (no soft or, with shells only, MPI pp, no scattering
-  outside the rapidity window), so the soft term is far too large there (≈ +20 at 1-2.4 GeV).
+  outside the rapidity window), so the soft term is far too large there (≈ +20 at 1-2.4 GeV with the old cross section, about 11 times too large, so about 11 times that; not measured again).
 
 - **`--pairing all` with many soft oversamples.** `combine_events.py` reads a hard event's file again for every soft
   oversample (a GenEvent can't be copied), and writes as many events: with the 2000 oversamples of a resampled medium
   (`tools/resample_soft.py`), 2000 times the work and output per hadronization. Use `--pairing one` there, or add a
   pairing with a fixed number of oversamples per hadronization.
-
-- **Pythia's cross section is slightly too large.** `sigmaGen`, stored as the GenCrossSection of the hard events, also
-  counts the events that `pythia.scattering` rejects for disallowed particles: since 2026-12-28 all with heavy quarks, 5 - 8% of
-  the cross section with shells only (|y| < 0.1). By pTHat: 4.7 +- 1.0% (10 - 20 GeV), 5.2 +- 1.1% (20 - 50), 8.4 +- 1.0% (50 - 100), 6.5 +- 0.7% (100 - 200), 6.9 +- 0.5% (200 - 360).
-  With Pythia's shower, events with heavy quarks, quarkonia or leptons from MPI and the shower come on top (`tauf_hybrid_summary.md` section 3).
-  It matters only for an absolute normalisation, and so for N_hard, but not for R_AA of the hard events. To be settled by the cross-section pre-run of each batch (`production_analysis_notes.md`).
 
 - **Hadronization failures.** In events with beam remnants, MPI or ISR, 2.6 - 4% of the hard events cannot be hadronized and have no files; all that were examined contain a diquark. With shells only
   there are none (0 of 10080 and of 14950 in the last fits). With Pythia's shower and the present species, pp at p_T-hat 50 - 200 GeV (2026-12-28, up to 20 attempts): 4 of 171 with ISR and MPI, 0 of 299 with
@@ -58,6 +52,11 @@ The layout and the attributes of the HepMC output are described in the docstring
   1 TB scratch quota). One stream per task (many GenEvents per file, `combine_events.py` reading streams) would fix it.
 
 ## Conventions changed
+
+- From 2026-12-29, hard events have no GenCrossSection. It was Pythia's running `sigmaGen`, which is wrong by up to a factor 10 with the bias of pTHat (`production_analysis_notes.md`, "Cross section per run"). The cross section of a run is
+  in its `cross_section.json`, from `cross_section.py`. `combine_events.py` writes it into the events of its streams (except `soft`), and drops the old one of earlier runs if there is no such file.
+  It is that of the hard process per pair of nucleons, without the events left out for disallowed particles: with shells only these are all with heavy quarks, 5 - 8% (|y| < 0.1). By pTHat: 4.7 +- 1.0% (10 - 20 GeV), 5.2 +- 1.1% (20 - 50),
+  8.4 +- 1.0% (50 - 100), 6.5 +- 0.7% (100 - 200), 6.9 +- 0.5% (200 - 360).
 
 - From 2026-12-20, the output of a run is in `results/<run name>/hepmc/` (`run_setup.py`), labels have up to 18 digits,
   and the soft file of a medium is written by one task of a run (lock `s/.<medium_id>.lock`, taken over after 2 h).

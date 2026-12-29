@@ -30,6 +30,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `claude_docs/subeikonal_terms_and_frames.md` (kinematic cuts, T2 - T4) and `claude_docs/coherence_and_angular_ordering.md`: consult the one concerned before changing that part. The recoil has to treat N_0 and N_1 alike.
 - `claude_docs/thermal_direction.md` records the controls for the flow that thermalized partons pick up (`jet.thermalization.CONTROLS`): what each version of an event keeps, first numbers, and
   why a boost-invariant medium gives no signed asymmetry along the beam. Update it when a study with them gives a result.
+- The hard process has one definition, `pythia.hard_pythia`, and one selection of events, `pythia.next_hard_event`, for the events and for their cross section (`cross_section.py`). Never set up Pythia for it elsewhere. Never use
+  Pythia's `sigmaGen` of the biased events: with our cuts it is up to 10 times too large (`claude_docs/production_analysis_notes.md`, "Cross section per run").
 - The Pythia FSR veto and the vacuum fill of the shells must use the identical seam criterion (`formation.py`). Never change one side alone.
 - Tests may use several cores, but fewer than half of those available (at most 7 of 16). Check free memory first: a process with the hydro event needs ~0.7 GB.
 - Keep test runs under ~5 min. Ask before any full event generation or anything in `osg/`.
@@ -48,8 +50,8 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (256 tests, ~2-4 min)
-python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_brick_suite tests.test_plotting tests.test_docs -v
+# Maintained tests (272 tests, ~3-5 min)
+python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_cross_section tests.test_brick_suite tests.test_plotting tests.test_docs -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
 
@@ -80,14 +82,17 @@ python evolve_jet.py --config runs/X.yml --run-name X --task 3   # --task defaul
 # Plots of each hard event (2D, 3Dz, 3Detas): shown, stopping until the windows are closed, or saved in results/<run name>/plots/. Also mode.PLOTS
 python evolve_jet.py --show-plots 2D
 python evolve_jet.py --save-plots 2D 3Dz --max-plots 50
-# The same as a job array on NMSU Discovery's normal partition (limits, sizing and config settings in its header). Ask first.
-sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch
+# The same as a job array on NMSU Discovery's normal partition (limits, sizing and config settings in its header), with a job for the cross section. Ask first.
+slurm/submit_run.sh runs/X.yml
+sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch    # the array alone, e.g. for more tasks
+# Cross section of a run's hard process, into results/<run name>/cross_section.json. Only for production. 0.3% by default: hours of CPU time, 2% takes minutes
+python cross_section.py --config runs/X.yml --precision 0.02 --workers 6
 
 # Automatic fit of ALPHA_MAX to R_AA (coupling_fit/README.md): resumable, takes hours. Ask first.
 python coupling_fit/run.py
 ```
 
-**Test status** (2026-12-29, branch `claude/t1-angular-split` with `config.yml`): all maintained tests pass. This is not a regression of a new change:
+**Test status** (2026-12-29, branch `claude/cross-section` with `config.yml`): all maintained tests pass. This is not a regression of a new change:
 - `tests/test_parton_propagation.py` fails with `TypeError`: it still uses the old Milne API (`Particle(tau=...)`, `prop(dtau=...)`).
 
 First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `local/ubuntu_install_duke.sh`, which builds the submodules (trento, freestream, osu-hydro, frzout, urqmd-afterburner, hic) into the env.
