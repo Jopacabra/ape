@@ -23,6 +23,9 @@ The output may be a named pipe, which Rivet reads as it is written, so that the 
 --centrality sets the GenHeavyIon centrality [%] that Rivet's cent=GEN option reads; trento's events don't know theirs.
 Rivet takes the event weights as they are; its statistical errors count every written event as independent, which the
 hadronizations and soft samples of one hard event are not.
+
+Every event but the soft ones gets the cross section of the hard process per pair of nucleons as GenCrossSection, from cross_section.json of the run
+(cross_section.py). Without that file a stream has none, with a warning: Rivet's absolute normalizations are then meaningless, ratios are not affected.
 """
 import argparse
 import logging
@@ -33,6 +36,7 @@ import numpy as np
 import pyhepmc
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cross_section  # noqa: E402
 import event_output  # noqa: E402
 
 STREAMS = ("aa", "truth", "pp", "soft")
@@ -133,8 +137,17 @@ def stream(hepmc_dir, kind, pairing="all", max_files=None):
         yield from read_events(path)
 
 
-def write_stream(events, out, centrality=None):
-    """Write events to out (a path, or - for stdout), numbered from 0, with one run info. Returns their number."""
+def pb_cross_section(sigma):
+    xs = pyhepmc.GenCrossSection()
+    xs.set_cross_section(sigma["sigma_mb"] * 1e9, sigma["error_mb"] * 1e9)  # mb -> pb
+    return xs
+
+
+def write_stream(events, out, centrality=None, sigma=None):
+    """
+    Write events to out (a path, or - for stdout), numbered from 0, with one run info. Returns their number. sigma: the content of the run's
+    cross_section.json, or None. A cross section that the events have already is dropped: those of runs before 2026-12-29 are wrong.
+    """
     info = None
     n = 0
     with pyhepmc.open(sys.stdout.buffer if out == "-" else out, "w") as f:
@@ -143,6 +156,10 @@ def write_stream(events, out, centrality=None):
                 info = event_output.run_info(event.run_info.weight_names[0])
             event.run_info = info
             event.event_number = n
+            if sigma is not None:
+                event.cross_section = pb_cross_section(sigma)
+            elif "GenCrossSection" in event.attributes:
+                del event.attributes["GenCrossSection"]
             if centrality is not None:
                 hi = event.heavy_ion or pyhepmc.GenHeavyIon()
                 hi.centrality = centrality
@@ -164,7 +181,14 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, force=True)
     if args.stream == "pp" and args.centrality is not None:
         parser.error("--centrality is for nuclear streams")
-    n = write_stream(stream(args.hepmc_dir, args.stream, args.pairing, args.max_files), args.out, args.centrality)
+    sigma = None
+    if args.stream != "soft":
+        run_dir = cross_section.run_dir_of(args.hepmc_dir)
+        if (run_dir / cross_section.FILE_NAME).exists():
+            sigma = cross_section.load(run_dir)  # Raises if it does not belong to these events
+        else:
+            logging.warning(f"No {cross_section.FILE_NAME} in {run_dir}: the events get no cross section. See cross_section.py.")
+    n = write_stream(stream(args.hepmc_dir, args.stream, args.pairing, args.max_files), args.out, args.centrality, sigma)
     logging.info(f"Wrote {n} events.")
 
 

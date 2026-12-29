@@ -23,7 +23,8 @@ Attributes (HepMC3 event attributes, read with event.attributes[name].astype(typ
   is n Psi_n, the angle of Q_n.)
 - hard events: hard_label (a string: too large for an integer attribute), hadronization (index), n_hadronizations,
   pthat, hard_weight (Pythia's weight of the hard event), x0, y0 [fm] (production point). The weight "pythia" of each hadronization is hard_weight / n_hadronizations, so
-  that every hard event counts once, however many hadronizations succeeded. A GenCrossSection holds Pythia's estimate. m/ events also have
+  that every hard event counts once, however many hadronizations succeeded. They have no cross section: it is made
+  separately, in cross_section.json of the run, and combine_events.py adds it (cross_section.py). m/ events also have
   jet_flow (jet.FLOW): the flow that the partons saw. The soft event always has the flow of the medium.
 - soft events: sample (from 1), n_samples, and sample_<key> of sample_properties.
 
@@ -336,10 +337,6 @@ def hard_events(pythia_events, record, weight, meta, label, nuclear=True):
                 event.heavy_ion = hi
         elif not any(p.status == 4 for p in event.particles):
             set_beams(event, beam_particles(("p", "p"), config.constants.ROOT_S))
-        if "sigmaGen" in record.meta:
-            xs = pyhepmc.GenCrossSection()
-            xs.set_cross_section(record.meta["sigmaGen"] * 1e9, record.meta["sigmaErr"] * 1e9)  # mb -> pb
-            event.cross_section = xs
         _set_attributes(event, medium_attributes(meta))
         _set_attributes(event, hard)
         event.attributes["hadronization"] = i

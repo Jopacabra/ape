@@ -17,6 +17,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pyhepmc
 sys.path.insert(0, '..')
+import cross_section
 import observables
 
 # ---------------- settings ----------------
@@ -74,10 +75,8 @@ def hard_row(path):
             c, s = spectrum(event)
             C.append(c); S.append(s); W.append(event.weight("pythia"))
             if first is None:
-                xs = attr(event, "GenCrossSection")  # "xsec err ..." [pb]
                 first = dict(medium_id=attr(event, "medium_id", default=""),
                              ncoll=attr(event, "medium_ncoll", float, np.nan),
-                             xsec=float(xs.split()[0]) * 1e-9 if xs else np.nan,  # pb -> mb
                              label=attr(event, "hard_label", default=""))
     if not W:
         raise ValueError("no events")
@@ -93,7 +92,7 @@ def soft_rows(path):
             c, s = spectrum(event)
             rows.append((c, s, 1.0, dict(medium_id=attr(event, "medium_id", default=""),
                                          ncoll=attr(event, "medium_ncoll", float, np.nan),
-                                         xsec=np.nan, label="")))
+                                         label="")))
     return rows
 
 
@@ -143,8 +142,8 @@ if __name__ == "__main__":
                      w=np.array([r[2] for r in rows], dtype=np.float64),
                      medium_id=np.array([m["medium_id"] for m in meta], dtype=str),
                      ncoll=np.array([m["ncoll"] for m in meta], dtype=np.float64),
-                     xsec=np.array([m["xsec"] for m in meta], dtype=np.float64),
                      label=np.array([m["label"] for m in meta], dtype=str),
+                     run_dir=str(cross_section.run_dir_of(hdir)),  # for the cross section, in stage 2
                      pT_bins=pT_bins)
             with open(os.path.join(out_dir, tag, f"stats_{case}.json"), "w") as fh:
                 json.dump(dict(tot), fh, indent=1)

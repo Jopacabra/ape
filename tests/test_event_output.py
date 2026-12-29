@@ -145,7 +145,7 @@ class TestHardEvents(SyntheticOutput):
     @classmethod
     def setUpClass(cls):
         cls.record = dijet(event_x0=1.5, event_y0=-2.0, event_tau0=0.01,
-                           meta={"pTHat": 80.0, "sigmaGen": 2e-3, "sigmaErr": 1e-4})
+                           meta={"pTHat": 80.0})
         pythia._initialized_hadronizer(True).rndm.init(11)
         cls.hadronizations = event_pipeline.hadronize_n(cls.record, 3)
 
@@ -162,7 +162,7 @@ class TestHardEvents(SyntheticOutput):
                 self.assertEqual(event.momentum_unit, pyhepmc.Units.GEV)
                 self.assertEqual(combine_events.attribute(event, "hadronization", int), i)
                 self.assertEqual(combine_events.attribute(event, "hard_label"), "1234567890")
-                self.assertAlmostEqual(event.cross_section.xsec(), 2e-3 * 1e9)  # mb -> pb
+                self.assertNotIn("GenCrossSection", event.attributes)  # cross_section.py makes it
                 self.assertEqual(event.heavy_ion is not None, nuclear)
                 self.assertEqual("jet_flow" in event.attributes, nuclear)
                 if nuclear:
@@ -227,6 +227,12 @@ class TestCombine(SyntheticOutput):
         self.assertEqual(combine_events.write_stream(combine_events.stream(self.dir.name, "truth"), truth),
                          len(self.labels) * self.n_had)
         self.assertEqual(np.count_nonzero(read(truth)[0].numpy.particles.status == event_output.FIREBALL_STATUS), 0)
+        # With the cross section of the run. One that the events have already is replaced, or dropped
+        sigma = os.path.join(self.dir.name, "sigma.hepmc")
+        combine_events.write_stream(combine_events.stream(self.dir.name, "truth"), sigma, sigma={"sigma_mb": 2e-3, "error_mb": 1e-5})
+        self.assertAlmostEqual(read(sigma)[-1].cross_section.xsec(), 2e-3 * 1e9)  # mb -> pb
+        combine_events.write_stream(combine_events.read_events(sigma), truth)
+        self.assertNotIn("GenCrossSection", read(truth)[0].attributes)
         soft = os.path.join(self.dir.name, "soft.hepmc")
         self.assertEqual(combine_events.write_stream(combine_events.stream(self.dir.name, "soft"), soft), 2)
 

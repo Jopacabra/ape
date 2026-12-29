@@ -1,9 +1,11 @@
-import os, io
+import os, io, sys
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 from matplotlib.ticker import AutoMinorLocator
+sys.path.insert(0, '..')
+import cross_section
 
 plot_data = "PbPb"
 feature_dir = "features_raa_tauf/"
@@ -11,7 +13,7 @@ tags = ["g2_0"]                       # must match the stage-1 `runs` keys
 labels = ["APE PbPb 30-50%, g=2.0"]
 label_colors = ["red"]
 n_bootstrap_samples = 1000
-include_soft = True                   # also show R_AA with the soft particles of the medium (needs stage-1 case "s")
+include_soft = True                   # also show R_AA with the soft particles of the medium (needs stage-1 case "s", and cross_section.json of the run)
 sigma_NN_mb = 70.0                    # inelastic NN cross section [mb]: 10 x trento's CROSS_SECTION [fm^2] of the run
 soft_label_suffix = " + soft"
 pT_comparable_min = 6.0               # [GeV] bins wholly below are cross-hatched: the pp reference holds only the generated
@@ -89,7 +91,7 @@ def combine_uncertainties_asymmetric(stat_up, stat_dn, sys_up, sys_dn):
 # medium, and N_hard the mean number of hard scatterings of the generated kind (sigma_gen: pTHat window, rapidity window
 # of the hard process) per collision. Without the soft term this is the usual hard-event ratio. With several media the
 # hard events are weighted by the Ncoll of their medium (binary scaling); for one medium this changes nothing.
-# sigma_gen is Pythia's estimate, averaged over the hard events (each event carries its own run's estimate).
+# sigma_gen is in cross_section.json of the run, from a job of its own (cross_section.py). Only the soft term needs it.
 
 def load(tag, case):
     d = np.load(os.path.join(feature_dir, tag, f"{case}.npz"))
@@ -160,12 +162,9 @@ for tag, label in zip(tags, labels):
             print(f"  medium {mid}: {sel.sum()} soft oversamples")
     soft_table = (soft_totals[0] / n_samples[:, None], soft_totals[1] / n_samples[:, None])
 
-    xsec = np.nanmean(np.concatenate([m["xsec"], v["xsec"]]))  # [mb]
-    f_hard = xsec / sigma_NN_mb
-    ncoll_avg = weighted_mean(m["ncoll"], m["w"])
-    print(f"  sigma_gen = {xsec:.4g} mb, <Ncoll> = {ncoll_avg:.4g}, N_hard = {ncoll_avg * f_hard:.4g} per collision")
-
-    n_hard = ncoll_avg * f_hard  # hard scatterings per collision: the soft spectrum in units of a hard event's
+    n_hard = np.inf  # hard scatterings per collision: the soft spectrum in units of a hard event's. inf: no soft term
+    if s is not None:
+        n_hard = cross_section.hard_per_collision(m, sigma_NN_mb, weighted_mean(m["ncoll"], m["w"]))
 
     def ratios(hard, soft, pp):
         # hard is the Ncoll-weighted mean per hard event, so the binary-scaled pp is pp itself in these units

@@ -24,18 +24,22 @@ Choices and what they mean:
 - The pp references (v/) are correlated with the medium's reference as well: their v_n must be zero within errors (a
   null test of the method; their production points come from the medium, but nothing else does).
 - Errors: bootstrap over hard events and over random groups of particles of each soft oversample (stage 1), so that the
-  reference's own statistical error is included even with a single oversample; sigma_gen is held fixed.
+  reference's own statistical error is included even with a single oversample; sigma_gen (cross_section.json of the run,
+  see cross_section.py) is held fixed.
 
 Physics limits: an averaged medium (Duke_avg, one smooth event) has no event-by-event fluctuations, so its v_2 lacks
 the fluctuation part of v_2{SP} and its v_3 is ~0 by symmetry; compare v_3 only with event-by-event media.
 """
 import os
+import sys
 import warnings
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 from matplotlib.ticker import AutoMinorLocator
+sys.path.insert(0, '..')
+import cross_section
 
 # ---------------- settings ----------------
 feature_dir = "features_vn/"
@@ -43,7 +47,7 @@ tags = ["g2_0"]                         # must match the stage-1 `runs` keys
 labels = ["APE PbPb 30-50%, g=2.0"]
 label_colors = ["red"]
 n_bootstrap_samples = 1000
-include_soft = True                     # also show v_n with the soft particles (needs stage-1 case "s"; the reference always does)
+include_soft = True                     # also show v_n with the soft particles (needs cross_section.json of the run)
 show_pp_null_test = True                # v_n of the pp references against the medium's reference: must be ~0
 sigma_NN_mb = 70.0                      # inelastic NN cross section [mb]: 10 x trento's CROSS_SECTION [fm^2] of the run
 pT_comparable_min = 6.0                 # [GeV] bins of the hard-only curve wholly below are cross-hatched (not comparable)
@@ -176,11 +180,10 @@ for tag, label in zip(tags, labels):
     soft = Soft(s, list(media))
     W_medium = np.bincount(media_index_m, weights=m["w"], minlength=len(media)) / m["w"].sum()  # collisions per medium
 
-    xsec = np.nanmean(m["xsec"])  # [mb]
-    ncoll_avg = (m["w"] @ m["ncoll"]) / m["w"].sum()
-    n_hard = ncoll_avg * xsec / sigma_NN_mb
-    print(f"{tag}: {len(m['w'])} hard events, {len(media)} media, {len(soft.oversamples)} soft oversamples; "
-          f"N_hard = {n_hard:.3g} per collision (sigma_gen = {xsec:.4g} mb, <Ncoll> = {ncoll_avg:.4g})")
+    print(f"{tag}: {len(m['w'])} hard events, {len(media)} media, {len(soft.oversamples)} soft oversamples")
+    n_hard = np.nan  # only for the curve with soft particles
+    if include_soft:
+        n_hard = cross_section.hard_per_collision(m, sigma_NN_mb, (m["w"] @ m["ncoll"]) / m["w"].sum())
 
     args = (m, v, soft, media_index_m, media_index_v, W_medium, n_hard)
     central = vn_estimates(*args)

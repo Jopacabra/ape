@@ -20,6 +20,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pyhepmc
 sys.path.insert(0, '..')
+import cross_section
 import observables
 
 # ---------------- settings ----------------
@@ -104,10 +105,8 @@ def hard_row(path):
             u, c = poi_vectors(*final_particles(event))
             U.append(u); C.append(c); W.append(event.weight("pythia"))
             if first is None:
-                xs = attr(event, "GenCrossSection")  # "xsec err ..." [pb]
                 first = dict(medium_id=attr(event, "medium_id", default=""),
                              ncoll=attr(event, "medium_ncoll", float, np.nan),
-                             xsec=float(xs.split()[0]) * 1e-9 if xs else np.nan,  # pb -> mb
                              label=attr(event, "hard_label", default=""))
     if not W:
         raise ValueError("no events")
@@ -152,8 +151,9 @@ def hepmc_files(directory):
                   and (e.name.endswith(".dat") or e.name.endswith(".dat.gz")))
 
 
-def save(path, rows, case):
-    out = dict(U=np.array([r["U"] for r in rows]).reshape(-1, NH, 2, NB),
+def save(path, rows, case, hepmc_dir):
+    out = dict(run_dir=str(cross_section.run_dir_of(hepmc_dir)),  # for the cross section, in stage 2
+               U=np.array([r["U"] for r in rows]).reshape(-1, NH, 2, NB),
                counts=np.array([r["counts"] for r in rows]).reshape(-1, NB),
                medium_id=np.array([r["medium_id"] for r in rows], dtype=str),
                ncoll=np.array([r["ncoll"] for r in rows], dtype=np.float64),
@@ -165,7 +165,6 @@ def save(path, rows, case):
                    sample=np.array([r["sample"] for r in rows], dtype=np.int64))
     else:
         out.update(w=np.array([r["w"] for r in rows], dtype=np.float64),
-                   xsec=np.array([r["xsec"] for r in rows], dtype=np.float64),
                    label=np.array([r["label"] for r in rows], dtype=str))
     np.savez(path, **out)
 
@@ -187,7 +186,7 @@ if __name__ == "__main__":
                     rows += r; tot.update(st)
                     if k % 10 == 0 or k == len(chunks):
                         print(f"[{tag}/{case}] {k}/{len(chunks)}", flush=True)
-            save(os.path.join(out_dir, tag, f"{case}.npz"), rows, case)
+            save(os.path.join(out_dir, tag, f"{case}.npz"), rows, case, hdir)
             with open(os.path.join(out_dir, tag, f"stats_{case}.json"), "w") as fh:
                 json.dump(dict(tot), fh, indent=1)
             print(f"[{tag}/{case}] done: {dict(tot)}")
