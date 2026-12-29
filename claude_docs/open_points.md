@@ -58,7 +58,8 @@ radiation physics gives **`ALPHA_MAX` = 0.40** (`running_coupling.md` section 7)
   positions of the gluons (`HANDOFF_tauf_hybrid.md` section 3).
 - **Screened gluons:** N_1 can scatter a gluon from below the lower limit of k_perp to above it, while N_0 still holds it and emits it later. By our argument a double count; its size is not measured
   (`tauf_vacuum_shower.md` section 4).
-- **R_AA below about 6 GeV:** not clear how to judge it. MPI partons that are quenched, the soft particles from hydro, and the normalization of pp (`production_analysis_notes.md`).
+- **R_AA below about 6 GeV:** not clear how to judge it. MPI partons that are quenched, the soft particles from hydro, and the normalization of pp. The plan for an open rapidity window addresses the normalization
+  (`production_analysis_notes.md`).
 
 ## Soft partons and thermalization
 
@@ -72,9 +73,12 @@ radiation physics gives **`ALPHA_MAX` = 0.40** (`running_coupling.md` section 7)
 
 ## Production and event output (`event_storage.md`, `production_analysis_notes.md`)
 
+- **Inclusive observables with an open rapidity window** (user, 2026-12-29; not started): one process-level sample with a hard cut at pTHat 1 GeV and our shower, for observables from 2 GeV. The present window of 0.1 makes the hard part of
+  curves with soft particles hundreds of times too small. First a comparison with pp hadrons, since the leading-order rate is probably too large at 2 - 4 GeV. Steps in `production_analysis_notes.md`, "Inclusive observables with an open rapidity window".
 - **Two pT-hat runs:** matching (2 - 10 GeV) and jets (10 - 360 GeV). Needs pilots, code to combine runs (each now has its cross section), and a parton-level analysis of the matching.
 - **Cross section with Pythia's shower:** `cross_section.py` refuses `SHOWER: True`, whose rejected events depend on the medium's tau0. Settle with the hybrid (`production_analysis_notes.md`, "Cross section per run").
-- **Curves with soft particles** (R_AA, v_n) from before 2026-12-29 used a cross section about 10 times too large. The numbers in the documents that came from it are marked, not made again.
+- **Curves with soft particles** (R_AA, v_n) from before 2026-12-29 used a cross section about 10 times too large. The numbers in the documents that came from it are marked, not made again. The window of
+  rapidity makes such curves wrong with the right cross section too (point above).
 - **Decays:** UrQMD keeps pi0, K0, Lambda etc., Pythia decays them. Possibly decay the soft hadrons with Pythia.
 - **Centrality** is not determined when the medium is made.
 - **Hard scatterings per collision:** `--stream aa` has one per soft event. It should have a Poisson number with mean N_hard = <N_coll> sigma_gen / sigma_NN.

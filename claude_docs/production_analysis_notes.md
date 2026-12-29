@@ -57,7 +57,9 @@ format itself and its open points are in `event_storage.md`, the list of all ope
   Psi_2 = 0 (a check of the method); v_3{SP} is undefined (reference correlation <= 0).
 - **Rapidity window of the hard process.** `RAP_MAX` / `BOOST_MAX` of 0.1 generate hard scatterings near midrapidity
   only. Ratios (R_AA, v_n of hard particles) are hardly affected, but the absolute hard yield per collision in |eta| < 1
-  is underestimated, and with it N_hard below (the soft term of R_AA is then too large).
+  is underestimated: hard partons at |y| < 1 from all scatterings are 550 times those of the window for pTHat 2 - 10 GeV and 350 times for 10 - 360 (2026-12-29, process level, light flavours).
+  In every curve with soft particles, the hard part is then far too small and the soft term of R_AA far too large. A constant factor cannot repair it. **Do not use curves with soft particles made with this window**,
+  where soft particles contribute. Planned: "Inclusive observables with an open rapidity window" below.
 - **Fixed axis of the hard scattering (`mode.HARD_AXIS`, 2026-12-28).** An azimuth in the lab frame, in radians from the +x axis
   of the medium's grid, for any medium. +x is the direction of the flow in the slabs and `brick`, of the impact parameter in a
   trento event, and of the participant planes in `Duke_avg`. In a single hydro event the event plane is not at 0: the angle to
@@ -166,6 +168,45 @@ The default error is 0.3% (Claude's proposal, accepted by the user, 2026-12-29).
 
 *Runs with several windows of pTHat* can now be combined by weight x sigma_run / sum w. The analysis scripts do not do it yet.
 
+## Inclusive observables with an open rapidity window (planned, not started)
+
+**The plan** (user, 2026-12-29), for R_AA and v_n of hadrons, in particular with soft particles: one sample of hard scatterings, process level only, with a hard cut `PTHATMIN` = 1 GeV and the rapidity window open
+(`RAP_MAX`, `BOOST_MAX`). All radiation is from our shower. No sample of soft production or MPI from Pythia is joined to it: that would need a matching point, a parameter that can hide physics. The cut is also the
+lower limit of what can be studied, with a safety factor of about 2: observables from 2 GeV.
+
+**Why the cut is harmless above it** (user; Claude agrees): a hadron takes a part of the momentum of one parton, so one at 2 GeV does not come from a scattering below 1 GeV. What could still lift one over the limit:
+coalescence, primordial k_T, and in the medium the flow that a thermalized parton picks up and elastic kicks. Expected to be small, not measured. Check: the results from pTHatMin 1 and 2 GeV have to agree above about 4 GeV.
+Pythia itself does not go below 1 GeV: with `PTHATMIN` 0.5, sigma and spectra are the same as with 1 (probably its `PhaseSpace:pTHatMinDiverge`).
+
+**MPI are not missing.** sigma counts scatterings, not collisions: sigma / sigma_NN is their mean number per pp collision, with those that Pythia calls MPI. Adding MPI to the events would count them twice: parton yields of 52 instead
+of 17 mb at 4 - 6 GeV (pTHat > 2 GeV).
+
+**What the cut does not settle: the rate at 2 - 4 GeV** (Claude). That results do not depend on the cut does not make them right. The leading-order cross section grows too fast there: 1005 mb from 1 GeV, 14 scatterings per pp collision.
+Partons at |y| < 1 in mb, 5.02 TeV, without ISR, FSR and hadronization, all flavours, statistical errors up to a few percent (2026-12-29):
+
+| parton p_T [GeV] | process level, pTHat > 1 GeV | the same, damped | Pythia's `SoftQCD:nonDiffractive` with MPI |
+|---|---|---|---|
+| 1 - 2 | 211 | 14 | 14 |
+| 2 - 3 | 91 | 23 | 18 |
+| 3 - 4 | 29 | 13 | 15 |
+| 4 - 6 | 17 | 11 | 15 |
+| 6 - 8 | 4.6 | 3.7 | 5.0 |
+| 8 - 12 | 2.1 | 1.9 | 2.4 |
+
+- R_AA of the hard events alone: the rate mostly cancels, only its slope in p_T matters. Usable from about 2 GeV, if the check above holds.
+- Curves with soft particles, and absolute yields: nothing cancels. By this table the hard part is about 5 times too large at 2 - 3 GeV, 2 times at 3 - 4, and right to 10 - 15% above 4. Pythia is a model too, so data have to decide.
+- "Damped" is the factor of Pythia's MPI, p_T^4 / (p_T^2 + p_T0^2)^2 and alpha_s at p_T^2 + p_T0^2, with p_T0 = 2.12 GeV from its tune. *Not adopted:* the user prefers the hard cut. Consider it only if the comparison with pp data
+  fails at 2 - 4 GeV. It would be a weight of the events and of sigma, without a boundary, but with a parameter.
+
+**Steps:**
+1. pp first: charged hadrons with the open window and `PTHATMIN` 1 against CMS, in absolute terms, without the factor K of `tests/validate_pp_data.py`. It shows down to which p_T the rate is right, and so where curves with soft particles are valid.
+2. pTHatMin 1 against 2 GeV, in pp and in the medium: tests the safety factor of 2.
+3. Overlap with hydro in Pb-Pb: the undamped sample has about 1000 partons with p_T > 1 GeV at |y| < 1 per collision at 30 - 50% (Ncoll 194), the damped one 190. Many thermalize, and the hydro contains them already. Idea (Claude): use
+   the existing criterion of thermalization to decide which ones are not counted twice, without a new parameter. Open: how, since strings connect them to the others.
+4. Then R_AA and v_n with soft particles again, with a cross section for the new window (much faster than for 0.1, as most scatterings pass).
+
+To decide: how this fits with the two runs of the production plan above, which have a window of 0.1. Jets and their substructure can keep it (Claude's proposal). `RAP_MAX_EVOLVE` limits which partons see the medium.
+
 ## Analysis conventions
 
 - **Output of a run (2026-12-20).** `evolve_jet.py` now writes to `results/<run name>/hepmc/{m,v,s}/` (see
@@ -182,7 +223,7 @@ The default error is 0.3% (Claude's proposal, accepted by the user, 2026-12-29).
   Features of stage 1 from before 2026-12-29 have to be made again. Curves with soft particles from before that date used the wrong `sigmaGen`.
 - **Low pT is not comparable with data for R_AA,** and how to judge it below about 6 GeV is open: partons from MPI would be quenched too, soft particles come from the hydro, and pp lacks its
   normalization. The pp reference holds only the generated hard scatterings (no soft
-  pp, no MPI with shells only, nothing outside the pTHat and rapidity windows), about 2% of the real pp yield at 1 - 2 GeV (with the old cross section, about 11 times too large, so less; not measured again). So both R_AA
+  pp, nothing outside the pTHat and rapidity windows; MPI above pTHatMin are in the cross section, see the plan above), about 2% of the real pp yield at 1 - 2 GeV (with the old cross section, about 11 times too large, so less; not measured again). So both R_AA
   curves are cross-hatched below `pT_comparable_min` (6 GeV). For v_n, the curve with soft particles is comparable at all
   pT (the soft bulk dominates the yield there), the hard-only one only above 6 GeV.
 - **Jet R_AA (2026-12-21).** `RAA_jet_stage1.py` / `_stage2.py`: truth level only, because the data are corrected for the
