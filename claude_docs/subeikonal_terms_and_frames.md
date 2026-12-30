@@ -75,9 +75,9 @@ The last row was computed for transverse flow 0 and -0.5 at 10 GeV, and -0.5 at 
 - **The size of the cos φ term:** does it agree with a boost? Not tested. This needs care: a transverse boost tilts the planes of constant z,
   which shifts the point where a displaced gluon meets a centre, at the same order in 1/(xE') as the term itself.
 
-## 5. No flow across the parton: `jet.FLOW` "isotropic"
+## 5. Controls without flow: `jet.FLOW` "isotropic" and "none"
 
-A control for what the flow does to directions (user, 2026-12-29: transverse means relative to the parton, one mode is enough, same `ALPHA_MAX`). Every parton sees the fluid move along
+**"isotropic": no flow across the parton.** A control for what the flow does to directions (user, 2026-12-29: transverse means relative to the parton, one mode is enough, same `ALPHA_MAX`). Every parton sees the fluid move along
 its own direction, with the same p·u as in the medium:
 
 $$
@@ -106,4 +106,34 @@ parton keep 0.531 ± 0.015 of its p_T with the full flow and 0.526 ± 0.017 with
 of hadrons was not compared.
 
 **Limits.** It is a control and not a medium: two partons at one point see different fluids. Asymmetries from the geometry (path length) remain. Thermalized partons still move with the real fluid, see
-`production_analysis_notes.md`.
+`production_analysis_notes.md`. And p·u is that of the full flow, so it still depends on the parton's direction relative to the flow, by 3 - 8% across a jet (user's plan, 2026-12-30): the partons on the side that moves
+along the flow scatter and radiate less.
+
+**"none": no transverse flow at all** (user, 2026-12-30). It should leave only the geometry: path length, temperature and time. `plasma_interaction.medium_velocity` sets u_x = u_y = 0 and keeps u_z.
+`fluid_velocity` then maps this as above, to a velocity along the parton with the p·u of (0, 0, u_z). The rate of scatterings, q_max, the limits of section 2 and the threshold of thermalization follow
+from that p·u. In a boost-invariant medium it is p_T cosh(y − η_s), for any azimuth.
+- **The longitudinal expansion stays** (proposed in the user's plan, left to Claude to decide). With the fluid fully at rest, p·u = p_T cosh y, and the quenching would depend on the rapidity of the jet (second table
+  below). The expansion does not depend on the azimuth, so it cannot make an asymmetry in it.
+- **It is mapped along the parton too,** as in "isotropic", so there is no push along the beam either.
+- **Thermalized partons** stay at their transverse position, and their thermal momentum is boosted by u_z only (`thermal_direction.md`).
+- **Unchanged:** the temperature of the medium, which has cooled with its transverse expansion, and the soft event. So this is a control too, and no solution of hydrodynamics.
+- **Only in a boost-invariant medium** (2+1D hydro) is u_z the same at every x and y. In 3+1D its dependence on them stays.
+
+*Dependence on the azimuth* (2026-12-30, `config.yml`, `ALPHA_MAX` 0.40): number of gluons in N_1 of a gluon with p_T = 20 GeV, y = 0, on a straight path from the centre of `pbpb_30_50_cent_10k`, at 0 / 45 / 90 degrees. For the last
+column the temperature is averaged over the azimuth, so that only the flow depends on it. "full" is within 0.3% of "isotropic".
+
+| | N_1 | mean p·u [GeV] | N_1, averaged temperature |
+|---|---|---|---|
+| "isotropic" | 2.82 / 3.45 / 3.82 | 12.5 / 13.7 / 14.8 | 2.74 / 3.38 / 3.91 |
+| "none" | 8.61 / 8.42 / 7.76 | 20.0 / 20.0 / 20.0 | 8.16 / 8.16 / 8.16 |
+
+`tests/test_tauf_radiation.py` (`TestNoTransverseFlow`) checks this in analytic media, and that "isotropic" fails it.
+
+*How much more it radiates* (2026-12-30, same event and settings): N_1 weighted with omega, relative to the full flow, on 60 straight gluon paths from random points (T^6) in random directions, no recoil and no elastic scattering:
+
+| | p_T = 10 GeV, y = 0 | 50 GeV, y = 0 | 50 GeV, y = 1 |
+|---|---|---|---|
+| "none" | 1.71 ± 0.08 | 1.50 ± 0.05 | 1.41 ± 0.04 |
+| fluid at rest, also along the beam | 1.71 ± 0.08 | 1.50 ± 0.05 | 2.05 ± 0.06 |
+
+The number of gluons grows more, by 1.7 - 2.0 with "none". The coupling therefore has to be fitted again (`running_coupling.md` section 7).

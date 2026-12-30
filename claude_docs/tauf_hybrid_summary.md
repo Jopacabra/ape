@@ -108,6 +108,7 @@ is a known difference between the models, it is acceptable. Do not add or choose
 - `flow_sampled` (the standard) samples the kernel of first order in q/E, like the flow corrections of the radiation. It is not valid below p.u ~ 3 mu, so thermalization is on by default with it.
 - `flow_sampled_exact` is the alternative to all orders in q/E, beyond the accuracy of the radiation.
 - **Control without flow across the parton,** `jet.FLOW: "isotropic"`, for radiation and elastic scattering together (`subeikonal_terms_and_frames.md` section 5).
+- **Control without transverse flow,** `jet.FLOW: "none"` (user, 2026-12-30): also not in the scattering rate and for thermalized partons. The longitudinal expansion stays. Needs its own `ALPHA_MAX` (same section).
 
 **Soft partons**
 - There is no fixed minimum energy. Radiation ends at p.u = 2 sqrt(2) mu, the limit in `radiation.kinematic_domain`.

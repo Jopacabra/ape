@@ -74,6 +74,12 @@ format itself and its open points are in `event_storage.md`, the list of all ope
   number of tasks: both then have the same hard scatterings, production points and partons of the pp reference under the same labels (`run_setup.TaskSeeds.event_rng`), so take differences event by event. The showers in the
   medium and all hadronizations are independent. Thermalized partons still get the flow of their fluid cell: use `jet.thermalization.CONTROLS: ["keep"]` in both runs and read `hepmc_keep/`. The soft
   event has its flow in any case.
+- **Baseline without transverse flow (`jet.FLOW: "none"`, user, 2026-12-30).** For what is left in "isotropic": its scattering rate still depends on the direction of a parton relative to the flow
+  (`subeikonal_terms_and_frames.md` section 5). Reason: the runs without flow across the partons have an in-plane excess of about 4 - 6% in the signed per-particle Δj at |Δj| > 0.4, in flow, `uniform` and `keep` alike, with pp close to
+  zero (user, 100k events). Not yet run. How to use it:
+  - Thermalized partons have no transverse flow, so read `hepmc/`. The soft event keeps its flow: use truth mode for Δj.
+  - It needs its own `ALPHA_MAX` (`running_coupling.md` section 7). Take the same `SEED`, `NUM_HARD` and number of tasks as the "isotropic" run, and compare A of PbPb alone, not PbPb / pp.
+  - If A stays, it is geometry. If it mostly disappears, it was the flow left in p·u. The new coupling changes the quenching as well, so compare R_AA before concluding.
 
 ## Production plan (2026-12-18, not yet run)
 

@@ -126,6 +126,8 @@ the hadrons' error is large. As in all fits before, the ATLAS and CMS jets prefe
 
 - **Preliminary:** the simulation's share of the error is above the target (0.015), and `N0_KT_MIN` is not settled, on which R_AA may depend. The value belongs to this model only: not to Pythia's shower, nor to one loop.
 - **What it means:** ALPHA_MAX = 0.40 is reached at q = 1.3 GeV.
+- **Without transverse flow** (`jet.FLOW` "none", `subeikonal_terms_and_frames.md` section 5) the value is another one, probably lower, because partons radiate more. Not fitted yet. The configuration is
+  `coupling_fit/ape_config_no_flow.yml`, the command is in `coupling_fit/README.md`.
 
 *Earlier fits,* each with another version of the shower, so not comparable in detail:
 

@@ -66,6 +66,11 @@ radiation physics gives **`ALPHA_MAX` = 0.40** (`running_coupling.md` section 7)
 - **Matching to hydro:** vary `PU_OVER_MU` (2, 3, 5, off) and find the p_T above which results agree.
 - **Model noise:** check for every observable what the treatment of thermalized partons does to it. Comparisons of schemes with high statistics have not been made (`thermal_direction.md`).
 
+## Baseline without transverse flow (`jet.FLOW` "none")
+
+- **Fit `ALPHA_MAX`** with `coupling_fit/ape_config_no_flow.yml`, then a **production** paired with the "isotropic" run, to see whether its in-plane excess in Δj is geometry (user, 2026-12-30). The mode is built and tested,
+  neither has been run (`production_analysis_notes.md`, "Baseline without transverse flow").
+
 ## Validation (`brick_suite.md`)
 
 - **Not covered:** flow, hard process, handover from Pythia, production settings. Only E = 100 GeV and T = 0.3 GeV.

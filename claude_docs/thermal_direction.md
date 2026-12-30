@@ -24,6 +24,8 @@ of its azimuth and its rapidity. `jet.thermalization.CONTROLS` (2026-12-26) meas
   into pT at midrapidity).
 - `uniform` and `keep` are controls, not models: a parton that is part of the fluid flows with it.
 - `jet.FLOW: "isotropic"` does not change thermalized partons. `keep` completes that baseline (`production_analysis_notes.md`).
+- `jet.FLOW: "none"` does (user, 2026-12-30): the parton stays at its transverse position until the medium ends there, and its thermal momentum is boosted by the longitudinal expansion only. So
+  the flow version, `hepmc/`, has no transverse flow in azimuth or pT, and neither do `uniform` and `keep`, which take their pT from it. The direction of the parton before is still lost, unlike in `keep`.
 
 ## How it is done
 

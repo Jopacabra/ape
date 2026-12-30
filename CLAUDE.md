@@ -50,7 +50,7 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (279 tests, ~3-5 min)
+# Maintained tests (284 tests, ~3-5 min)
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_cross_section tests.test_brick_suite tests.test_plotting tests.test_run_analysis tests.test_docs -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
@@ -96,7 +96,7 @@ sbatch slurm/analysis.sbatch /fs1/scratch/$USER/ape_results/X/hepmc      # the s
 python coupling_fit/run.py
 ```
 
-**Test status** (2026-12-30, branch `claude/run-analysis` with `config.yml`): all maintained tests pass. This is not a regression of a new change:
+**Test status** (2026-12-30, branch `claude/no-flow` with `config.yml`): all maintained tests pass. This is not a regression of a new change:
 - `tests/test_parton_propagation.py` fails with `TypeError`: it still uses the old Milne API (`Particle(tau=...)`, `prop(dtau=...)`).
 
 First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `local/ubuntu_install_duke.sh`, which builds the submodules (trento, freestream, osu-hydro, frzout, urqmd-afterburner, hic) into the env.
@@ -122,8 +122,9 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 `evolve_particle` dispatches on two config strings, implemented in `plasma_interaction.py`:
 
 - `RAD_MODEL`: `tauf_aniso` (per-parton `ShellAccumulator` releases gluons after their formation time; with `jet.tauf.VACUUM` and `jet.pythia.FSR_TAUF_VETO` it also makes the late part of the vacuum shower), `None`. `radiation.py` integrates the spectrum directly.
-- `jet.FLOW` (`full`, `isotropic`): the fluid velocity that both see, from `plasma_interaction.fluid_velocity`. Never read the medium's velocity elsewhere in an interaction. `isotropic` is a control without
-  flow across the parton at the same p.u (`claude_docs/subeikonal_terms_and_frames.md` section 5).
+- `jet.FLOW` (`full`, `isotropic`, `none`): the fluid velocity that both see, from `plasma_interaction.fluid_velocity`. Never read the medium's velocity elsewhere in an interaction; for the motion of a fluid cell
+  (thermalized partons) take `plasma_interaction.medium_velocity`. `isotropic` is a control without flow across the parton at the same p.u, `none` one without any transverse flow, which needs its own `ALPHA_MAX`
+  (`claude_docs/subeikonal_terms_and_frames.md` section 5).
 - `COL_MODEL`: `flow_sampled` (sampled kicks, first order in q/E), `flow_sampled_exact` (all orders), `flow` (exact mean moments), `None`. Its momentum-transfer cutoff is the one of the radiation (`momentum_transfer_cutoff`): never change one alone.
 
 `analysis/` scripts are standalone, configured by editing the settings block at the top, and must be run from inside `analysis/` (they use `../` paths and import `observables.py`). Newer ones are split: `*_stage1` extracts features from HepMC in parallel (`python X_stage1.py [nproc]`) and later stages cut, bootstrap and plot, so `feature_dir` and cuts must be compatible with stage 1. `*_bak*` files are old copies.
