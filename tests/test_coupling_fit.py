@@ -16,6 +16,7 @@ import unittest
 from unittest import mock
 
 import numpy as np
+import yaml
 
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [PROJECT, os.path.join(PROJECT, "coupling_fit")]
@@ -120,6 +121,18 @@ def toy_chunks(directory, true, data, couplings, n_chunks=40, size=50, seed=0, y
                          for kind, R in generate.jet_keys([0.4, 0.6, 0.75, 1.0])}
                 extra["jet_edges"] = fine
             np.savez(path, yields=yields, **common, **extra)
+
+
+class TestConfigurations(unittest.TestCase):
+    def test_no_flow_differs_only_in_the_flow(self):
+        """ape_config_no_flow.yml is ape_config.yml with jet.FLOW "none": a change of the model has to be made in both."""
+        def read(name):
+            with open(os.path.join(PROJECT, "coupling_fit", name)) as f:
+                return yaml.safe_load(f)
+        standard, no_flow = read("ape_config.yml"), read("ape_config_no_flow.yml")
+        self.assertEqual(no_flow["jet"].pop("FLOW"), "none")
+        self.assertNotIn("FLOW", standard["jet"])
+        self.assertEqual(no_flow, standard)
 
 
 class TestFit(unittest.TestCase):

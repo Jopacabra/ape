@@ -13,6 +13,14 @@ python coupling_fit/run.py --out coupling_fit/output_X --ape-config coupling_fit
 python coupling_fit/compare.py coupling_fit/output coupling_fit/output_X --events 1200 --plot FILE.png
 ```
 
+For the baseline without transverse flow (`jet.FLOW: "none"`), use `ape_config_no_flow.yml`, a copy of `ape_config.yml` with this one change (`tests/test_coupling_fit.py` checks it):
+
+```bash
+python coupling_fit/run.py --out coupling_fit/output_no_flow --ape-config coupling_fit/ape_config_no_flow.yml
+```
+
+Partons radiate more without flow at the same coupling (`claude_docs/subeikonal_terms_and_frames.md` section 5), so expect a lower ALPHA_MAX. Starting `COUPLINGS` in `settings.yml` at 0.17, 0.25, 0.33, 0.41 may save time.
+
 The preliminary fit with the present radiation gives ALPHA_MAX = 0.403 +- 0.087 from hadrons (2026-12-25, 10080 events): `claude_docs/running_coupling.md` section 7. It stopped short of
 `TARGET_ERROR`: the simulation still contributed 0.039.
 
