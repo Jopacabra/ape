@@ -859,6 +859,22 @@ class TestThermalize(unittest.TestCase):
         self.assertFalse(particle.thermalized)
         np.testing.assert_array_equal(particle.p3, p0)
 
+    def test_flow_of_the_cell(self):
+        """
+        jet.FLOW "none": no transverse motion of the cell and no transverse boost, but the expansion along the beam. "full" and "isotropic": the velocity
+        of the medium for both. Compared with the same thermal momentum, boosted here.
+        """
+        T, U = 0.3, np.array([0.5, -0.3, 0.4])
+        medium = BrickMedium(T=T, u=U, rmax=50.0, tauf=3.0)
+        for flow, u in (("full", U), ("isotropic", U), ("none", np.array([0.0, 0.0, U[2]]))):
+            with self.subTest(flow), mock.patch.object(config.jet, "FLOW", flow):
+                particle = make_gluon(E=2.0, t=0.9)
+                self.assertTrue(parton_evolution.thermalize(particle, medium, np.random.default_rng(5)))
+                self.assertGreater(particle.t, 2.5)
+                np.testing.assert_allclose([particle.x, particle.y, particle.z], u * (particle.t - 0.9), atol=1e-9)
+                thermal = plasma.sample_thermal_momentum(T, 21, np.random.default_rng(5))
+                np.testing.assert_allclose(particle.p3, pi.boost_momentum(thermal, -u), rtol=1e-12)
+
     def test_switch_and_threshold(self):
         """The threshold is in p.u, so that flow along or against the parton decides, not its lab energy."""
         t = config.jet.thermalization
@@ -972,6 +988,72 @@ class TestIsotropicFlow(unittest.TestCase):
                 self.assertGreater(abs((full * np.exp(1j * phi)[None, :, None]).sum()), 0.03 * full.sum())
                 np.testing.assert_allclose(isotropic, isotropic.mean(axis=1, keepdims=True) * np.ones((1, phi.size, 1)), rtol=1e-6, atol=1e-12)
                 self.assertAlmostEqual(isotropic.sum() / full.sum(), 1.0, delta=rtol)
+
+
+class TransverseFlow(BoostInvariantMedium):
+    """Longitudinal Bjorken flow, and at eta_s = 0 the transverse flow velocity(x, y)."""
+    def __init__(self, velocity, T=0.3):
+        super().__init__(T=T)
+        self.velocity = velocity
+
+    def x_vel(self, point):
+        return np.array([self.velocity(point[1], point[2])[0] / np.cosh(point[3])])
+
+    def y_vel(self, point):
+        return np.array([self.velocity(point[1], point[2])[1] / np.cosh(point[3])])
+
+
+class TestNoTransverseFlow(unittest.TestCase):
+    """
+    jet.FLOW "none": at the same temperature nothing depends on the azimuth of the parton, whatever the transverse flow of the medium is: not the
+    directions, as with "isotropic", and not p . u, N_1 and the rate of elastic scatterings either.
+    """
+    FLOWS = {"uniform": lambda x, y: (0.5, 0.2),
+             "radial, stronger in the plane": lambda x, y: (0.7 * np.tanh(0.3 * x), 0.4 * np.tanh(0.3 * y))}
+    AZIMUTHS = (0.0, 0.7, np.pi / 2, 2.5, 4.0)
+
+    def path(self, flow, medium, azimuth, y=0.0, p_T=20.0, dtau=0.2, function=spectrum):
+        """Follows a gluon without changing it. Returns p . u in every step, N_1 per shell (k_perp, phi, omega), and the number of trial scatterings."""
+        cosh, sinh = np.cosh(y), np.sinh(y)
+        p = hard_particles.Particle(id=21, px=p_T * np.cos(azimuth), py=p_T * np.sin(azimuth), pz=p_T * sinh, t=0.4 * cosh, z=0.4 * sinh, tag=0, status=23)
+        pu, scatterings = [], []
+
+        def record(particle, p, u, mu, n, rng):
+            scatterings.append(n)
+            return np.zeros(3)
+        with (mock.patch.object(config.jet, "FLOW", flow), mock.patch.object(pi, "_ssv_scatterings", record), mock.patch.object(pi, "spectrum", function),
+              mock.patch.object(config.jet.elastic, "CUTOFF_FRAME", "rest")):
+            acc = pi.ShellAccumulator(p)
+            while p.tau < 2.9:  # not at the end of a step, where rounding decides
+                u = pi.fluid_velocity(medium, p.coords_milne, p.p3)
+                pu.append((np.linalg.norm(p.p3) - p.p3 @ u) / np.sqrt(1.0 - u @ u))
+                acc.accumulate(p, medium, dtau * cosh)
+                pi.sampled_collisional_delta(p, medium, dtau * cosh)
+                p.prop(dt=dtau * cosh)
+        return np.array(pu), acc.counts, np.array(scatterings)
+
+    def test_same_for_every_azimuth(self):
+        for name, velocity in self.FLOWS.items():
+            medium = TransverseFlow(velocity)
+            with self.subTest(name):
+                at_rest = self.path("none", BoostInvariantMedium(), 0.0)
+                for azimuth in self.AZIMUTHS:
+                    for value, expected in zip(self.path("none", medium, azimuth), at_rest):
+                        np.testing.assert_allclose(value, expected, rtol=1e-6, atol=1e-12)
+                # The control of this test: "isotropic" has no preferred side of the parton either, but another p . u for every azimuth
+                results = [self.path("isotropic", medium, azimuth) for azimuth in self.AZIMUTHS]
+                for i in range(3):
+                    totals = np.array([r[i].sum() for r in results])
+                    self.assertGreater(totals.max() / totals.min(), 1.1)
+
+    def test_boost_along_the_beam(self):
+        """The same N_1, with all of its terms, and the same number of scatterings at any rapidity. For N_1 up to the grid of the shells, which is in lab energy."""
+        medium = TransverseFlow(self.FLOWS["uniform"])
+        _, n_1, scatterings = self.path("none", medium, 0.7)
+        for y in (1.0, 2.0):
+            _, boosted, scatterings_boosted = self.path("none", medium, 0.7, y=y)
+            np.testing.assert_allclose(scatterings_boosted, scatterings, rtol=1e-9)
+            self.assertAlmostEqual(boosted.sum() / n_1.sum(), 1.0, delta=0.05)
 
 
 class TestNormalization(unittest.TestCase):

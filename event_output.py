@@ -25,7 +25,7 @@ Attributes (HepMC3 event attributes, read with event.attributes[name].astype(typ
   pthat, hard_weight (Pythia's weight of the hard event), x0, y0 [fm] (production point). The weight "pythia" of each hadronization is hard_weight / n_hadronizations, so
   that every hard event counts once, however many hadronizations succeeded. They have no cross section: it is made
   separately, in cross_section.json of the run, and combine_events.py adds it (cross_section.py). m/ events also have
-  jet_flow (jet.FLOW): the flow that the partons saw. The soft event always has the flow of the medium.
+  jet_flow (jet.FLOW): the flow that the partons saw, "full", "isotropic" or "none". The soft event always has the flow of the medium.
 - soft events: sample (from 1), n_samples, and sample_<key> of sample_properties.
 
 Positions are in mm, the unit of HepMC3 (which has no fm): the production point of a hard event, in fm in the medium, is

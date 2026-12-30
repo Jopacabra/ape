@@ -144,6 +144,7 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(load(lambda c: None, "import config").returncode, 0)
         self.assertEqual(load(lambda c: c["global_constants"].pop("ALPHA_S"), "import config; assert config.constants.ALPHA_S == 'two_loop'").returncode, 0)
         self.assertEqual(load(lambda c: c["jet"].pop("FLOW"), "import config; assert config.jet.FLOW == 'full'").returncode, 0)
+        self.assertEqual(load(lambda c: c["jet"].update(FLOW="none"), "import config; assert config.jet.FLOW == 'none'").returncode, 0)
         for change, message in ((lambda c: c["global_constants"].update(G=2.1), "replaced by global_constants.ALPHA_MAX"),
                                 (lambda c: c["global_constants"].update(ALPHA_MAX=0.0), "must be positive"),
                                 (lambda c: c["global_constants"].update(ALPHA_S="fixed"), "Unknown global_constants.ALPHA_S"),
@@ -153,7 +154,7 @@ class TestConfig(unittest.TestCase):
                                 (lambda c: c["jet"].update(RAD_MODEL="aniso_NN"), "Unknown jet.RAD_MODEL"),
                                 (lambda c: c["jet"].update(RAD_MODEL="tauf_aniso_nn"), "renamed to 'tauf_aniso'"),
                                 (lambda c: c["jet"].update(COL_MODEL="flow_lla"), "Unknown jet.COL_MODEL"),
-                                (lambda c: c["jet"].update(FLOW="none"), "Unknown jet.FLOW")):
+                                (lambda c: c["jet"].update(FLOW="static"), "Unknown jet.FLOW")):
             done = load(change, "import config")
             self.assertNotEqual(done.returncode, 0)
             self.assertIn(message, done.stderr)

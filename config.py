@@ -215,10 +215,11 @@ class jet:
         if _model not in _known:
             raise ValueError(f"Unknown jet.{_name} '{_model}'. Use one of {', '.join(_known)}. "
                              "('iso_analytic' and 'flow_lla' were removed on 2026-12-23, 'aniso_NN' on 2026-12-28, when 'tauf_aniso_nn' was renamed to 'tauf_aniso'.)")
-    # The fluid's velocity in radiation and elastic scattering, see plasma_interaction.fluid_velocity. Optional.
+    # The fluid's velocity in radiation and elastic scattering, see plasma_interaction.fluid_velocity. "none" also takes the transverse flow from
+    # thermalized partons (plasma_interaction.medium_velocity). Optional.
     FLOW = str(cfg['jet'].get('FLOW', 'full'))
-    if FLOW not in ('full', 'isotropic'):
-        raise ValueError(f"Unknown jet.FLOW '{FLOW}'. Use 'full' or 'isotropic'.")
+    if FLOW not in ('full', 'isotropic', 'none'):
+        raise ValueError(f"Unknown jet.FLOW '{FLOW}'. Use 'full', 'isotropic' or 'none'.")
     # Generations that radiate: partons of generation < RAD_GENS radiate (the partons of the hard event are generation 0, what
     # they emit generation 1, ...). Later generations still scatter elastically (COL_MODEL). null: no limit.
     RAD_GENS = cfg['jet']['RAD_GENS']

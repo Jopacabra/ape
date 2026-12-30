@@ -93,6 +93,7 @@ def thermalize(particle, medium, rng):
     Make a parton part of the fluid: it moves with its fluid cell until the medium ends there (T < T_HRG, or the end of the
     stored evolution), and gets a thermal momentum in the rest frame of the cell. The momentum it had is lost with it, and
     only kept in particle.p_unthermalized: event_pipeline.thermal_direction changes the direction afterwards.
+    With jet.FLOW "none", the cell has no transverse flow (pi.medium_velocity), so the parton stays at its transverse position.
 
     Returns whether it was done. A parton outside the medium keeps its momentum.
     """
@@ -106,7 +107,7 @@ def thermalize(particle, medium, rng):
         T = medium.temp(point).item()
         if point[0] >= medium.tauf or not T >= config.jet.T_HRG:  # Also ends where T is nan
             break
-        u = np.array([float(v(point).item()) for v in (medium.x_vel, medium.y_vel, medium.z_vel)])
+        u = pi.medium_velocity(medium, point)
         end = (x, T, u)
         x = x + config.jet.DT * np.concatenate([[1.0], u])
     if end is None:

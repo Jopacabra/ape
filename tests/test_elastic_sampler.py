@@ -244,7 +244,7 @@ class TestEvolve(unittest.TestCase):
 
 
 class TestIsotropicFlow(unittest.TestCase):
-    """jet.FLOW "isotropic": the elastic scattering has no mean drift across the parton, at the same rate of scatterings."""
+    """jet.FLOW "isotropic" and "none": the elastic scattering has no mean drift across the parton. "isotropic" keeps the rate of scatterings."""
     U, T, E, N = np.array([0.35, -0.4, 0.3]), 0.35, 12.0, 6000
 
     def deltas(self, flow, model, direction):
@@ -261,6 +261,20 @@ class TestIsotropicFlow(unittest.TestCase):
                 steps = [pi.sampled_collisional_delta(particle, medium, 2.0, rng=rng, exact=model == "flow_sampled_exact") for _ in range(self.N)]
         dp = np.array([(d.dpx, d.dpy, d.dpz) for d in steps])
         return dp @ along, dp @ np.cross(p_hat, along), particle
+
+    def test_no_drift_without_transverse_flow(self):
+        """jet.FLOW "none", for all models. The parton is not along the beam, so the longitudinal flow would push it too."""
+        direction = (-0.6, 0.3, 0.8)
+        drift = self.deltas("full", "flow", direction)[0][0]
+        for model in ("flow", "flow_sampled", "flow_sampled_exact"):
+            with self.subTest(model):
+                for push in self.deltas("none", model, direction)[:2]:
+                    if model == "flow":
+                        self.assertLess(abs(push[0]), 1e-12)
+                    else:
+                        error = push.std() / np.sqrt(self.N)
+                        self.assertLess(5 * error, drift)  # sensitive enough
+                        self.assertLess(abs(push.mean()), 4 * error)
 
     def test_no_drift(self):
         for direction in ((1.0, 0.0, 0.0), (-0.6, 0.3, 0.8)):  # the second: u_perp is not exactly zero, but a rounding error

@@ -129,20 +129,34 @@ def inv_lambda_rhograd(T, gradtemp, hard_pid=21, soft_pid=None):
         # Gives just the density of the pid you asked for.
         return sigma(temp=T, hard_pid=hard_pid, soft_pid=soft_pid) * rho(temp=T, soft_pid=soft_pid)
 
-# The velocity of the fluid, for radiation and elastic scattering
+# The velocity of the fluid: of its cells, and as a parton sees it in radiation and elastic scattering
+def medium_velocity(medium, point):
+    """
+    Lab velocity (x, y, z) of the fluid cell at point = (tau, x, y, eta_s): that of the medium, with jet.FLOW "none" without its transverse part. The
+    longitudinal expansion stays, or p . u and with it the quenching would depend on the rapidity of the parton. The only place that reads the
+    velocity of the medium for the partons: fluid_velocity and parton_evolution.thermalize take it from here.
+    """
+    uz = float(medium.z_vel(point).item())
+    if config.jet.FLOW == "none":
+        return np.array([0.0, 0.0, uz])
+    return np.array([float(medium.x_vel(point).item()), float(medium.y_vel(point).item()), uz])
+
+
 def fluid_velocity(medium, point, p):
     """
     Lab velocity (x, y, z) of the fluid at point = (tau, x, y, eta_s), as a parton with momentum p sees it. The radiation, all elastic models and
-    evolve_particle take it from here, so that they see the same fluid. As jet.FLOW says:
+    evolve_particle take it from here, so that they see the same fluid. As jet.FLOW says, with u from medium_velocity:
 
     "full"       the velocity u of the medium.
     "isotropic"  a velocity along the parton with the same p . u, so that u_perp = 0. With r = p . u / E: u' = (1 - r^2) / (1 + r^2), from
                  r = gamma' (1 - u'). A control without the effects of u_perp: the cos(phi) terms of N_1 and the elastic drift. The rate of
                  scatterings, the cutoff of q and the kinematic limits depend on p . u only, and stay. u_perp = 0 with the same u_z would lower
                  p . u by the factor sqrt(1 - gamma_z^2 u_perp^2), gamma_z^2 = 1 / (1 - u_z^2), and with it the energy loss.
+    "none"       as "isotropic", with the p . u of a medium without transverse flow. At the same temperature, nothing depends on the azimuth of the
+                 parton then. "isotropic" keeps the p . u of the transverse flow, which is smaller for partons that move along it.
                  See claude_docs/subeikonal_terms_and_frames.md section 5.
     """
-    u = np.array([float(medium.x_vel(point).item()), float(medium.y_vel(point).item()), float(medium.z_vel(point).item())])
+    u = medium_velocity(medium, point)
     if config.jet.FLOW == "full":
         return u
     p_hat = np.asarray(p, dtype=float) / np.linalg.norm(p)
