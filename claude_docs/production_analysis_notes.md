@@ -209,6 +209,14 @@ To decide: how this fits with the two runs of the production plan above, which h
 
 ## Analysis conventions
 
+- **All analyses of a run (2026-12-30).** `analysis/run_analysis.py` (on Discovery `slurm/analysis.sbatch`) runs hadron and jet R_AA, intrajet v_1, signed Δj and the signed EEC on a
+  HepMC directory and writes to `<run>/analysis/`, for a control `hepmc_<control>` to `<run>/analysis_<control>/` (Claude's proposal). What to know when reading its results:
+  - Cuts, bins, modes (Δj and EEC at truth level by default) and the data shown (30-50% for jets) are the settings of the scripts, whatever the run is. The label is the name of the run: the
+    centrality is not known from the events.
+  - Without `cross_section.json`, or without soft events, hadron R_AA is that of the hard events alone, with a note. With a `cross_section.json` that does not belong to the events it fails.
+  - Δj and the EEC need the soft events in `s/`, for the event plane.
+  - The scripts skip files that they can't read. The driver reports them, and more than 1% count as a failure (Claude's choice).
+  - Intrajet v_1 uses only the first hadronization of each hard event, the others all of them (`jet.hadronization.REPEAT`). This costs it precision, it is no bias.
 - **Output of a run (2026-12-20).** `evolve_jet.py` now writes to `results/<run name>/hepmc/{m,v,s}/` (see
   `run_setup.py`), not `results/hepmc/`. The stage-1 scripts and the older analysis scripts still default to
   `../results/hepmc/`: point their settings at the run. Labels are now up to 18 digits (i8 and str both hold them).
@@ -287,4 +295,4 @@ Found with the signed per-particle deflection Δj; the details, the strategies t
   spectra (Fig. 3b) instead, which reproduces the four R_AA tables checked (R = 0.2 30-50%; all R 0-10%) with their errors.
   The <T_AA> normalization uncertainty is not tabulated.
 - `HEPData-ins1496050-v2-csv/`: CMS charged-hadron R_AA, PbPb 5.02 TeV (arXiv:1611.01664), read by `RAA_stage2.py`.
-  Not in the repository (only in the `ape` checkout).
+  0-5%, 30-50% and 50-70% (tables 8, 11, 12).

@@ -227,7 +227,17 @@ The scripts in `analysis/` make jet and hadron observables from the HepMC files:
 | `signed_eec_stage1.py`, `_stage2.py` | Signed energy-energy correlator of jets |
 | `signed_aco_gammajet.py`, `signed_delta_j.py`, `jet_deltaphi_deltaeta.py`, `N_PID.py` | Photon-jet acoplanarity, jet deflection, jet shapes in $(\Delta\phi, \Delta\eta)$, particle content |
 
-Edit the settings at the top of a script, in particular the directory of the HepMC files, and run it **from inside `analysis/`**.
+**All standard analyses of a run in one go** (both $R_{AA}$, intrajet $v_1$, signed deflection and signed correlator), from its HepMC files to the plots:
+
+```bash
+python analysis/run_analysis.py results/X/hepmc --workers 6                 # here
+sbatch slurm/analysis.sbatch /fs1/scratch/$USER/ape_results/X/hepmc         # as a job on Discovery
+```
+
+Features, plots and logs go next to the HepMC files, to `results/X/analysis/`. `--only` picks analyses, `--plots-only` makes the plots again after a change of a second stage,
+and `--label` names the run in the plots. The cuts, bins and data shown are the settings at the top of each script.
+
+To run a script alone, edit the settings at its top, in particular the directory of the HepMC files, and run it **from inside `analysis/`**.
 In the scripts with two stages, the first extracts features in parallel, and the second makes cuts, errors and plots:
 
 ```bash
@@ -250,7 +260,8 @@ The unit tests take about 5 minutes. They read the configuration as well, here t
 export APE_CONFIG=$PWD/config.yml
 python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler \
     tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output \
-    tests.test_run_setup tests.test_cross_section tests.test_brick_suite tests.test_plotting tests.test_docs
+    tests.test_run_setup tests.test_cross_section tests.test_brick_suite tests.test_plotting tests.test_run_analysis \
+    tests.test_docs
 ```
 
 **Known failures.** `tests/test_parton_propagation.py` is not in the list because it uses an old interface and fails.

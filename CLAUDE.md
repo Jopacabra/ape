@@ -50,8 +50,8 @@ Run everything from the repo root, in the conda env (`ape` by default; created b
 ```bash
 conda activate ape
 
-# Maintained tests (272 tests, ~3-5 min)
-python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_cross_section tests.test_brick_suite tests.test_plotting tests.test_docs -v
+# Maintained tests (279 tests, ~3-5 min)
+python -m unittest tests.test_plasma tests.test_coupling tests.test_radiation tests.test_tauf_radiation tests.test_elastic_sampler tests.test_fsr_veto tests.test_vacuum_shells tests.test_coupling_fit tests.test_event_pipeline tests.test_media tests.test_event_output tests.test_run_setup tests.test_cross_section tests.test_brick_suite tests.test_plotting tests.test_run_analysis tests.test_docs -v
 # Single test
 python -m unittest tests.test_tauf_radiation.TestShellAccumulator.test_release_cadence -v
 
@@ -88,11 +88,15 @@ sbatch --export=ALL,CONFIG=runs/X.yml slurm/discovery_array.sbatch    # the arra
 # Cross section of a run's hard process, into results/<run name>/cross_section.json. Only for production. 0.3% by default: hours of CPU time, 2% takes minutes
 python cross_section.py --config runs/X.yml --precision 0.02 --workers 6
 
+# All standard analyses of a run: hadron and jet R_AA, intrajet v_1, signed Delta j, signed EEC. Features, plots and logs go to <run>/analysis/ (hepmc_keep: analysis_keep/)
+python analysis/run_analysis.py results/X/hepmc --workers 6       # --only NAME ..., --plots-only, --label TEXT
+sbatch slurm/analysis.sbatch /fs1/scratch/$USER/ape_results/X/hepmc      # the same as a job on Discovery
+
 # Automatic fit of ALPHA_MAX to R_AA (coupling_fit/README.md): resumable, takes hours. Ask first.
 python coupling_fit/run.py
 ```
 
-**Test status** (2026-12-29, branch `claude/cross-section` with `config.yml`): all maintained tests pass. This is not a regression of a new change:
+**Test status** (2026-12-30, branch `claude/run-analysis` with `config.yml`): all maintained tests pass. This is not a regression of a new change:
 - `tests/test_parton_propagation.py` fails with `TypeError`: it still uses the old Milne API (`Particle(tau=...)`, `prop(dtau=...)`).
 
 First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `local/ubuntu_install_duke.sh`, which builds the submodules (trento, freestream, osu-hydro, frzout, urqmd-afterburner, hic) into the env.
@@ -123,6 +127,7 @@ First-time setup: `local/ubuntu_prereqs.sh`, `local/ubuntu_conda.sh`, then `loca
 - `COL_MODEL`: `flow_sampled` (sampled kicks, first order in q/E), `flow_sampled_exact` (all orders), `flow` (exact mean moments), `None`. Its momentum-transfer cutoff is the one of the radiation (`momentum_transfer_cutoff`): never change one alone.
 
 `analysis/` scripts are standalone, configured by editing the settings block at the top, and must be run from inside `analysis/` (they use `../` paths and import `observables.py`). Newer ones are split: `*_stage1` extracts features from HepMC in parallel (`python X_stage1.py [nproc]`) and later stages cut, bootstrap and plot, so `feature_dir` and cuts must be compatible with stage 1. `*_bak*` files are old copies.
+`analysis/run_analysis.py` runs the standard ones on a run and hands them their directories and label in `APE_*` environment variables, which replace the settings of the same purpose; it finds failed files in their `stats_*.json`. A script added to it has to read them (`tests/test_run_analysis.py`).
 
 ## Conventions and pitfalls
 
