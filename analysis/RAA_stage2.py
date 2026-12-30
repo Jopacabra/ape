@@ -8,12 +8,15 @@ sys.path.insert(0, '..')
 import cross_section
 
 plot_data = "PbPb"
-feature_dir = "features_raa_tauf/"
+# run_analysis.py sets the APE_* variables, for its run; without them the values here apply
+feature_dir = os.environ.get("APE_FEATURE_DIR", "features_raa_tauf/")
+plot_dir = os.environ.get("APE_PLOT_DIR", "")
 tags = ["g2_0"]                       # must match the stage-1 `runs` keys
-labels = ["APE PbPb 30-50%, g=2.0"]
+labels = [os.environ.get("APE_LABEL", "APE PbPb 30-50%, g=2.0")]
 label_colors = ["red"]
 n_bootstrap_samples = 1000
-include_soft = True                   # also show R_AA with the soft particles of the medium (needs stage-1 case "s", and cross_section.json of the run)
+include_soft = os.environ.get("APE_INCLUDE_SOFT", "1") == "1"   # also show R_AA with the soft particles of the medium (needs stage-1 case "s", and
+                                      # cross_section.json of the run)
 sigma_NN_mb = 70.0                    # inelastic NN cross section [mb]: 10 x trento's CROSS_SECTION [fm^2] of the run
 soft_label_suffix = " + soft"
 pT_comparable_min = 6.0               # [GeV] bins wholly below are cross-hatched: the pp reference holds only the generated
@@ -316,7 +319,7 @@ for label, color in zip(labels, label_colors):
 axis.set_xlabel(r"$p_T$ (GeV/$c$)", fontsize=14)
 axis.set_ylabel(r"$R_{AA}$", fontsize=14)
 axis.set_xlim(pTmin_RAA, pTmax_RAA)
-fig.savefig("RAA_all.png")
+fig.savefig(os.path.join(plot_dir, "RAA_all.png"))
 axis.set_ylim(0.0, 1.5)
 axis.set_xscale(x_scale)
 
@@ -334,7 +337,7 @@ rap_txt = (rf"$|{v_}| < {rapmax_RAA:g}$" if rapmin_RAA == 0
 
 inplot_label(axis, [
     ("APE Work in Progress", dict(weight="bold", fontsize=14)),
-    (r"Pb-Pb $\sqrt{s_{NN}}$ = 5.02 TeV, 30-50%", {}),  # edit to match your run
+    (r"Pb-Pb $\sqrt{s_{NN}}$ = 5.02 TeV", {}),  # edit to match your run; the centrality is in its label
     (species_txt, {}),
     (rf"{rap_txt}, ${pTmin_RAA:g} < p_{{T}} < {pTmax_RAA:g}$ GeV/$c$", {}),
 ])
@@ -349,4 +352,4 @@ axis.tick_params(which="minor", length=3.5)
 # axis.grid(True, linestyle=":", alpha=0.5)
 # axis.legend(fontsize=9, title_fontsize=10,
 #               loc="upper right", ncol=2, framealpha=0.85)
-fig.savefig("RAA.png")
+fig.savefig(os.path.join(plot_dir, "RAA.png"))

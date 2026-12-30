@@ -8,7 +8,9 @@ from matplotlib.ticker import AutoMinorLocator, MaxNLocator
 
 np.seterr(divide="ignore", invalid="ignore")
 
-feature_dir = "eec_features_taufshower/"
+# run_analysis.py sets the APE_* variables, for its run; without them the values here apply
+feature_dir = os.environ.get("APE_FEATURE_DIR", "eec_features_taufshower/")
+plot_dir = os.environ.get("APE_PLOT_DIR", "")
 mode = "truth"           # "truth" or "embedded": the subdirectory of feature_dir written by stage 1
 particles = None         # which particles of a jet are paired (None: "constituents" in truth mode, "cone_minus_bkg"
                          # embedded): "constituents": anti-kT constituents (embedded: after constituent subtraction,
@@ -16,7 +18,7 @@ particles = None         # which particles of a jet are paired (None: "constitue
                          #     subtracted); "cone_minus_bkg" (embedded): EEC(S) - EEC(S x B) + EEC(B x B') - EEC(B) with
                          #     the background cones B of other oversamples (stage 1); "cone_hard" (embedded): the hard
                          #     particles of the same cone, the model's truth (closure tests of cone_minus_bkg)
-label = "30-50% Cent."
+label = os.environ.get("APE_LABEL", "30-50% Cent.")
 
 # Statistics
 n_bootstrap_samples = 1000
@@ -474,8 +476,8 @@ axis.tick_params(which="major", length=6)
 axis.tick_params(which="minor", length=3)
 
 fname = f"aeec_{deflection_dir}_{pair_metric}_{plot_group}_{mode}" + ("_asym" if show_asym_panel else "") + ".png"
-fig.savefig(fname, dpi=150, bbox_inches='tight')
-print(fname)
+fig.savefig(os.path.join(plot_dir, fname), dpi=150, bbox_inches='tight')
+print(os.path.join(plot_dir, fname))
 
 # ---------- diagnostics ----------
 for field, xlabel, fn in [("eta", r"$y$", "hist_rap.png"), ("phi", r"$\phi$", "hist_phi.png"),
@@ -492,5 +494,5 @@ for field, xlabel, fn in [("eta", r"$y$", "hist_rap.png"), ("phi", r"$\phi$", "h
     ax_h.hist(v[~np.isnan(v)], bins=bins, color="g", alpha=0.5, label="pp")
     ax_h.hist(m[~np.isnan(m)], bins=bins, color="r", alpha=0.5, label="AA")
     ax_h.set_xlabel(xlabel); ax_h.legend()
-    fig_h.savefig(fn, dpi=150, bbox_inches="tight", pad_inches=0.05)
+    fig_h.savefig(os.path.join(plot_dir, fn), dpi=150, bbox_inches="tight", pad_inches=0.05)
     plt.close(fig_h)

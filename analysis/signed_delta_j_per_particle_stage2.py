@@ -6,14 +6,16 @@ from matplotlib.ticker import AutoMinorLocator, MaxNLocator
 
 np.seterr(divide="ignore", invalid="ignore")
 
-feature_dir = "sdjpp_features_taufshower/"
+# run_analysis.py sets the APE_* variables, for its run; without them the values here apply
+feature_dir = os.environ.get("APE_FEATURE_DIR", "sdjpp_features_taufshower/")
+plot_dir = os.environ.get("APE_PLOT_DIR", "")
 mode = "truth"                # "truth" or "embedded": the subdirectory of feature_dir written by stage 1
 particles = None              # which particles of a jet (None: "constituents" in truth mode, "cone_minus_mean" embedded):
                               # "constituents": anti-kT constituents (embedded: after constituent subtraction, biased,
                               #     see stage 1); "cone": all particles within R of the axis (truth: ~ the constituents;
                               #     embedded: hard and soft, not subtracted); "cone_minus_mean" (embedded): the cone minus
                               #     the mean soft content of the same cone over all oversamples of the medium
-label = "30-50% Cent."
+label = os.environ.get("APE_LABEL", "30-50% Cent.")
 
 # Statistics
 n_bootstrap_samples = 1000
@@ -412,8 +414,8 @@ axis.tick_params(which="minor", length=3)
 
 bin_suffix = "xj" if bin_in_jet_x else deflection_dir
 fname = f"delta_j_{bin_suffix}_{mode}.png"
-fig.savefig(fname, dpi=150, bbox_inches='tight')
-print(fname)
+fig.savefig(os.path.join(plot_dir, fname), dpi=150, bbox_inches='tight')
+print(os.path.join(plot_dir, fname))
 
 # ---------- diagnostics ----------
 for field, xlabel, fn in [("eta", r"$y$", "hist_rap.png"), ("phi", r"$\phi$", "hist_phi.png"),
@@ -430,5 +432,5 @@ for field, xlabel, fn in [("eta", r"$y$", "hist_rap.png"), ("phi", r"$\phi$", "h
     ax_h.hist(v[~np.isnan(v)], bins=bins, color="g", alpha=0.5, label="pp")
     ax_h.hist(m[~np.isnan(m)], bins=bins, color="r", alpha=0.5, label="AA")
     ax_h.set_xlabel(xlabel); ax_h.legend()
-    fig_h.savefig(fn, dpi=150, bbox_inches="tight", pad_inches=0.05)
+    fig_h.savefig(os.path.join(plot_dir, fn), dpi=150, bbox_inches="tight", pad_inches=0.05)
     plt.close(fig_h)

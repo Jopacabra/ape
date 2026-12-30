@@ -3,7 +3,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.ticker import AutoMinorLocator
 
-label = "DukeAvg PbPb 30-50%"
+# run_analysis.py sets the APE_* variables, for its run; without them the values here apply
+label = os.environ.get("APE_LABEL", "DukeAvg PbPb 30-50%")
 
 
 # Statistics settings
@@ -41,7 +42,8 @@ event_type = "dijet"
 plot_group = "diff"
 ratio_band = "percentile"   # "percentile" (68% interval, robust) or "std"
 
-feature_dir = f"intrajet_vn_{flow}_features_tauf_shower/"
+feature_dir = os.environ.get("APE_FEATURE_DIR", f"intrajet_vn_{flow}_features_tauf_shower/")
+plot_dir = os.environ.get("APE_PLOT_DIR", "")
 
 # Storage for plotting
 v_jet_pts, v_jet_ys, v_jet_phis = [], [], []
@@ -253,7 +255,7 @@ axis.tick_params(which="major", length=6)
 axis.tick_params(which="minor", length=3)
 axis.set_ylim(-0.002, 0.065)
 
-money_fname = f"intrajet_v1_{refaxis}axis_jet{cut_by}_{plot_group}.png"
+money_fname = os.path.join(plot_dir, f"intrajet_v1_{refaxis}axis_jet{cut_by}_{plot_group}.png")
 fig.savefig(money_fname, dpi=150, bbox_inches="tight")
 print(f"Saved to: {money_fname}")
 
@@ -270,7 +272,7 @@ def hist_fig(name, xv, xm, xlabel, bins=100, ylabel=None, weights=False):
     if ylabel: a.set_ylabel(ylabel)
     a.set_title(rf"$R$ = {R_list[0]}", fontsize=10)
     a.legend()
-    f.savefig(name, dpi=150, bbox_inches="tight", pad_inches=0.05)
+    f.savefig(os.path.join(plot_dir, name), dpi=150, bbox_inches="tight", pad_inches=0.05)
 
 pt_bins = np.linspace(10, 120, 30)
 hist_fig("vn_rap_hist.png", v["y"], m["y"], r"$y_r$")

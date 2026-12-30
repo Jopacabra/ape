@@ -40,8 +40,9 @@ from scipy.spatial import cKDTree
 from combine_events import hepmc_files
 
 # ---------------- settings ----------------
-hepmc_dir = "../results/hepmc/"
-out_dir = "sdjpp_features_taufshower/"
+# run_analysis.py sets the APE_* variables, for its run; without them the values here apply
+hepmc_dir = os.environ.get("APE_HEPMC_DIR", "../results/hepmc/")
+out_dir = os.environ.get("APE_FEATURE_DIR", "sdjpp_features_taufshower/")
 mode = "truth"               # "truth" or "embedded"
 cases = ["v", "m"]
 chunk_size = 50

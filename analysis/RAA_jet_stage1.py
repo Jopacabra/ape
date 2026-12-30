@@ -28,10 +28,11 @@ import observables
 from combine_events import hepmc_files
 
 # ---------------- settings ----------------
+# run_analysis.py sets the APE_* variables, for its run; without them the values here apply
 runs = {   # tag -> hepmc dir
-    "tauf_shower": "../results/hepmc/",      # "../results/<run name>/hepmc/"
+    "tauf_shower": os.environ.get("APE_HEPMC_DIR", "../results/hepmc/"),      # "../results/<run name>/hepmc/"
 }
-out_dir = "features_raa_jet/"
+out_dir = os.environ.get("APE_FEATURE_DIR", "features_raa_jet/")
 cases = ["v", "m"]
 chunk_size = 50
 max_files = None             # None = all

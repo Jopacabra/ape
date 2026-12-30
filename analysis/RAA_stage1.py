@@ -21,10 +21,11 @@ import cross_section
 import observables
 
 # ---------------- settings ----------------
+# run_analysis.py sets the APE_* variables, for its run; without them the values here apply
 runs = {   # tag -> hepmc dir
-    "g2_0": "../results/hepmc/",  #"../results_saved/PbPb_DukeAvg_30_50_g2_0/hepmc/",
+    "g2_0": os.environ.get("APE_HEPMC_DIR", "../results/hepmc/"),  #"../results_saved/PbPb_DukeAvg_30_50_g2_0/hepmc/",
 }
-out_dir = "features_raa_tauf/"
+out_dir = os.environ.get("APE_FEATURE_DIR", "features_raa_tauf/")
 cases = ["v", "m", "s"]
 chunk_size = 200
 max_files = None            # None = all

@@ -5,9 +5,10 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.ticker import AutoMinorLocator, NullFormatter, ScalarFormatter
 
-feature_dir = "features_raa_jet/"
+# run_analysis.py sets the APE_* variables, for its run; without them the values here apply
+feature_dir = os.environ.get("APE_FEATURE_DIR", "features_raa_jet/")
 tags = ["tauf_shower"]                # must match the stage-1 `runs` keys
-labels = ["APE 30-50%"]
+labels = [os.environ.get("APE_LABEL", "APE 30-50%")]
 label_colors = ["#ec4647"]
 n_bootstrap_samples = 1000
 n_eff_min = 20                        # warn about bins with fewer effective hard events, in pp or medium
@@ -24,7 +25,7 @@ etamax = {
     "charged": lambda R: 0.9 - R,     # ALICE: the jet cone within the track acceptance
 }
 y_range = (0.0, 1.3)
-fname = "RAA_jet.png"
+fname = os.path.join(os.environ.get("APE_PLOT_DIR", ""), "RAA_jet.png")
 
 ########
 # Data #

@@ -10,8 +10,9 @@ import observables
 
 # ---------------- settings ----------------
 flow = "x"
-hepmc_dir = "../results/hepmc/"
-out_dir = f"intrajet_vn_{flow}_features_tauf_shower/"
+# run_analysis.py sets the APE_* variables, for its run; without them the values here apply
+hepmc_dir = os.environ.get("APE_HEPMC_DIR", "../results/hepmc/")
+out_dir = os.environ.get("APE_FEATURE_DIR", f"intrajet_vn_{flow}_features_tauf_shower/")
 cases = ["v", "m"]
 chunk_size = 200              # files per task
 
